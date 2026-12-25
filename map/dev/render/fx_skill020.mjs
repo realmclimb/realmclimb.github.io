@@ -1,6 +1,7 @@
 // v0.20 新技能的特效。先做兩招樣板：崩山斬（裂地、岩板隆起、碎石、塵土）、交叉斬（兩道刀光交成紅色十字）。
 // 掛點照 skill_motion.mjs 的提示點：呼叫端收到 W.cue(名稱, 施放中的技能, 資料) 就原樣轉給 cue()，這裡不碰規則與數值。
 // 座標是場景公尺（Y 朝上），dir＝面向（0 朝 +Z，順著 rotation.y）。石頭用現成的 Meshy 石塊，跟地圖同一套筆觸。
+import { createFlow, FLOW } from './fx_flow020.mjs'
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
@@ -210,13 +211,14 @@ export const LOOK = {
   gsCrag: { hot: 0xf7fcff, body: 0x9cc7f2, deep: 0x2d5f9e, len: 5 },
   twCross: { hot: 0xfff4ee, body: 0xff2f55, deep: 0x8e0a2c },
   gsSweep: { hot: 0xfffaff, body: 0x8d6cff, deep: 0x34189c, r: 3.15 }, // 紫光：崩山斬是藍弧加橘色地裂、交叉斬紅、收割揮擊淡青，草地黃綠
+  twFlow: { hot: FLOW.hot, body: FLOW.body, deep: FLOW.deep },
 }
 const ARC = { hot: 0xffffff, body: 0x3f9bff, deep: 0x0b3a9c } // 崩山斬的大弧：白芯藍邊，在黃綠草地和夜裡都分得出來
 
 /* 選項
    height(x, z) 地面高度｜rocks() 回傳 Promise<[{ geometry, material }]>（Meshy 石塊，原點在中心、單位公尺）｜light() 回傳 { dir, sun, ambient }（場景現在的光）
-   camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
-export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, night = null, tier = 1, who = 'me' } = {}) {
+   body() 主角的根節點（流影步抄殘影用）｜night() 0 白天～1 深夜｜camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
+export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, body = null, night = null, tier = 1, who = 'me' } = {}) {
   // 畫質：0 低、1 中、2 高（筆觸更細）、3 超高（動態光、有厚度的塵、火星拖尾）、4 極致（空氣扭曲、壓草、餘燼、更多碎屑、裂縫慢慢冷）
   const low = tier === 0, fine = tier >= 2 ? { FINE: 1 } : {}, rich = tier >= 3, top = tier >= 4
   // 地面高度先查好存成 0.4 公尺的格子，再內插。直接查一次要翻過附近所有建築與道具，命中那一格原本得查一千多次，畫面會頓一下
@@ -375,6 +377,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   }
   const late = []
   let blast = null, lamp = null, haze = null, serial = 0
+  const flow = createFlow({ T, group, paint, add, tier, noise: NOISE, spark, puff, rand, body, day, height: (x, z) => height(x, z), later: (t, f) => late.push({ flow: true, t, f }), set: (k, v) => { if (k === 'lamp') lamp = v; else if (k === 'haze') haze = v; else blast = v } })
   const scars = [] // 壓平的草：每次施放一段，新的在前
 
   // ============================== 交叉斬 ==============================
@@ -458,9 +461,10 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   // p＝打中的位置、dir＝劍當時往哪邊走（方位角）、grade 0～3 越大越重。命中的先後由 skill_cast020 安排
   function strike(p, dir, grade = 1) {
     if (gone) return
+    const rosy = last === 'twFlow'
     const q = nicks.reduce((a, b) => (b.t > a.t ? b : a)), s = Math.sin(dir), c = Math.cos(dir), n = (low ? 7 : rich ? 22 : 14) + 4 * grade
-    q.t = 0; q.u.mid.value.copy(p); q.u.slant.value = 0.06 + 0.16 * rand(); q.big = 0.85 + 0.16 * grade; group.visible = true; busy = Math.max(busy, 0.7)
-    for (let i = 0; i < n; i++) { const v = 3.5 + 6 * rand(), w = (rand() - 0.5) * 2.6; spark(p, s * v + c * w, (rand() - 0.25) * 3.2, c * v - s * w, 0.022 + 0.022 * rand(), 0.16 + 0.24 * rand(), i % 3 ? LILAC : VIOLET, 5, 4.5) }
+    q.t = 0; q.u.body.value.setHex(rosy ? FLOW.body : 0xb79cff); q.u.mid.value.copy(p); q.u.slant.value = 0.06 + 0.16 * rand(); q.big = 0.85 + 0.16 * grade; group.visible = true; busy = Math.max(busy, 0.7)
+    for (let i = 0; i < n; i++) { const v = 3.5 + 6 * rand(), w = (rand() - 0.5) * 2.6; spark(p, s * v + c * w, (rand() - 0.25) * 3.2, c * v - s * w, 0.022 + 0.022 * rand(), 0.16 + 0.24 * rand(), rosy ? (i % 3 ? PINK : RED) : i % 3 ? LILAC : VIOLET, 5, 4.5) }
   }
 
   // 劍從 a 掃到 b 之間：貼地的塵往外滾、亮屑順著刀飛。數量照弧度算，和每秒幾格無關
@@ -492,11 +496,11 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // ============================== 對外 ==============================
   // name、c、data 就是 W.cue 給的；at＝主角腳下的場景座標，dir＝面向
-  let cast = null, facing = 0, prime = 0; const here = V()
+  let cast = null, last = '', facing = 0, prime = 0; const here = V()
   // 起手時就把前方要用到的地面高度排進去，分攤到舉劍那幾格慢慢查
-  function survey(at, dir) {
+  function survey(at, dir, far = 6.6, wide = 2.6) {
     known.clear(); todo.length = 0; const s = Math.sin(dir), c = Math.cos(dir), seen = new Set()
-    for (let d = 6.6; d > -0.6; d -= 0.36) for (let x = -2.6; x <= 2.6; x += 0.36) { const i = Math.floor((at.x + s * d + c * x) / CELL), j = Math.floor((at.z + c * d - s * x) / CELL), k = i * 65536 + j; if (!seen.has(k)) { seen.add(k); todo.push([i, j]) } }
+    for (let d = far; d > -0.6; d -= 0.36) for (let x = -wide; x <= wide; x += 0.36) { const i = Math.floor((at.x + s * d + c * x) / CELL), j = Math.floor((at.z + c * d - s * x) / CELL), k = i * 65536 + j; if (!seen.has(k)) { seen.add(k); todo.push([i, j]) } }
   }
   function ring(at) { // 橫掃只用到腳邊一圈的地面高度
     known.clear(); todo.length = 0; for (let i = -12; i <= 12; i++) for (let j = -12; j <= 12; j++) { const d = Math.hypot(i, j) * CELL; if (d > 1.0 && d < 4.7) todo.push([Math.floor(at.x / CELL) + i, Math.floor(at.z / CELL) + j]) }
@@ -509,14 +513,14 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     if (gone || !LOOK[c?.id]) return false
     lightNow(); group.visible = true
     if (at) { here.copy(at); facing = dir || 0 }
-    if (name === 'start') { cast = c; pu.airy.value = c.id === 'gsSweep' ? day.value : 0; if (c.id === 'gsSweep') pu.tint.value.setHex(0x9c9484).lerp(p1c.setHex(0xa89f8b), day.value); else pu.tint.value.setHex(0xf2cf86) // 橫掃的塵繞一整圈：白天是受光的淺土黃薄塵，夜裡維持灰土色
-      chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.5, life: 1.4, up: 0, keep: V().set(here.x, here.y + 0.95, here.z), keepR: 1.85 } } }
-    else if (name === 'swing') { if (c.id === 'gsCrag') { crag(at, dir); sound('impact', 1) } else if (c.id === 'gsSweep') { sound('gust', 1); shake(0.09, Math.sin(dir), Math.cos(dir)); busy = Math.max(busy, 1) } else { slash(data, at, dir); sound('cut', 1, data ? 1.1 : 0.98) } }
+    if (name === 'start') { cast = c; last = c.id; const thin = c.id === 'gsSweep' || c.id === 'twFlow'; pu.airy.value = thin ? day.value : 0; if (thin) pu.tint.value.setHex(0x9c9484).lerp(p1c.setHex(0xa89f8b), day.value); else pu.tint.value.setHex(0xf2cf86) // 橫掃的塵繞一整圈：白天是受光的淺土黃薄塵，夜裡維持灰土色
+      chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } if (c.id === 'twFlow') { sound('glide', 1); if (at) { survey(at, dir, 5.2, 1.3); flow.start(here, dir) } return true } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.5, life: 1.4, up: 0, keep: V().set(here.x, here.y + 0.95, here.z), keepR: 1.85 } } }
+    else if (name === 'swing') { if (c.id === 'gsCrag') { crag(at, dir); sound('impact', 1) } else if (c.id === 'gsSweep') { sound('gust', 1); shake(0.09, Math.sin(dir), Math.cos(dir)); busy = Math.max(busy, 1) } else if (c.id === 'twFlow') { if (at) flow.swing(here, dir); sound('flow', 1); shake(0.06, Math.sin(dir), Math.cos(dir)); busy = Math.max(busy, top ? 1.6 : 0.9) } else { slash(data, at, dir); sound('cut', 1, data ? 1.1 : 0.98) } }
     else if (name === 'end') { cast = null; for (const q of trails) q.on = false }
     return true
   }
   // 起手到命中之間才畫刀光：崩山斬看下劈那一段，交叉斬看各自那一刀
-  function gate(c) { const t = c.t / (c.time?.k || 1); return c.id === 'gsSweep' ? [false, false] : c.id === 'gsCrag' ? [t > 0.425 && t < 0.56, false] : [t > 0.10 && t < 0.235, t > 0.245 && t < 0.375] }
+  function gate(c) { const t = c.t / (c.time?.k || 1); return c.id === 'gsSweep' || c.id === 'twFlow' ? [false, false] : c.id === 'gsCrag' ? [t > 0.425 && t < 0.56, false] : [t > 0.10 && t < 0.235, t > 0.245 && t < 0.375] }
   let whoosh = 0
   // at、dir：主角現在的位置與面向（施放那一刻可能還在轉身，刀光要照揮下去那時的面向）
   function update(dt, blades = [], at = null, dir = 0) {
@@ -529,6 +533,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     if (cast && !cast.over) { const g = gate(cast); g.forEach((v, i) => { if (v && !trails[i].on && cast.id === 'gsCrag') sound('swing', 1); trails[i].on = v }) } else for (const q of trails) q.on = false
     trails.forEach((q, i) => stepTrail(q, dt, blades[i]))
     const spin = cast && !cast.over && cast.id === 'gsSweep'; if (spin || swept.on || swept.rows.length) sweep(dt, spin ? blades[0] : null, spin ? cast.t / (cast.time?.k || 1) : 9)
+    if (last === 'twFlow') { const on = cast?.id === 'twFlow' && !cast.over; if (on || flow.live) { flow.update(dt, blades, here, facing, on ? cast.t / (cast.time?.k || 1) : 9, on); busy = Math.max(busy, 0.05) } }
     for (let i = late.length - 1; i >= 0; i--) if ((late[i].t -= dt) <= 0) { late[i].f(); late.splice(i, 1) }
     const cam = camera?.(); if (cam) sunView.copy(sunDir).transformDirection(cam.matrixWorldInverse); else sunView.set(0.3, 0.7, 0.6)
     for (const q of slashes) { q.t += dt; if (q === slashes[2]) { stepChop(q); continue } const on = q.t < 0.36; q.m.visible = on && q.t > -0.05; if (!on) continue; const u = q.u, t = Math.max(0, q.t + 0.028); u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.066, t) + 0.0001; u.fade.value = smooth(0.09, 0.36, t); const g = 1 - Math.exp(-t * 11); u.radius.value = 1.65 + 0.80 * g; u.tall.value = 1.30 + 0.42 * g; u.wide.value = 0.80 * (1 - 0.35 * u.fade.value) }
@@ -576,21 +581,21 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     for (const p of L) { const d = Math.exp(-p.drag * dt), f = p.t / p.l; p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; at.setXYZW(k, p.x, p.y, p.z, p.s * (1 - 0.5 * f)); vel.setXYZW(k, p.vx, p.vy, p.vz, 1 - f * f); col.setXYZ(k++, p.c.r, p.c.g, p.c.b) }
     at.needsUpdate = vel.needsUpdate = col.needsUpdate = true; sparks.m.geometry.instanceCount = k; sparks.m.visible = k > 0
   }
-  function clear() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; swept.rows.length = 0; swept.on = false; swept.scar = null; swept.cut = -1; for (const q of nicks) q.t = 9; for (const q of rings) q.m.visible = false; blast = lamp = haze = null; scars.length = 0; prime = 0; group.visible = false }
+  function clear() { cast = null; busy = 0; flow.clear(); late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; swept.rows.length = 0; swept.on = false; swept.scar = null; swept.cut = -1; for (const q of nicks) q.t = 9; for (const q of rings) q.m.visible = false; blast = lamp = haze = null; scars.length = 0; prime = 0; group.visible = false }
   return {
     group, cue, update, strike, supports: (id) => !!LOOK[id],
     // 被打斷：還沒揮出去的刀光收掉；已經裂開的地、飛出去的石頭照樣播完
-    interrupt() { if (cast?.id === 'gsSweep') { swept.cut = 0; for (const q of [lamp, haze]) if (q?.spin) q.life = q.t + 0.1; for (let i = late.length - 1; i >= 0; i--) if (late[i].spin) late.splice(i, 1) } cast = null; for (const q of trails) q.on = false },
+    interrupt() { if (cast?.id === 'twFlow') { flow.interrupt(); for (const q of [lamp, haze, blast]) if (q) q.life = Math.min(q.life, q.t + 0.1); for (let i = late.length - 1; i >= 0; i--) if (late[i].flow) late.splice(i, 1) } if (cast?.id === 'gsSweep') { swept.cut = 0; for (const q of [lamp, haze]) if (q?.spin) q.life = q.t + 0.1; for (let i = late.length - 1; i >= 0; i--) if (late[i].spin) late.splice(i, 1) } cast = null; for (const q of trails) q.on = false },
     reset: clear,
     // 拿起武器就先載石塊，並把每種材質先畫兩格（收成一點，看不見）：著色器現在就編好，第一次施放才不會頓
-    warm(rocksToo = true) { if (gone) return; if (rocksToo) needRocks(); if (!group.visible) { prime = 2; group.visible = true } },
-    get live() { return group.visible }, get gone() { return gone },
+    warm(rocksToo = true) { if (gone) return; if (rocksToo) needRocks(); if (!rocksToo) flow.warm(); if (!group.visible) { prime = 2; group.visible = true } },
+    get live() { return group.visible }, get gone() { return gone }, get ghosts() { return flow.count },
     // 給畫面其他部分用的（index.html 的 SW20.post／zones）：沒有就回 null
     get lamp() { if (!rich || !lamp || lamp.t >= lamp.life || !group.visible) return null; const f = lamp.t / lamp.life; return { at: lamp.at, col: lamp.col, far: lamp.far, k: lamp.k * Math.min(1, lamp.t * 40 + 0.4) * (1 - f) ** 1.7 } }, // 照亮附近的草、角色、怪
     get haze() { if (!top || !haze || haze.t >= haze.life || !group.visible) return null; const f = haze.t / haze.life; return { a: haze.a, b: haze.b, wide: haze.wide * (0.7 + 0.9 * f), k: haze.k * (1 - f) * Math.min(1, haze.t * 30), up: haze.up, t: clock, keep: haze.keep, keepR: haze.keepR } }, // 空氣扭曲
     get blast() { if (!top || !blast || blast.t >= blast.life || !group.visible) return null; const f = blast.t / blast.life; return { from: blast.from, to: blast.to, r: blast.reach * (1 - (1 - f) ** 2), k: blast.k * (1 - f) } }, // 氣浪壓草
     get scars() { return scars }, // 倒伏的草：[{ key: 玩家:第幾招, from, to, k 壓多平 0～1 }]，最多 SCARS 段。spin＝迴身橫掃的一圈：from 圓心、to.x 起掃方位、to.z 已經掃過幾弧度
     // 收掉（換畫質、玩家離線）：草痕、燈光、熱浪、氣浪一起清空，之後再收到招式事件也不理
-    dispose() { if (gone) return; gone = true; clear(); scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
+    dispose() { if (gone) return; gone = true; clear(); flow.dispose(); scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
   }
 }

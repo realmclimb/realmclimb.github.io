@@ -697,3 +697,116 @@ test('連鎖的結算同格，四段亮邊相隔三格',()=>{
   assert.deepEqual(hit,[26,26,26,26])
   assert.deepEqual(light,[26,29,32,35])
 })
+
+// ---------- 流影步 ----------
+const gone = (t) => { const u = Math.min(1, t / 0.28); return 4 * u * u * (3 - 2 * u) } // 程式帶的位移，和 skill_rules.mjs 的 ease 相同
+test('流影步：兩把刀在命中那一刻正好橫著指向兩側（差不到半格），由後往前掃；兩手單格不超過 35 度', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('TW_FLOW', sex), g = tracks['tw' + sex]
+    for (const [i, s, k] of [[0, 'RightHand', -1], [1, 'LeftHand', 1]]) {
+      const turn = new T.Quaternion().fromArray(g.grip[i], 3).normalize(), az = frames.map((f) => { const d = new T.Vector3(0, 0, 1).applyQuaternion(turn).applyQuaternion(f[s].q); return Math.atan2(k * d.x, d.z) * 57.29578 })
+      const n = az.findIndex((a, j) => j > 12 && a < 90), at = n - 1 + (az[n - 1] - 90) / (az[n - 1] - az[n]); assert.ok(Math.abs(at - 0.28 * 60) < 0.5, `${sex} ${s} 第 ${at.toFixed(2)} 格指向側面，命中在 16.80`)
+      for (let j = 14; j <= 20; j++) assert.ok(az[j] < az[j - 1], `${sex} ${s} 第 ${j} 格倒退`); assert.ok(az[9] > 110, `${sex} ${s} 滑行時刀要拖在身後（${az[9].toFixed(0)} 度）`)
+      for (let j = 1; j < frames.length; j++) { const v = frames[j][s].q.angleTo(frames[j - 1][s].q) * 57.29578; assert.ok(v <= 35, `${sex} ${s} 第 ${j} 格 ${v.toFixed(1)} 度`) }
+    }
+  }
+})
+test('流影步：腳步配合 4 公尺位移——左腳落地後在世界裡踩住不動，騰空時貼地（10 公分內），重心壓低 15 公分以上', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('TW_FLOW', sex), ball = (f, s) => new T.Vector3(0, 0.11, 0).applyQuaternion(f[s + 'Foot'].q).add(f[s + 'Foot'].p), at = (i, s) => { const p = ball(frames[i], s); p.z += gone(i / 60); return p }
+    for (let i = 16; i < frames.length; i++) { const a = at(i - 1, 'Left'), b = at(i, 'Left'); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.006, `${sex} 左腳第 ${i} 格滑 ${(Math.hypot(a.x - b.x, a.z - b.z) * 1000).toFixed(1)} mm`) }
+    for (let i = 27; i < frames.length; i++) { const a = at(i - 1, 'Right'), b = at(i, 'Right'); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.006, `${sex} 右腳第 ${i} 格`) }
+    for (const s of ['Left', 'Right']) { const y0 = ball(frames[0], s).y; for (const [i, f] of frames.entries()) assert.ok(ball(f, s).y - y0 < 0.10, `${sex} ${s} 第 ${i} 格離地 ${((ball(f, s).y - y0) * 100).toFixed(1)} 公分`) }
+    assert.ok(frames[0].Hips.p.y - Math.min(...frames.map((f) => f.Hips.p.y)) > 0.15, sex + ' 重心')
+  }
+})
+function slide(extra = {}) { // 真的往前走的世界：場景 z＝−Y
+  const w = world('tw', {move(ds,dir){this.P.X+=Math.sin(dir)*ds;this.P.Y+=Math.cos(dir)*ds},...extra}); w.sync = () => { w.host.hero().position.set(w.host.P.X, 0, -w.host.P.Y); w.host.hero().rotation.y = Math.PI - w.host.P.head; w.host.hero().updateMatrixWorld(true) }; return w
+}
+const body3 = (w) => { // 一塊綁在骨頭上的皮當本體，另加一把刀
+  const bone = w.host.root().getObjectByName('mixamorigSpine2'), g = new T.BoxGeometry(0.4, 1, 0.3, 6, 6, 6), n = g.attributes.position.count; g.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); const sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) sw[4 * i] = 1; g.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4))
+  const m = new T.SkinnedMesh(g, new T.MeshStandardMaterial()); w.host.root().add(m); w.host.hero().updateMatrixWorld(true); m.bind(new T.Skeleton([bone])); let freed = 0; g.addEventListener('dispose', () => freed++); return { mesh: m, bone, get freed() { return freed } }
+}
+const go = (w, sec, dt = 1 / 60, each) => { for (let t = 0; t < sec - 1e-9; t += dt) { w.C.tick(dt); if (w.CB.cast) w.C.step(dt); w.sync(); w.C.late(); each?.() } }
+test('流影步：走滿 4 公尺，位移交給 host.move 而且註明可以穿過小型野獸；沿途兩隻各中一次', () => {
+  const seen = [], foes = [1, 3.4].map((Y) => ({ X: 0.5, Y, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } })), hits = []
+  const w = slide({ enemies: () => foes, hit: (m) => hits.push(m), move(ds, dir, pass) { seen.push(pass); this.P.X += Math.sin(dir) * ds; this.P.Y += Math.cos(dir) * ds } }); w.C.cast('twFlow'); go(w, 0.8)
+  assert.ok(Math.abs(w.host.P.Y - 4) < 1e-6); assert.ok(seen.length && seen.every((x) => x === true)); assert.deepEqual(hits, foes)
+})
+test('流影步：五檔各留 2～6 個殘影，姿勢凍在當下；撞牆停住就不再原地疊', () => {
+  for (const [grade, n] of [2, 3, 4, 5, 6].entries()) {
+    const w = slide({ grade: () => grade }), B = body3(w); w.sync(); w.C.late(); let most = 0; w.C.cast('twFlow'); go(w, 0.3, 1 / 60, () => (most = Math.max(most, w.C.fx.ghosts))); assert.equal(most, n, `第 ${grade} 檔`)
+    const G = w.C.fx.group.children.filter((o) => o.isSkinnedMesh && o.visible); assert.equal(G.length, w.C.fx.ghosts); assert.ok(G.every((o) => o.geometry === B.mesh.geometry && o.skeleton !== B.mesh.skeleton)); const was = G.map((o) => o.skeleton.boneMatrices.slice()); assert.notDeepEqual(was[0], was.at(-1))
+    B.bone.rotation.x += 1; B.bone.updateMatrixWorld(true); B.mesh.skeleton.update(); for (const o of G) o.skeleton.update(); G.forEach((o, i) => assert.deepEqual(o.skeleton.boneMatrices, was[i]))
+    go(w, 2.4); assert.equal(w.C.fx.live, false, '播完要收起來'); w.C.fx.dispose(); assert.equal(B.freed, 0, '不能釋放主角自己的網格')
+  }
+  const w = slide({ grade: () => 4, move() {} }); body3(w); w.sync(); w.C.cast('twFlow'); go(w, 0.3); assert.equal(w.C.fx.ghosts, 0)
+})
+test('流影步：被打斷、換武器 0.16 秒內收乾淨；離線當格清空', () => {
+  for (const how of ['cut', 'swap', 'gone']) {
+    let hand = 'tw'; const w = slide({ grade: () => 4, hand: () => hand }); body3(w); w.sync(); w.C.late(); w.C.cast('twFlow'); go(w, 0.2); assert.ok(w.C.fx.ghosts > 3)
+    if (how === 'gone') { const fx = w.C.fx; fx.dispose(); assert.equal(fx.ghosts, 0); assert.equal(fx.live, false); assert.equal(fx.group.parent, null); assert.equal(fx.group.children.filter((o) => o.isSkinnedMesh).length, 0); continue }
+    if (how === 'cut') w.CB.cast = null; else hand = 'gs'
+    go(w, 0.16); const left = w.C.fx.group.children.filter((o) => o.visible && (o.isSkinnedMesh || (o.isMesh && !o.geometry.isInstancedBufferGeometry))); assert.equal(left.length, 0, how + ' 還留著 ' + left.length); assert.equal(w.C.fx.lamp, null); assert.equal(w.C.fx.haze, null)
+  }
+})
+test('流影步：30、60、144 格率，流光都蓋到整段路，不因更新率高就變短', () => {
+  for (const hz of [30, 60, 144]) { const w = slide({ grade: () => 2 }); body3(w); w.sync(); const o = new T.Group(); o.name = 'trial-right'; w.host.root().add(o); let long = 0; w.C.cast('twFlow'); go(w, 0.34, 1 / hz, () => { o.position.copy(new T.Vector3(0, 0.6, 0)); for (const m of w.C.fx.group.children) if (m.visible && m.geometry.attributes.run) { const p = m.geometry.attributes.position, k = m.geometry.drawRange.count / 6; long = Math.max(long, Math.abs(p.getZ(0) - p.getZ(2 * k))) } }); assert.ok(long > 3, `${hz} 格率只有 ${long.toFixed(1)} 公尺`) }
+})
+test('流影步：武器資料裡的兩臂和片段是同一份（片段重新匯出後要再跑 skill_track.py）', () => {
+  for (const sex of 'mf') {
+    const t = tracks['tw' + sex], D = new Int16Array(new Uint8Array(readFileSync(new URL(`../weapons/tw${sex}.bin`, import.meta.url))).buffer), [from, n] = t.ranges['up:TW_FLOW'], C = data.clips.TW_FLOW[sex], w = 34 + 7 * t.gear.length; assert.equal(n + 1, C.hips.length / 3)
+    const at = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((b) => data.parts.indexOf(s + b)))
+    for (let i = 0; i <= n; i++) at.forEach((k, j) => { let d = 0; for (let c = 0; c < 4; c++) d += (D[(from + i) * w + 4 * j + c] / 16000) * C.rot[k][4 * i + c] * 1e-4; assert.ok(Math.abs(d) > 0.9999, `${sex} 第 ${i} 格第 ${j} 根骨頭不同`) })
+  }
+})
+
+test('翻滾每個相位接流影步，右大腿世界轉角每格不超過 35 度',()=>{
+  const roll=JSON.parse(readFileSync(new URL('../../c/hero_meshy.json',import.meta.url))).MH_ROLL
+  for (const sex of 'mf') {
+    const rig=skeleton(sex), mix=new T.AnimationMixer(rig.root)
+    const src=mix.clipAction(T.AnimationClip.parse(roll))
+    const dst=mix.clipAction(clipsOf(T,data,rig.root,rig.hero,sex).find(c=>c.name==='TW_FLOW'))
+    let peak=0
+    for(let k=0;k<=67;k++){
+      mix.stopAllAction()
+      src.reset().play();src.time=k/60;src.timeScale=roll.duration/.56;mix.update(0)
+      const leg=rig.get('RightUpLeg'),prev=leg.getWorldQuaternion(new T.Quaternion())
+      const w=slide({acts:()=>({Dodge_Forward:src}), hold:(n,t,fd)=>{
+        if (!dst.isScheduled()){
+          src.fadeOut(fd);dst.reset().fadeIn(fd).play();dst.timeScale=0
+        }
+        dst.time=t
+      }})
+      w.CB.dodge={kind:'roll'}
+      assert.ok(w.C.cast('twFlow'))
+      for(let i=0;i<12;i++){
+        w.C.step(1/60);mix.update(1/60)
+        const q=leg.getWorldQuaternion(new T.Quaternion())
+        peak=Math.max(peak,prev.angleTo(q)*180/Math.PI);prev.copy(q)
+      }
+      w.C.fx.dispose()
+    }
+    console.log('翻滾切入',sex,peak)
+    assert.ok(peak<=35)
+  }
+})
+
+test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高淡化頭部',()=>{
+  const w=slide({grade:()=>4})
+  body3(w)
+  for(const side of ['left','right']){
+    const blade=new T.Mesh(new T.BoxGeometry(.02,.04,.43),new T.MeshStandardMaterial())
+    blade.name='trial-'+side
+    w.host.root().add(blade)
+  }
+  w.sync()
+  w.C.cast('twFlow')
+  go(w,.28)
+  const meshes=w.C.fx.group.children.filter(m=>m.visible && m.material?.uniforms?.neckY)
+  assert.equal(meshes.filter(m=>m.isSkinnedMesh).length,6)
+  assert.equal(meshes.filter(m=>m.material.defines.BLADE).length,12)
+  assert.ok(meshes.every(m=>Number.isFinite(m.material.uniforms.neckY.value)))
+  w.C.fx.dispose()
+})
+test('流影步播放片段保留起手兩腳的蒙皮取樣點',()=>{for(const s of 'mf'){const {root,hero}=skeleton(s);assert.equal(clipsOf(T,data,root,hero,s).find(c=>c.name==='TW_FLOW').soles.length,2)}})

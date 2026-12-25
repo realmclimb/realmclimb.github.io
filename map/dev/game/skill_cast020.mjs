@@ -31,9 +31,10 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
+  glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
 }
 
@@ -54,7 +55,9 @@ export function clipsOf(T, data, root, hero, sex) {
       for (let i = 0; i < n; i++) { q.fromArray(a, 4 * i).normalize(); if (b === 'Hips') q.premultiply(turn); q.toArray(a, 4 * i) }
       tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, a))
     })
-    out.push(new T.AnimationClip(name, C.dur, tracks))
+    const clip = new T.AnimationClip(name, C.dur, tracks)
+    if(name==='TW_FLOW') clip.soles=C.soles
+    out.push(clip)
   }
   return out
 }
@@ -71,11 +74,17 @@ export const MODELS = ['RK1', 'RK2', 'RK3']
 export const scarsOf = (from) => { const L = []; for (const f of from) for (const q of f() || []) if (q.k > 0) L.push(q); return L.sort((a, b) => a.t - b.t).slice(0, SCARS) }
 // 把一位玩家的草痕掛進名單，回傳「拿掉」的函式：玩家離線時先呼叫它，再 fx.dispose()
 export const joinScars = (from, get) => { from.push(get); return () => { const i = from.indexOf(get); if (i >= 0) from.splice(i, 1) } }
+function rollEntry(c, action) {
+  if (c.id !== 'twFlow' || !action) return
+  action.timeScale = 0
+  c.fade = Math.min(.15, c.time.at)
+  c.entry = c.fade / c.time.k
+}
 export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
-  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, night: host.night, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
@@ -100,7 +109,7 @@ export function createCaster(host, data) {
   }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
-    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir)=>host.move(ds,dir), place: () => false,
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir,pass)=>host.move?.(ds,dir,pass), place: () => false,
     cue(name, c, d) {
       if (name === 'mark') {
         // 第一格只吃出手之後的餘時。落點固定後不再送中斷，事件仍至多三筆。
@@ -166,13 +175,15 @@ export function createCaster(host, data) {
     if (CB.mp < S.mp) return host.say('魔力不足'), false
     if (host.draw(id)) return true
     const name = clip(id); if (!name) return false
+    const rolling=CB.dodge?.kind==="roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
     P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
+    if(rolling)rollEntry(c,host.acts().Dodge_Forward)
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
     out = host.visual?.(id, c.cast, 0, Math.round(c.time.k * 1000)) ? { c, rows: [] } : null
-    owner = host.root(); host.name(S.name); host.hold(name, 0); return true
+    owner = host.root(); host.name(S.name); host.hold(name,c.entry||0,c.fade||READY[id].fade); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
   function advanceShots(dt) {
@@ -199,7 +210,7 @@ export function createCaster(host, data) {
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    R.stepCast(c, dt, W); advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
@@ -245,13 +256,13 @@ export function receiver(host, data, now = () => performance.now()) {
     old?.dispose()
     const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg, castMul: arg / 1000 })
     const c = { id, S, time, t: 0, over: false }
-    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, tier: host.grade(), who: r.peer })
+    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, body: () => r.root, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
     let mark=null, marked=false
     const expiry=Math.max(time.cast,time.at+(S.delay||0)+(S.shape.t==='shot'?S.shape.range/S.shape.speed:0))
-    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (chain ? S.shape.range+S.shape.jumps*S.shape.hop+8 : id === 'gsLunge' ? S.move.dist+S.shape.w+2 : id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag' ? 7 : S.wp==='st' ? (S.shape.range||S.shape.dist||0)+(S.shape.r||0)+2 : 5)
+    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (chain ? S.shape.range+S.shape.jumps*S.shape.hop+8 : id === 'gsLunge' ? S.move.dist+S.shape.w+2 : id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag'||id==='twFlow' ? 7 : S.wp==='st' ? (S.shape.range||S.shape.dist||0)+(S.shape.r||0)+2 : 5)
     r.show20 = {
       id, serial, fx, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
@@ -288,8 +299,9 @@ export function receiver(host, data, now = () => performance.now()) {
         if (!started) {
           if (t >= time.cast) return false
           started = this.posing = true
-          r.cur?.fadeOut(.05)
-          act.reset().setLoop(T.LoopOnce, 1).fadeIn(.05).play()
+          if (/^(Dodge_Forward|MH_ROLL)$/.test(r.cur?.getClip?.().name)) rollEntry(c,r.cur)
+          r.cur?.fadeOut(c.fade || G.fade || .05)
+          act.reset().setLoop(T.LoopOnce, 1).fadeIn(c.fade||G.fade||.05).play()
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
@@ -299,7 +311,7 @@ export function receiver(host, data, now = () => performance.now()) {
           fx.cue('mark',c,mark,r.g.position,r.f)
         }
         if (this.posing) {
-          act.time = Math.min(clip.duration, R.clipTime(c))
+          act.time = Math.min(clip.duration, Math.max(c.entry||0,R.clipTime(c)))
           if (S.charge && !full && t>=S.charge) {
             full=true
             fx.cue('full',c,null,r.g.position,r.f)
