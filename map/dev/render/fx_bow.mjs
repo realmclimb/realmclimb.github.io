@@ -6,7 +6,7 @@ const styles = {
   bowEagle: { color: [1, 0.52, 0.013], length: 3.9, width: 0.18, eagle: true },
   bowRain: { color: [1, 0.62, 0.054], rain: true },
   bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
-  bowCharge: { color: [1, 0.41, 0.012], length: 3.4, width: 0.145, charge: true },
+  bowCharge: { color: [1, 0.284, 0.008], length: 3.85, width: 0.138, charge: true },
   bowPierce: {
     color: [0.15, 0.56, 1],
     length: 4.9,
@@ -24,6 +24,8 @@ const sat = (x) => Math.max(0, Math.min(1, x)),
 const plus = ([x, y, z], a, b, c) => [x + a, y + b, z + c]
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
 const point = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x) && Math.abs(x) < 1e5)
+// 日光下保留琥珀外緣，夜間在同一筆內分出白芯、色暈與低亮度散射。
+// 光暈與地面光斑同批送出，不新增場景燈或即時陰影。
 function brush(T, scene) {
   const g = new T.BufferGeometry(),
     size = 2048,
@@ -43,22 +45,39 @@ function brush(T, scene) {
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
+    premultipliedAlpha: true,
     vertexShader: `
  attribute vec3 other; attribute vec4 ink;attribute vec2 edge;
- varying vec4 tone;varying float across;
+ varying vec4 tone;varying vec2 coord; varying float mode;
  void main(){
  vec4 p=modelViewMatrix*vec4(position,1.);
+ tone=ink; mode=0.;
+ if(abs(edge.y)>1.5){
+ mode=abs(edge.y)>2.5?2.:1.;
+ coord=vec2(edge.x,sign(edge.y));
+ if(mode>1.5)p=modelViewMatrix*vec4(position+vec3(coord.x,0.,coord.y)*other.x,1.);
+ else p.xy+=coord*other.x;
+ }else{
  vec2 d=(modelViewMatrix*vec4(other,1.)).xy-p.xy;
- p.xy+=vec2(-d.y,d.x)/max(.00001,length(d))*edge.x;
- tone=ink;across=edge.y;gl_Position=projectionMatrix*p;}`,
-    fragmentShader: `varying vec4 tone;varying float across;
+ p.xy+=vec2(-d.y,d.x)/max(.00001,length(d))*edge.x*2.8;
+ coord=vec2(0.,edge.y);
+ }
+ gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `varying vec4 tone;varying vec2 coord; varying float mode;
  void main(){
- float f=1.-abs(across);
- vec3 rgb=mix(tone.rgb*.13,tone.rgb,smoothstep(.24,.7,f));rgb=mix(rgb,vec3(1.),.96*pow(f,4.));
- gl_FragColor=vec4(rgb,clamp(tone.a*(1.45*f*f+.65*pow(f,4.)),0.,1.));
- #include <tonemapping_fragment>
- #include <encodings_fragment>
- }`,
+ float r=length(coord),power=tone.a;
+ if(r>=1.)discard;
+ float core=exp(-20.*r);
+ float rim=exp(-13.*r*r);
+ float mist=pow(1.-r,2.);
+ float a=power*(.75*rim+.33*mist);
+ vec3 col=power*(tone.rgb*(.82*rim+.13*mist)+vec3(1.,.97,.9)*core*1.3);
+ if(mode>.5){
+ float light=mist*exp(-2.2*r);
+ a=.08*light*power;
+ col=tone.rgb*power*light+(mode<1.5?vec3(1.,.93,.76)*power*core:vec3(0.));
+ }
+ gl_FragColor=vec4(col,clamp(a,0.,.92));}`,
   })
   const mesh = new T.Mesh(g, mat)
   mesh.frustumCulled = false
@@ -67,6 +86,18 @@ function brush(T, scene) {
   mesh.renderOrder = 7
   scene.add(mesh)
   let i = 0
+  function glow(p, r, col, alpha, ground = false) {
+    if (i >= buf.length || alpha <= 0) return
+    for (let j = 0; j < 4; j++) {
+      buf.set(p, i)
+      buf[i + 3] = r
+      buf.set(col, i + 6)
+      buf[i + 9] = alpha
+      buf[i + 10] = j % 2 ? 1 : -1
+      buf[i + 11] = (j < 2 ? -1 : 1) * (ground ? 3 : 2)
+      i += 12
+    }
+  }
   function line(a, b, w, col, alpha = 1, end = w) {
     if (i >= buf.length || alpha <= 0) return
     for (let j = 0; j < 4; j++) {
@@ -82,6 +113,7 @@ function brush(T, scene) {
   }
   return {
     line,
+    glow,
     mesh,
     flush() {
       mesh.visible = i > 0
@@ -103,7 +135,7 @@ function brush(T, scene) {
 
 export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   const pen = brush(T, scene),
-    { line, mesh } = pen
+    { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
   let launch = null,
     rain = null
@@ -339,6 +371,67 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       for (const s of [-1, 1]) line(p, plus(p, ...axis.map((v) => s * v)), 0.095 * u, col, 1.6, 0.001)
     }
   }
+  function pull(p, u, col) {
+    const full = age - S.hold.full,
+      flash = full < 0 ? 0 : Math.exp(-full * 17)
+    const power = u * (0.83 + 0.17 * Math.cos(age * 26))
+    glow(p, 0.53 + 0.25 * power + flash * 0.46, col, 0.95 * u + 1.9 * flash)
+    glow(p, 0.23, col, 1.8 * power)
+    for (let j = 0; j < 12 + level * 6; j++) {
+      const t = (j * 0.618 + age * (1.22 + 0.13 * (j % 3))) % 1,
+        r = (1 - t) * (0.92 + 0.24 * (j % 3)),
+        a = j * 2.4 + age * 1.4
+      const at = (k) => plus(p, k * r * Math.sin(a), k * r * Math.cos(a), 0.68 * k * r * Math.sin(2.7 * a))
+      const q = at(1),
+        f = u * Math.sin(pi * t)
+      line(at(1.41), q, 0.001, col, f * 2.14, 0.035)
+      glow(q, 0.082 + 0.05 * t, col, 3.3 * f)
+    }
+    for (let j = 0; j < 3; j++) {
+      const a = j * 2.094 + age * 5
+      const at = (t) => {
+        const r = 0.61 * (1 - t) + 0.06,
+          b = a + 2.4 * t
+        return plus(p, r * Math.sin(b), r * Math.cos(b), -0.61 * (1 - t))
+      }
+      for (let k = 0; k < 13; k++) line(at(k / 13), at((k + 1) / 13), 0.003 + (0.018 * k) / 13, col, power * 1.18)
+    }
+    if (full >= 0)
+      for (const s of [-1, 1])
+        for (let j = 0; j < 3; j++) {
+          const d = s * (0.13 + flash * 0.64) * (j === 1 ? 1.3 : 0.78)
+          line(p, plus(p, j === 0 ? d : 0, j === 1 ? d : 0, j === 2 ? d : 0), 0.034, col, 1 + flash, 0.001)
+        }
+  }
+  function impact(e, col) {
+    const t = e.t,
+      fade = sat(1 - t / 0.36),
+      r = 1.49 * Math.sqrt(t / 0.36)
+    const p = e.p
+    glow(p, 1.48 * fade, col, 2.2 * fade)
+    glow(p, 0.45 * fade, col, 3 * fade)
+    glow([p[0], height(p[0], p[2]) + 0.048, p[2]], 1.95 * fade, col, 1.45 * fade, true)
+    const n = 24 + level * 4
+    for (let j = 0; j < n; j++) {
+      const ring = (a) =>
+        plus(
+          p,
+          r * Math.sin((a * 2 * pi) / n),
+          r * 0.84 * Math.cos((a * 2 * pi) / n),
+          r * 0.43 * Math.cos((a * 2 * pi) / n),
+        )
+      line(ring(j), ring(j + 1), 0.054 * fade, col, 0.92 * fade)
+    }
+    for (let i = 0; i < 12 + level * 6; i++) {
+      const a = i * 2.4,
+        b = i * 1.76,
+        d = r * (0.34 + 0.94 * ((i * 0.718) % 1))
+      const at = (u) => plus(p, u * d * Math.cos(a), u * d * Math.sin(a) - 3 * t * t, u * d * Math.sin(b))
+      line(at(0.7 + t * 0.7), at(1), 0.002, col, fade * 1.45, 0.024)
+      glow(at(1), 0.081, col, 1.45 * fade)
+    }
+  }
+
   function burst(p, t, col) {
     const u = t / 0.28
     if (u >= 1) return
@@ -399,6 +492,18 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
       }
     }
+    if (style.charge) {
+      glow(front.p, 0.54, col, fade * 1.35)
+      const start = trail[0].p
+      for (let j = 0; j < level + 1; j++) {
+        const at = (u) => {
+          const d = Math.sin(pi * u) * (0.058 + 0.033 * j),
+            a = u * 6.28 + j * 2.4 + age * 11
+          return plus(mix(start, front.p, u), d * Math.cos(a), d * Math.sin(a), 0)
+        }
+        for (let k = 0; k < 18; k++) line(at(k / 18), at((k + 1) / 18), 0.022, col, fade * 0.76)
+      }
+    }
     if (style.eagle) eagle(front.p, q.dir, 0.7 + 0.3 * sat(front.d / 1.6), Math.sin(a.age * 25 + 0.45), fade)
     if (!a.done) arrow(front.p, v, col, w, fade)
     if (a.age < 0.12 && point(pose.string) && pose.ends?.length === 2 && pose.ends.every(point)) {
@@ -426,20 +531,16 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
     if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
       const u = sat(age / S.hold.full)
-      focus(pose.tip, 0.12 + 0.88 * u, style.color)
-      if (u === 1) {
-        const p = pose.tip,
-          r = 0.32 + 0.05 * Math.cos(age * 22)
-        for (const s of [-1, 1]) {
-          line(p, plus(p, s * r, 0, 0), 0.049, style.color, 1.4, 0.002)
-          line(p, plus(p, 0, s * r, 0), 0.049, style.color, 1.4, 0.002)
-        }
-      }
+      pull(pose.tip, u, style.color)
     }
     if (style.focus && !count && point(pose?.tip) && age < 3.5) focus(pose.tip, sat(age / S.at), style.color)
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
+      if (style.charge) {
+        impact(e, style.color)
+        return e.t < 0.36
+      }
       burst(e.p, e.t, style.impact || style.color)
       if (style.hop && e.t < 0.28)
         for (let j = 0; j < 7; j++) {
@@ -467,13 +568,6 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
             1 - t,
             0.001,
           )
-        }
-      }
-      if (style.charge && e.t < 0.28) {
-        const r = 0.61 * Math.sqrt(e.t / 0.28)
-        for (let i = 0; i < 24; i++) {
-          const at = (a) => plus(e.p, r * Math.sin((a * pi) / 12), r * Math.cos((a * pi) / 12), 0)
-          line(at(i), at(i + 1), 0.067, style.color, 1 - e.t / 0.28)
         }
       }
       if (style.metal && e.t < 0.32) {

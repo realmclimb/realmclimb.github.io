@@ -1,54 +1,66 @@
-"""在 map/ 下執行 python dev/tools/bo-fx/sheet.py ACT quick。只讀本地檔案。"""
-import sys,io,json
-from pathlib import Path
+"""從專案根目錄執行 python map/dev/tools/bo-fx/sheet.py charge。需要本機 chromium、playwright、Pillow。"""
 from playwright.sync_api import sync_playwright
-from PIL import Image
-sys.path.insert(0,'dev/weapons/pose')
-from bo_check import setup, read, items, arrow, E, np
-_,src,key=sys.argv
-a=setup(src,'m')
-m,at=read(a,'c/bo_'+key+'.json')
-frames={
-'hop':[.116,.368,.455],
-'eagle':[.889,.977,1.056],
-'rain':[.487,.876,1.97],
-'bind':[.445,.56,.82],
-'charge':[1.22,1.323,1.42],
-'pierce':[.425,.524,.615],
-'triple':[.34,.43,.515],
-'quick':[.29,.34,.43],
-}[key]
-def frame(t):
- w=at(t)
- b,o,d=arrow(a,w)
- return w,dict(tip=(o+.58*E.nz(d)).tolist(),string=o.tolist(),ends=[(b@[0,j*.531,-.1945,1])[:3].tolist() for j in [-1,1]])
-data={};vertices=[]
-for j,t in enumerate(frames):
- w,_=frame(t)
- mesh=a.model.build(a.model.fist(w,(1,1)),a.gear(w),items(a,w,m,t)[0])
- data[str(j)]=b''.join(x.astype(tp).tobytes() for x,tp in zip(mesh,['<f4','<f4','<u4']))
- vertices.append(len(mesh[0]))
-def serve(r):
- path=r.request.url.split('http://local/')[-1]
- if path.startswith("js/") and ".." not in path:return r.fulfill(path="../"+path,content_type="text/javascript")
- if path in data:return r.fulfill(body=data[path],content_type='application/octet-stream')
- if not path:return r.fulfill(body='<script src="/vendor/three-0.128.0/three.min.js"></script>',content_type='text/html')
- if '..' in path or not path.startswith(('dev/','vendor/','tex/','js/')):return r.abort()
- r.fulfill(path=path,content_type='text/javascript' if path.endswith(('.mjs','.js')) else 'image/jpeg')
-with sync_playwright() as pw:
- browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
- page=browser.new_page()
- page.on("requestfailed",lambda r:print(r.url,r.failure,flush=True))
- page.route('**/*',serve)
- errors=[]
- page.on('console',lambda e:errors.append(e.text) if e.type=='error' else None)
- page.goto('http://local/')
- imgs=page.evaluate("""async x=>(await import('/dev/tools/bo-fx/scene.mjs')).render(x)""",
- dict(key=key,frames=frames,n=vertices,poses=[frame(i/120)[1] for i in range(int(m['dur']*120)+2)],shots=m['shots']))
- browser.close()
- assert not errors,errors
-import base64
-sheet=Image.new('RGB',(3*512,4*320))
-for i,x in enumerate(imgs):sheet.paste(Image.open(io.BytesIO(base64.b64decode(x.split(',')[1]))),(512*(i%3),320*(i//3)))
-sheet.save('dev/docs/skills020/bo-fx/'+key+'.jpg',quality=92)
+import sys,json,subprocess,shutil,mimetypes,traceback
+from pathlib import Path
+from urllib.parse import urlsplit,unquote
+pw=sync_playwright().start()
+b=pw.chromium.launch(executable_path=shutil.which('chromium'),args=['--enable-unsafe-swiftshader','--mute-audio','--proxy-server=127.0.0.1:9','--proxy-bypass-list=127.0.0.1','--disk-cache-size=1'])
+p=b.new_page(viewport={'width':600,'height':378})
+miss=set();got=set();logs=[]
+def route(r):
+ u=urlsplit(r.request.url);k=unquote(u.path)[1:]
+ if u.netloc!='127.0.0.1:9876' or '..' in k or k.startswith(('map/bgm/','map/sfx/')):return r.abort()
+ if k.startswith('map/g/') and not k.startswith(('map/g/hero','map/g/npc_')):return r.abort()
+ if k.startswith('map/g/npc_') and not k.endswith('.json'):return r.abort()
+ try:
+  files=[Path(k)]
+  data=next((f.read_bytes()for f in files if f.is_file()),None)
+  if data is None:data=subprocess.check_output(['git','--no-lazy-fetch','show','HEAD:'+k],stderr=subprocess.DEVNULL)
+  if k=='map/index.html':data=data.replace(b'updateTownLights(dt);updateWater(dt);',b'updateTownLights(dt);updateWater(dt);if(!window.snapOn)return;window.poseShot?.();')
+  got.add(k);return r.fulfill(body=data,content_type=mimetypes.guess_type(k)[0] or 'application/octet-stream')
+ except Exception as e:print('miss',k,flush=True);miss.add(k);return r.fulfill(status=404,body='')
+p.route('**/*',route)
+p.on('pageerror',lambda e:print('err',str(e)[:160],flush=True))
+p.on('console',lambda m:logs.append(m.text[:130]) if 'fail' in m.text else None)
+url='http://127.0.0.1:9876/map/'
+ev=p.evaluate
+p.goto(url+'privacy.html')
+ev("d=>{for(let k in d)localStorage[k]=typeof d[k]==='string'?d[k]:JSON.stringify(d[k])}",json.load(open('map/dev/test/smoke/weapon_save.json')))
+sex='m'
+ev("s=>localStorage.rc_look=btoa(JSON.stringify({sex:s}))",sex)
 
+p.goto(url+'index.html?go&q=extreme&mp=0&nopos',wait_until='domcontentloaded')
+try:
+ p.wait_for_function("()=>window.__dbg?.manual&&__dbg.heroRoot&&__dbg.heroActs?.MH_A1&&!!window.__inv?.arms&&!document.getElementById('load')",timeout=95000)
+ ev('__dbg.manual(true);__dbg.renderer.shadowMap.autoUpdate=false')
+except Exception:
+ print(logs[-6:]);raise
+
+
+print(sex,'load',logs[-5:],flush=True)
+ev("""async()=>{window.CAP=await import('./dev/weapons/pose/capture.mjs')
+let id=setInterval(()=>__dbg.frame(1,1/60),12)
+try {await (await import('./dev/test/smoke/weapon_shoot.mjs')).ready('bo','tw',{x:558,y:250,yaw:0})}finally{clearInterval(id)}}""")
+ev("__dbg.frame(42,1/60)")
+print('ready',ev("()=>[__dbg.quality,!!__dbg.gfx.post,__dbg.hero.position,__dbg.hero.rotation.y,__dbg.heroRoot.getObjectByName('trial-bow')?.visible]"),logs[-4:])
+from pathlib import Path
+import base64,time,io
+from PIL import Image
+def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
+ script=Path('map/dev/tools/bo-fx/client.js').read_text()
+ version=str(time.time())
+ for row,(side,hour) in enumerate(rows):
+  for j,t in enumerate(times):
+   jpg=ev(script,dict(key=key,t=t,side=side,hour=hour,version=version))
+   img=Image.open(io.BytesIO(base64.b64decode(jpg.split(',')[1])))
+   if row==0 and not j:sheet=Image.new('RGB',(img.width*len(times),img.height*len(rows)))
+   sheet.paste(img,(j*img.width,row*img.height))
+  print(key,hour,side,flush=True)
+
+ if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=92)
+
+frames={"charge":[0.93,1.208,1.324,1.392]}
+try:
+ for name in sys.argv[1:]:sheet(name,frames[name])
+finally:
+ b.close();pw.stop()
