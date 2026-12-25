@@ -2,6 +2,14 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowPierce: {
+    color: [0.15, 0.56, 1],
+    length: 4.9,
+    width: 0.083,
+    focus: true,
+    metal: true,
+    impact: [1, 0.24, 0.009],
+  },
   bowTriple: { color: [0.015, 0.83, 1], length: 4.6, width: 0.091, fan: true, fade: 0.235 },
   bowQuick: { color: [0.36, 0.7, 1], length: 1.85, width: 0.095 },
 }
@@ -137,6 +145,20 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (!active || key !== serial || !point(p) || effects.length >= 16) return
     effects.push({ p, t: 0, extra })
   }
+  function focus(p, u, col) {
+    for (let j = 0; j < 7 + level * 3; j++) {
+      const t = (j * 0.618 + age * 2.7) % 1,
+        r = (1 - t) * 0.58,
+        a = j * 2.4 + age
+      const at = (k) => plus(p, k * r * Math.sin(a), k * r * Math.cos(a), -r * k)
+      line(at(1.45), at(0.65), 0.001, col, 1.4 * u * Math.sin(pi * t), 0.049)
+    }
+    for (let j = 0; j < 3; j++) {
+      const r = (j === 1 ? 0.18 : 0.1) * u,
+        axis = j === 0 ? [r, 0, 0] : j === 1 ? [0, r, 0] : [0, 0, r]
+      for (const s of [-1, 1]) line(p, plus(p, ...axis.map((v) => s * v)), 0.095 * u, col, 1.6, 0.001)
+    }
+  }
   function burst(p, t, col) {
     const u = t / 0.28
     if (u >= 1) return
@@ -203,10 +225,19 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function update(dt, pose) {
     if (!active || !Number.isFinite(dt) || dt < 0) return
     age += dt
+    if (style.focus && !count && point(pose?.tip) && age < 3.5) focus(pose.tip, sat(age / S.at), style.color)
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
       burst(e.p, e.t, style.impact || style.color)
+      if (style.metal && e.t < 0.32) {
+        for (let j = 0; j < 6 + level * 2; j++) {
+          const a = j * 2.4,
+            y = 1.35 + (j % 3) * 0.44 - 4 * e.t
+          const at = (t) => plus(e.p, Math.cos(a) * t, y * t, -(0.2 + Math.sin(a * 0.9)) * 0.75 * t)
+          line(at(e.t * 2), at(e.t * 3.1), 0.044, style.impact, 1.4 - e.t * 4, 0.005)
+        }
+      }
       if (style.fan)
         for (const s of [-1, 1])
           line(e.p, plus(e.p, s * 0.35, e.t * 1.8, 0), 0.063, style.color, 1 - e.t / 0.2, 0.001)
