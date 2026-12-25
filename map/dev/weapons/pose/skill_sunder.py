@@ -82,13 +82,27 @@ def tips(A, F):
     return out
 
 
-def late(A, F, G=((0, 0), (3, 1.4), (6, 4.5), (9, 7.4), (13, 13))):
-    """右臂起手慢兩格（第 13 格前追上，命中不變）：跳斬收招中切進來時，右刀才會從頭的前面放下來，不會往後繞過頭"""
+def late(A, F, G=None):
+    """右臂起手慢兩格（命中前追上）：跳斬收招中切進來時，右刀才會從頭的前面放下來，不會往後繞過頭"""
+    G = G or (((0, 0), (3, 1.0), (6, 3.7), (10, 8.0), (15, 15)) if A.sex == 'm' else ((0, 0), (3, 1.4), (6, 4.5), (9, 7.4), (13, 13)))
     g = PchipInterpolator(*zip(*G)); arms = ['Right' + x for x in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]; R = [local(A, w) for w in F]; out = list(F)
     for i in range(1, int(G[-1][0])):
         u = float(g(i)); j = int(u); q = dict(R[i][0])
         for b in arms: x, y = Rotation.from_quat(R[j][0][b]), Rotation.from_quat(R[j + 1][0][b]); q[b] = (x * Rotation.from_rotvec((x.inv() * y).as_rotvec() * (u - j))).as_quat()
         w = world(A, q, R[i][1]); out[i] = {**F[i], **{b: w[b] for b in E.under(A, F[i], 'RightShoulder')}}
+    return out
+
+
+def ground(A, F, keys):
+    """踩著的那隻腳，腳底最低點貼回站姿的地面高度（踮起後腳時整隻腳會浮起來一點）。只動腿"""
+    p, _, _, si, sw, B, inv = A.model.skin[0]; main = np.array(B)[si[np.arange(len(si)), sw.argmax(1)]]; C = Curves(keys, END); out = [dict(W) for W in F]
+    for s in 'LR':
+        n = E.SIDE[s][0]; v = np.flatnonzero(np.isin(main, (n + 'Foot', n + 'ToeBase')))
+        def low(W): M = np.array([ras.unit(W[b]) @ i for b, i in zip(B, inv)]); return ((np.einsum('vkij,vj->vki', M[si[v]][:, :, :3, :3], p[v]) + M[si[v]][:, :, :3, 3]) * sw[v][..., None]).sum(1)[:, 1].min()
+        base = low(F[0])
+        for i, W in enumerate(out):
+            w = np.clip(1 - C('foot' + s, i / 60, np.zeros(3))[1] / .012, 0, 1)
+            for _ in range(3): d = (base - low(W)) * w; hip, kn, an = [W[n + b][:3, 3] for b in ('UpLeg', 'Leg', 'Foot')]; E.leg(A, W, s, an + (0, d, 0), E.nz(kn - (hip + an) / 2), W[n + 'Foot'][:3, :3].copy())
     return out
 
 
@@ -108,7 +122,7 @@ if __name__ == '__main__':      # skill_sunder.py 工作目錄/a 出圖目錄 ca
         A = Actor(src, 'tw', sex); edges(A); plan = sunder(A); N = Guided(A, src, clips).route(plan)
         if '身體' in sys.argv: C = Curves(plan['keys'], plan['end']); F = [body(A, C, i / 60) for i in range(round(END * 60) + 1)]
         else:
-            F, Q, err = solve_tw(A, plan, N=N); np.save(f'{src}/raw_{sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32)); F = late(A, even(A, F, N)); Q = [{s: unread(W, s, sex) for s in 'LR'} for W in F]; D = Depth(A); deep = [D(W) for W in F]; print(sex, '手腕最大', *wrists(Q)); print({k: (float(a), float(b)) for k, (a, b) in report(A, F, 1 / 60).items()})
+            F, Q, err = solve_tw(A, plan, N=N); np.save(f'{src}/raw_{sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32)); F = ground(A, late(A, even(A, F, N)), plan['keys']); Q = [{s: unread(W, s, sex) for s in 'LR'} for W in F]; D = Depth(A); deep = [D(W) for W in F]; print(sex, '手腕最大', *wrists(Q)); print({k: (float(a), float(b)) for k, (a, b) in report(A, F, 1 / 60).items()})
             for s, (az, el, P, c) in tips(A, F).items(): print(s, '過正前方', [round(x, 4) for x in c], '方位/仰', ' '.join(f'{i}:{a:.0f}/{e:.0f}' for i, (a, e) in enumerate(zip(az, el)) if i % 2 == 0 or 10 < i < 22), '\n  手(公分)', ' '.join(f"{i}:{(W[E.SIDE[s][0] + 'Hand'][:3, 3] * 100).round().astype(int).tolist()}" for i, W in enumerate(F) if i in (0, 5, 8, 11, 14, 17, 20, 25)))
             print('穿插', ' '.join(f'{i}{k[6]}:{round(v[0] * 1000)}{v[1]}' for i, d in enumerate(deep) for k, v in d.items()))
             np.save(f'{src}/TW_SUNDER_{sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32)); json.dump([[float(v) for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand') for v in r[s + b]] for r in (local(A, W)[0] for W in F)], open(f'{src}/rows_TW_SUNDER_{sex}.json', 'w'))
