@@ -172,6 +172,38 @@ def generate(src,out):
         np.save(src/'a'/f'GS_LUNGE_{sex}.npy',[[W[b] for b in A.bones] for W in F])
     skill_pose.CLIPS={'GS_LUNGE':('gs',.65)}
     skill_pose.export(src/'a',out)
+    place_feet(src,out)
+
+def place_feet(src,out):
+    # 上身解算使用原始錄影座標，輸出時將骨盆和足底還原到正式片段座標。
+    from sole_height import ground, reader, floor, sole_fn
+    data=json.loads(Path(out).read_text())
+    for sex in 'mf':
+        A=Actor(src/'a','gs',sex)
+        get=reader(A,data,'GS_LUNGE')
+        delta=ground(A)
+        height=sole_fn(A)
+        ref=height(floor(A))
+        clip=data['clips']['GS_LUNGE'][sex]
+        for i in range(40):
+            w=get(i)
+            for b in A.bones: w[b][1,3]+=delta
+            clip['hips'][3*i+1]=round(w['Hips'][1,3]*10000)
+            for j,n in enumerate(['Left','Right']):
+                y=height(w)[j]-ref[j]
+                plant=(20<=i<=26 or i>=34) if j==0 else i>=28
+                lift = np.interp(i,[22,24,25,26,27,28],[0,20,23,22,9,0]) if j==1 else 0
+                if not plant and y>=lift: continue
+                goal=w[n+'Foot'][:3,3].copy()
+                goal[1]+=(lift-y)*.001
+                E.leg(A,w,'LR'[j],goal,w[n+'Leg'][:3,3]-w[n+'UpLeg'][:3,3],w[n+'Foot'][:3,:3])
+                q=local(A,w)[0]
+                for b in ['UpLeg','Leg','Foot']:
+                    r=clip['rot'][data['parts'].index(n+b)]
+                    v=q[n+b]
+                    if np.dot(v,r[4*i:4*i+4])<0:v=-v
+                    r[4*i:4*i+4]=(v*10000).round().astype(int).tolist()
+    Path(out).write_text(json.dumps(data,separators=(',',':')))
 
 # 先用與射線垂直的投影剔除整批測點都碰不到的面，再交原尺逐點判斷。
 import skill_body
@@ -185,6 +217,8 @@ def fast(P,V):
     return raw(P,V[keep])
 
 def check(A, data, dest):
+    from sole_height import measure as soles
+    soles(A,data,"GS_LUNGE",lambda t:(t==0 or 20<=t<=26 or t>=34,t==0 or t>=28))
     from skill_body import Audit
     from scipy.spatial.transform import Slerp
     from PIL import Image
