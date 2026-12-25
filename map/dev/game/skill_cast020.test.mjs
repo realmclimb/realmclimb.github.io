@@ -372,10 +372,22 @@ test('亂舞第五刀保留前三道扇面，末刀雙刃同亮、照明會退�
   const band=w.host.scene.getObjectByName('TW_FLURRY')
   for(const name of READY.twFlurry.gear){const o=new T.Group();o.name=name;w.host.root().add(o)}
   w.C.cast('twFlurry')
-  run(w,45/60)
+  for(let f=1;f<=45;f++){
+    run(w,1/60)
+    for(const o of band.children.filter(o=>o.visible))tips(o)
+  }
+  function tips(o){
+    const g=o.geometry,p=g.attributes.position,uv=g.attributes.uv
+    for(const j of [0,g.drawRange.count/3]){
+      assert.deepEqual(Array.from(p.array.slice(j*3,j*3+3)),Array.from(p.array.slice(j*3+3,j*3+6)))
+      assert.equal(uv.getX(j),uv.getX(j+1))
+    }
+    assert.ok(g.drawRange.count>=12)
+  }
   assert.ok(band.children.slice(2,5).every(o=>o.visible))
   run(w,12/60)
   assert.ok(band.children.slice(5).every(o=>o.visible&&o.material.uniforms.finish.value===1))
+  band.children.slice(5).forEach(tips)
   assert.ok(w.C.fx.lamp.k>2)
   run(w,.6)
   assert.equal(band.visible,false)

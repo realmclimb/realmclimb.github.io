@@ -10,7 +10,7 @@ void main(){
   // 金色雙刃近乎側對鏡頭時，只把亮芯兩旁撐開，兩邊各最多 6 cm。
   vec2 a=mat2(viewMatrix)*across.xy+viewMatrix[2].xy*across.z;
   float n=length(a);
-  eye.xy+=a/max(.0001,n)*clamp(.47-n,0.,.12)*(uv.x-.5)*finish;
+  eye.xy+=a/max(.0001,n)*clamp(.47-n,0.,.12)*(uv.x-.5)*finish*smoothstep(0.,.45,uv.x);
   gl_Position=projectionMatrix*eye;
 }`
 const fragmentShader = `
@@ -20,7 +20,7 @@ void main(){
   float u=st.y;
   float fan=pow(max(0.,sin(3.14159*u)),.57);
   float brush=sin(23.*u+phase)+.5*sin(47.*u-phase);
-  float axis=.68+.13*(1.-u)+.025*brush;
+  float axis=.685+fan*(.035*(1.-u)+.016*brush);
   float d=(st.x-axis)/max(.008,fan);
   float grain=sin(89.*d+4.*brush)+.6*sin(137.*d+7.*u);
   float radius=.25+.046*finish+.029*grain;
@@ -31,7 +31,7 @@ void main(){
   vec3 hot=mix(vec3(1.,.77,1.),vec3(1.,1.,.85),finish);
   vec3 col=mix(dye,deep,smoothstep(.04,.26,a));
   float glow=exp(-10.*a);
-  float core=1.-smoothstep(.012,.075+.026*finish,a);
+  float core=1.-smoothstep(.012,.042+.015*finish,a);
   #if DETAIL>=1
     col+=dye*.16*grain;
     mask=max(mask,.55*glow);
@@ -55,11 +55,15 @@ void main(){
     col+=dye*.42*silk+hot*.2*glow;
     mask=max(mask,silk*.7*(1.-smoothstep(.13,.34,a)));
   #endif
-  gl_FragColor=vec4(mix(col,hot,core),fade*mask*smoothstep(0.,.16,fan));
+  // 握把到刃光間只上一層淡色，消失在實際刃根。
+  float veil=smoothstep(0.,.24,st.x)*(1.-smoothstep(.51,.74,st.x))*fan*(.16+.036*grain);
+  float alpha=mask+(1.-mask)*veil;
+  vec3 glaze=mix(dye*.86+hot*.14,mix(col,hot,core),mask/max(.001,alpha));
+  gl_FragColor=vec4(glaze,fade*alpha*smoothstep(0.,.16,fan));
 }`
 
 export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
-  const V=()=>new T.Vector3(), cap=48, fine=[1,2,3,5,7][tier]
+  const V=()=>new T.Vector3(), cap=48, fine=[2,3,4,5,7][tier]
   const group=new T.Group()
   group.name='TW_FLURRY'
   group.visible=false
@@ -115,7 +119,7 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
       }
       mesh.visible=count>=2
       if(!mesh.visible) return count>0
-      // 寬帶兩端沿刀軸延展，亮芯留在刀尖一側，收尾兩刃分別取樣。
+      // 首尾兩頂點實際合一，兩側沿刀軸張開，最短兩筆也保留中間一列。
       let index=0
       for(let j=0;j<count-1;j++) {
         const k=j+1
@@ -123,17 +127,18 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
           const u=h/fine, along=(j+u)/(count-1)
           w.copy(point('a',j,k,u))
           point('b',j,k,u).sub(w)
-          const size=last?1.13:1.06
-          w.addScaledVector(v,-.03)
+          const size=along<=0||along>=1?0:Math.min(1,Math.sqrt(Math.min(along,1-along)*5))
+          const left=.685*(1-size)
+          w.addScaledVector(v,left)
           if(last){
             across.setXYZ(index,v.x,v.y,v.z)
             across.setXYZ(index+1,v.x,v.y,v.z)
           }
           p.setXYZ(index,w.x,w.y,w.z)
-          uv.setXY(index++,0,along)
+          uv.setXY(index++,left,along)
           w.addScaledVector(v,size)
           p.setXYZ(index,w.x,w.y,w.z)
-          uv.setXY(index++,1,along)
+          uv.setXY(index++,left+size,along)
         }
       }
       g.setDrawRange(0,(index/2-1)*6)
