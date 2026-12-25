@@ -55,7 +55,7 @@ def solve_tw(A, plan, dt=1 / 60, N=None):
         refs.append(q)
     AIM = {s: PchipInterpolator([k[0] for k in v], [k[1] for k in v]) for s, v in plan['aim'].items()}
     def goal(i):
-        t = i * dt; W = Ws[i]; field = E.Body(W, .015); flesh = E.Body(W, plan.get('flesh', 0.)); on = {s: float(np.exp(-(max(0, abs(t - h) - .02) / .03) ** 2)) for s, h in zip('RL', plan['hits'])}; D = {}
+        t = i * dt; W = Ws[i]; field = E.Body(W, .015); flesh = E.Body(W, plan['flesh'](t) if callable(plan.get('flesh')) else plan.get('flesh', 0.)); on = {s: float(np.exp(-(max(0, abs(t - h) - .02) / .03) ** 2)) for s, h in zip('RL', plan['hits'])}; D = {}
         for s in 'LR': th, tilt = AIM[s](np.clip(t, plan['aim'][s][0][0], plan['aim'][s][-1][0])); D[s] = blade(th, tilt)
         if 'way' in plan:      # 整段刀路另外給：way(左右, 秒) → 刀尖方向、刀刃方向、多緊
             for s in 'LR': *D[s], on[s] = plan['way'](s, t)

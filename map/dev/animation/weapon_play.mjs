@@ -335,7 +335,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     gear.forEach((g) => {
       const i = g.side === 'L' ? 0 : 1, o = outer[i], side = i ? -1 : 1, arm = arms[4 * i + 1], want = V()
       if (busy && g.on === g.side) {
-        const S = arm.getWorldPosition(V()), base = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hands[g.side].matrixWorld).sub(S)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(face), sum = Q(), world = L.map(([lo, d]) => [lo.clone().sub(S), d])
+        const S = arm.getWorldPosition(V()), base = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hands[g.side].matrixWorld).sub(S)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(face), sum = Q(), palm = /TW_FLOW/.test(old) && [0.5, 0.75, 1, 1.3].map((f) => V().lerpVectors(arms[4 * i + 2].getWorldPosition(V()), arms[4 * i + 3].getWorldPosition(V()), f).sub(S)), world = L.map(([lo, d]) => [lo.clone().sub(S), d])
+        if (palm) base.push(...palm) // 流影步起手時左腿往前上跨，正好碰到往後收的前臂與手：連手一起讓
         const need = L.map(([, , r, , soft = EASY], k) => { const [l] = reachOf(base, world[k]), x = (r - l) / soft; return x < -5 ? 0 : l + soft * Math.log1p(Math.exp(x)) }) // 頭那根讓得早（4 公分）：舉刀過頭時刀每格走八公分，太晚讓會追不上
         for (let k = 0; k < 8; k++) {
           let moved = false
