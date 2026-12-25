@@ -222,3 +222,22 @@ test('後躍蹬地風旋留在起點，落地後不再生', () => {
   assert.ok(!f.mesh.visible)
   f.dispose()
 })
+test('縛影相鄰實體鏈環互扣，解除和中斷都收掉', () => {
+  const scene = new T.Scene(),
+    f = createBowFX(T, scene)
+  f.start('bowBind', 1)
+  f.hit(1, [0, 0.1, 2])
+  f.update(0.52, pose)
+  const links = scene.getObjectByName('BO_BIND_LINKS')
+  assert.ok(links.count > 30)
+  const a = new T.Matrix4(),
+    b = new T.Matrix4()
+  links.getMatrixAt(0, a)
+  links.getMatrixAt(1, b)
+  const axis = (m) => new T.Vector3().setFromMatrixColumn(m, 2).normalize()
+  assert.ok(Math.abs(axis(a).dot(axis(b))) < 0.3)
+  assert.ok(new T.Vector3().setFromMatrixPosition(a).distanceTo(new T.Vector3().setFromMatrixPosition(b)) < 0.2)
+  f.interrupt()
+  assert.equal(links.count, 0)
+  f.dispose()
+})

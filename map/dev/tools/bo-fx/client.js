@@ -35,7 +35,7 @@
   const arrows = m.shots.map(() => B.arrow(T))
   group.add(...arrows)
   const me = { X: 0, Y: 0, head: 0 },
-    mob = { X: 0, Y: key === 'eagle' ? 5.03 : 4.19, cb: { hp: 10, body: 0.4 } }
+    mob = { X: 0, Y: key === 'eagle' ? 5.03 : key === 'bind' ? 3.72 : 4.19, cb: { hp: 10, body: 0.4 } }
   const c = R.startCast(id, { me, d: {}, target: mob, cast: 1 })
   fx.start(id, 1, [0, 0, 0])
   const vec = (o, a) => group.worldToLocal(o.localToWorld(new T.Vector3(...a)))
@@ -72,7 +72,8 @@
     zones: [],
     enemies: () => [mob],
     move: (ds, h) => (me.Y += ds * Math.cos(h)),
-    hit: () => fx.hit(1, [0, key === 'bind' ? 0.15 : 1, mob.Y - (key === 'eagle' ? 1.42 : 0.7)]),
+    hit: () =>
+      fx.hit(1, [0, key === 'bind' ? 0.15 : 1, mob.Y - (key === 'eagle' ? 1.42 : key === 'bind' ? 0.73 : 0.7)]),
     cue(n, c, q) {
       if (n === 'shot') {
         q.first = Math.max(0, c.t - c.time.at - q.hit.i * c.time.gap)

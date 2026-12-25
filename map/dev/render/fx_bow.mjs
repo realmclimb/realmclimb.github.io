@@ -5,7 +5,7 @@ const styles = {
   bowHop: { color: [0.053, 0.96, 0.35], width: 0.118, length: 3.6, hop: true },
   bowEagle: { color: [1, 0.48, 0.02], length: 3.9, width: 0.114, eagle: true },
   bowRain: { color: [1, 0.62, 0.054], rain: true },
-  bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
+  bowBind: { color: [0.39, 0.016, 0.9], width: 0.131, length: 3.6, bind: true },
   bowCharge: { color: [1, 0.284, 0.008], length: 3.85, width: 0.138, charge: true },
   bowPierce: {
     color: [0.061, 0.39, 1],
@@ -74,7 +74,7 @@ function brush(T, scene) {
  vec3 col=power*(tone.rgb*(.82*rim+.13*mist)+vec3(1.,.97,.9)*core*1.3);
  if(mode>.5){
  float light=mist*exp(-2.2*r);
- a=.08*light*power;
+ a=dot(tone.rgb,tone.rgb)<.001?power*(1.-smoothstep(.18,.93,r)):.08*light*power;
  col=tone.rgb*power*light+(mode<1.5?vec3(1.,.93,.76)*power*core:vec3(0.));
  }
  gl_FragColor=vec4(col,clamp(a,0.,.92));}`,
@@ -133,11 +133,74 @@ function brush(T, scene) {
   }
 }
 
+// 橢圓環逐節套入，上下節的短軸互成直角。用實體環遮擋遠側邊緣。
+function chainMesh(T, scene, level) {
+  const ring = new T.TorusGeometry(1, 0.21, 4 + level, 12 + level * 3)
+  const attr = ring.attributes.position
+  for (let j = 0; j < attr.count; j++) {
+    const x = attr.getX(j),
+      y = attr.getY(j)
+    attr.setX(j, x + (0.86 * x) / Math.hypot(x, y))
+  }
+  ring.computeVertexNormals()
+  const mat = new T.ShaderMaterial({
+    vertexShader: `
+ varying vec3 n;varying vec3 eye;
+ void main(){
+ vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+ n=normalize(normalMatrix*mat3(instanceMatrix)*normal);eye=-p.xyz;
+ gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `varying vec3 n;varying vec3 eye;
+ void main(){
+ vec3 N=normalize(n);
+ float rim=pow(1.-abs(dot(N,normalize(eye))),1.4);
+ float edge=pow(max(dot(N,normalize(vec3(-.4,.81,.45))),0.),4.);
+ gl_FragColor=vec4(vec3(.16,.025,.32)+vec3(.7,.16,.99)*rim+vec3(.69,.39,1.)*edge,1.);
+ }`,
+  })
+  const mesh = new T.InstancedMesh(ring, mat, 96)
+  mesh.frustumCulled = false
+  mesh.count = 0
+  mesh.name = 'BO_BIND_LINKS'
+  const axis = new T.Vector3(),
+    up = new T.Vector3(),
+    side = new T.Vector3(),
+    matrix = new T.Matrix4()
+  scene.add(mesh)
+  return {
+    mesh,
+    add(p, b, odd, scale) {
+      if (mesh.count === 96) return
+      axis.set(b[0] - p[0], b[1] - p[1], b[2] - p[2]).normalize()
+      side.set(0, 1, 0).cross(axis).normalize()
+      up.crossVectors(side, axis)
+      if (odd) {
+        up.copy(side)
+        side.crossVectors(axis, up)
+      }
+      matrix
+        .makeBasis(axis, up, side)
+        .multiplyScalar(scale)
+        .setPosition(...p)
+      matrix.elements[15] = 1
+      mesh.setMatrixAt(mesh.count++, matrix)
+      mesh.instanceMatrix.needsUpdate = true
+    },
+    dispose() {
+      scene.remove(mesh)
+      mesh.dispose?.()
+      ring.dispose()
+      mat.dispose()
+    },
+  }
+}
+
 export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
-  let launch = null,
+  let chains = null,
+    launch = null,
     rain = null
   let id,
     style,
@@ -150,6 +213,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     count = 0,
     age = 0
   function clear() {
+    if (chains) chains.mesh.count = 0
     launch = null
     rain = null
     active = false
@@ -166,6 +230,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     id = name
     S = NEW[id]
     style = styles[id]
+    if (style.bind) chains ??= chainMesh(T, scene, level)
     if (style.hop && point(base)) launch = base.slice()
     active = true
     return true
@@ -336,29 +401,35 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     const p = e.extra.anchor?.() ?? e.p
     if (!point(p) || e.extra.ended?.()) return false
     const [x, , z] = p,
-      o = [x, height(x, z) + 0.07, z],
-      u = sat(e.t / 0.31),
-      fade = sat((e.life - e.t) / 0.21)
+      o = [x, height(x, z) + 0.046, z],
+      u = sat(e.t / 0.41),
+      fade = sat((e.life - e.t) / 0.24)
+    glow(o, 1.42, [0, 0, 0], 0.95 * fade, true)
+    glow(o, 1.12, style.color, 0.58 * fade, true)
     for (let j = 0; j < 2; j++) {
       const link = (t) => {
-        const a = t * 6.9 + j * pi,
-          r = 0.78 - 0.5 * t
-        return plus(o, r * Math.cos(a), 0.52 * t * t + 0.04 * Math.sin(9 * a), r * Math.sin(a))
+        const a = t * 5.28 + j * pi + 0.16 * Math.sin(age * 4),
+          r = 0.89 - 0.59 * t
+        return plus(o, r * Math.cos(a), 0.072 + 0.76 * t * t + 0.08 * Math.sin(pi * t), r * Math.sin(a))
       }
-      const n = 11 + level * 2
-      for (let i = 0; i < n; i++) {
-        const a = link((i / n) * u),
-          b = link(((i + 1) / n) * u),
-          m = mix(a, b, 0.5)
-        for (const s of [-1, 1]) {
-          const v = s * (i % 2 ? 0.078 : 0.04) * u,
-            h = plus(m, v * 0.65, v, v * 0.56)
-          line(a, h, 0.062, [0.115, 0.004, 0.22], fade)
-          line(h, b, 0.062, [0.115, 0.004, 0.22], fade)
-          line(a, h, 0.028, style.color, fade)
-          line(h, b, 0.028, style.color, fade)
+      let dist = 0,
+        index = 0
+      for (let i = 0; i < 90; i++) {
+        const a = link(i / 90),
+          b = link((i + 1) / 90)
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        dist += d
+        if (dist < 0.166) continue
+        dist -= 0.166
+        const f = sat((u - i / 90) * 12) * fade
+        if (f > 0) {
+          const pos = mix(a, b, 1 - dist / d)
+          chains.add(pos, b, index % 2, 0.061 * f)
+          glow(pos, 0.186, style.color, 0.42 * f)
         }
+        index++
       }
+      if (u < 1) glow(link(u), 0.26, style.color, fade)
     }
     return true
   }
@@ -547,6 +618,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function update(dt, pose) {
     if (!active || !Number.isFinite(dt) || dt < 0) return
     age += dt
+    if (chains) chains.mesh.count = 0
     if (style.hop && age < 0.59) {
       if (!launch && point(pose?.base)) launch = pose.base.slice()
       if (launch) wind(launch)
@@ -575,6 +647,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         impact(e, style.color)
         return e.t < 0.36
       }
+      if (style.bind) {
+        if (e.t < 0.36) impact(e, style.color)
+        return e.t < e.life && bind(e)
+      }
       if (style.metal) impact(e, style.impact)
       else burst(e.p, e.t, style.color)
       if (style.hop && e.t < 0.28)
@@ -598,7 +674,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           line(at(e.t * 2), at(e.t * 3.1), 0.044, style.impact, 1.4 - e.t * 4, 0.005)
         }
       }
-      return e.t < e.life && (!style.bind || bind(e))
+      return e.t < e.life
     })
     pen.flush()
   }
@@ -614,6 +690,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     },
     dispose() {
       clear()
+      chains?.dispose()
       pen.dispose()
       disposed = true
     },
