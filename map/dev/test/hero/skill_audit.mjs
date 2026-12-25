@@ -19,6 +19,7 @@ const at = (p) => new URL('../../../' + p, import.meta.url)
 const json = (p) => JSON.parse(readFileSync(at(p)))
 const data = json('c/skill020.json'),
   base = { m: json('cc/base_m.json'), f: json('cc/base_f.json') }
+if (id === 'twFlurry') Object.assign(data.clips, json('c/tw_flurry.json').clips)
 const fail = (...args) => {
   console.error('異常', ...args)
   process.exitCode = 1

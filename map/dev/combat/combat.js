@@ -1142,7 +1142,7 @@ function cbLog(entry){
 }
 function showMove(n){dmgNum(headPos(2.5),n,'mv')}
 // ---------- 玩家操作 ----------
-const canAct=()=>!window.RC_MODAL&&!window.__a1Hold&&!CB.dead&&CB.stun<=0&&!CB.hurt&&!CB.cast&&!P.climb&&!P.swim&&DRINK.u<=0;
+const canAct=(cancel=null)=>!window.RC_MODAL&&!window.__a1Hold&&!CB.dead&&CB.stun<=0&&!CB.hurt&&(!CB.cast||CB.cast===cancel)&&!P.climb&&!P.swim&&DRINK.u<=0;
 function startAttack(A,code,k=1){const cost=val(A.cost,k)*(D.stCost||1)*GEAR.act;if(CB.st<cost){dmgNum(headPos(),'體力不足','warn');return false}
  const L0=A.lunge||0;P.head=aimAt(5.5+L0);let lunge=L0;const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'?CB.target:null;
  if(L0&&tg){const dd=Math.hypot(tg.X-P.X,tg.Y-P.Y);if(dd<L0+A.range+2)lunge=CL(tgSurf(tg,dd)-Math.min(2.1,A.range*.58),.3,L0)}
@@ -1173,10 +1173,12 @@ const chargeT=k=>HCLIP[M1H.heavy.clip]*(.12+.38*(1-(1-k)*(1-k)));
 function releaseHeavy(){const c=CB.charge;if(!c)return;CB.charge=null;startAttack(M1H.heavy,8,c.k);if(CB.atk){CB.atk.c0=chargeT(c.k);hHold(M1H.heavy.clip,CB.atk.c0)}}   /* 放開時從蓄力停的那一格接著劈。12-22 當格就擺到那一格，原本先露出片段第 0 格，手會跳 28 公分 */
 function tryDodge(){/* 喝藥中可以閃避：先暫時放開（canAct 看 DRINK），真的閃出去才中斷喝藥；體力不足等沒閃成就恢復原狀（Astra 複審 #100） */
  const dr=(DRINK.u>0&&!window.RC_MODAL&&!CB.dead&&CB.stun<=0&&!CB.hurt)?DRINK.u:0;if(dr)DRINK.u=0;
- if(!canAct()||CB.dodge){if(dr)DRINK.u=dr;return}const d=moveDir();let kind,dir,G;
+ const cancel=CB.cast?.r20?.S?.cancel==='dodge'?CB.cast:null;
+ if(!canAct(cancel)||CB.dodge){if(dr)DRINK.u=dr;return}const d=moveDir();let kind,dir,G;
  if(d===null){kind='back';dir=P.head+Math.PI}else if(!lockOk(CB.lock)){kind='roll';dir=d}
  else{const f=Math.atan2(CB.lock.X-P.X,CB.lock.Y-P.Y);P.head=f;const rel=ang(d-f),ar=Math.abs(rel);kind=ar>2.35?'back':ar<.8?'fwd':rel<0?'left':'right';dir=kind==='back'?f+Math.PI:d}
  G=kind==='back'?DODGES.back:kind==='roll'?DODGES.roll:Object.assign({},DODGES.step,{clip:{left:'Dodge_Left',right:'Dodge_Right',fwd:'Dodge_Forward'}[kind]});if(CB.st<G.cost*(D.stCost||1)*GEAR.act){if(dr)DRINK.u=dr;dmgNum(headPos(),'體力不足','warn');return}
+ if(cancel)CB.cast=null;
  if(dr){DRINK.done=null;RCA?.stop?.('potion',.12);toast('閃避中斷了回復（道具沒有用掉）')}cancelBlade();CB.dodge={t:0,kind,dir,G};CB.atk=null;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.guard=false;if(kind==='roll')P.head=dir;
  CB.st-=G.cost*(D.stCost||1)*GEAR.act;CB.stDelay=.8;CB.dodgeI=G.iframe+v2Dodge();CB.dashWin=0;CB.sprintT=0;CB.engagedT=Math.max(CB.engagedT,3);
  const cl=heroActs[G.clip];hPlay(G.clip,.05,cl?cl.getClip().duration/G.dur*(kind==='roll'?1:.85):1);sfx(kind==='roll'?'roll':'dodge');   /* 12-19 翻滾改用製作人 ElevenLabs 新音效；快閃、後跳仍是布料聲 */
@@ -4872,7 +4874,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
-  const [M,data]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json')]);
+  const [M,data,tw]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8')]);
+  data.clips.TW_FLURRY=tw.clips.TW_FLURRY;
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
   // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
   // 不走 loadGLB 的排隊：進場時前面排著上百棟建築，等輪到它早就放完第一招了；三顆合計不到 1 MB

@@ -1,9 +1,11 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
-// 目前開放：崩山斬、交叉斬、迴身橫掃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+// 目前開放：崩山斬、交叉斬、迴身橫掃、亂舞。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import * as R from './skill_rules.mjs'
-import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
+import { withFlurry } from '../render/fx_tw_flurry.mjs'
+import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 
-export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+const createSkill020 = (T, scene, opts) => withFlurry(original(T,scene,opts),T,scene,opts)
+export const READY = { twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -187,7 +189,7 @@ export function receiver(host, data, now = () => performance.now()) {
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > time.cast * 1000 + 500) return
-        if (phase === 2 && value === 0) { cut = true; return }
+        if (phase === 2 && value === 0) { cut = true; fx.interrupt(); return }
         if (phase !== 1 || rows || !Array.isArray(value) || !value.length || value.length > 16) return
         const counts = new Map()
         let last = Math.floor(time.at * 1000) - 2
@@ -229,7 +231,7 @@ export function receiver(host, data, now = () => performance.now()) {
         return true
       },
       draw(dt) {
-        if (!started) return
+        if (!started || cut) return
         const held = []
         for (let i = 0; i < blades.length; i++) {
           const o = r.root.getObjectByName(G.gear[i])
