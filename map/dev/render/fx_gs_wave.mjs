@@ -84,15 +84,15 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
     return mesh
   }
   const charge=sheet(0), wave=sheet(1), dust=sheet(2), cu=charge.material.uniforms, wu=wave.material.uniforms
-  const soil=sheet(3),star=sheet(4),echo=sheet(1)
+  const soil=sheet(3),star=sheet(4)
   soil.rotation.x=-Math.PI/2;soil.scale.set(5.6,6.1,1);soil.renderOrder=5
-  let beat=-1
+  let beat=-1,hold=0
   const origin=V(), forward=V(), up=V(), right=V(), normal=V(), basis=new T.Matrix4()
   const pulse={at:V(),col:new T.Color(0x63ffcd),k:0,far:3}
   const gust={from:V(),to:V(),r:1.18,k:1}
   let cast,flight,prime,lamp
   function clear(){
-    beat=-1;soil.visible=star.visible=echo.visible=false
+    beat=-1;soil.visible=star.visible=false
     cast=flight=lamp=null
     group.visible=prime=charge.visible=dust.visible=wave.visible=false
     cu.level.value=wu.level.value=dust.material.uniforms.level.value=0
@@ -110,11 +110,8 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
       if(!flight||beat>=0&&beat<.052)return
       beat=0
       star.position.set(m.X-600,(m.g?.position.y??origin.y-1.3)+1.15,550-m.Y)
-      echo.rotation.copy(wave.rotation);echo.scale.copy(wave.scale)
-      const along=(star.position.x-origin.x)*forward.x+(star.position.z-origin.z)*forward.z
-      echo.position.copy(origin).addScaledVector(forward,Math.max(0,along-.46))
+      hold=flight.q?.d??Math.max(0,(flight.c.t-flight.c.time.at)*flight.c.S.shape.speed)
       star.position.addScaledVector(forward,-.72)
-      echo.material.uniforms.age.value=wu.age.value
     },
     cue(name,c,q,at,yaw){
       if(c?.id!=='gsWave')return base.cue(name,c,q,at,yaw)
@@ -160,24 +157,26 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
         if(tier>=2||flash)lamp=pulse
       }
       soil.visible=dust.visible=wave.visible=false
-      star.visible=echo.visible=beat>=0
+      star.visible=beat>=0
+      const freeze=beat<0?0:1-T.MathUtils.smoothstep(beat,.052,.126)
       if(beat>=0){
         const cam=typeof camera==='function'?camera():camera
         if(cam)star.quaternion.copy(cam.quaternion)
         const k=1-T.MathUtils.smoothstep(beat,.052,.21)
         star.scale.setScalar(2.65+.84*(1-k))
         star.material.uniforms.level.value=k
-        echo.material.uniforms.level.value=k*.94
         beat+=dt
         if(beat>.21)beat=-1
       }
       if(flight){
         const {c,q}=flight,G=c.S.shape
-        const d=q?q.d:(c.t-c.time.at)*G.speed
+        // 只暫停這一片刃，沿原路追上判定，貫穿多隻時也不疊第二片。
+        const now=q?q.d:(c.t-c.time.at)*G.speed
+        const d=now-(now-hold)*freeze
         wave.position.copy(origin).addScaledVector(forward,Math.min(G.range,d))
         wu.age.value=d/G.speed
         wu.level.value=1-T.MathUtils.smoothstep(d,G.range-.75,G.range)
-        if(q?.over||d>=G.range)flight=null
+        if(q?.over||now>=G.range)flight=null
         else {
           dust.visible=wave.visible=true
           const ground=wave.position.y-G.w
