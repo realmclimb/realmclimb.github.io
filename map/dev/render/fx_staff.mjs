@@ -1,3 +1,4 @@
+import {iceSpear} from './fx_st_ice.mjs'
 import {twBack} from './fx_tw_back.mjs'
 import { gsSky } from './fx_gs_sky.mjs'
 import { chainBolt } from './fx_st_chain.mjs'
@@ -7,7 +8,7 @@ import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { twBack, gsSky, chainBolt, meteor, frostBloom, thunder, nova,}
+const spells = { iceSpear, twBack, gsSky, chainBolt, meteor, frostBloom, thunder, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -68,7 +69,7 @@ export function withStaff(base,T,scene,opt){
     }
   }
   const identity=new T.Quaternion()
-  const brush={camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
+  const brush={frostSeen:new Set(),camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
   function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
@@ -115,16 +116,29 @@ export function withStaff(base,T,scene,opt){
       const s=effects.find(q=>q.c===c)
       if(s && !s.rear)s.rear=V(m.X-600,s.p.y+.98,550-m.Y).clone()
     },
-    staffContact(id,m){
-      const s=effects.find(e=>e.c.id===id && !e.struck)
-      if(!s||id!=="frostBloom")return
+    staffContact(id,m,remoteAt){
+      // 連放時舊的地面霜還在。新命中只掛給本次施法，其他目標仍走自己的期限。
+      if(id!=='iceSpear'&&id!=='frostBloom')return
+      const s=effects.findLast(e=>e.c.id===id&&!e.struck&&e.age>=0)
+      if(!s)return
+      for(let i=effects.length-1;i>=0;i--){
+        const e=effects[i]
+        if(e.c.id!==id)continue
+        if(e.struck?.m===m)effects.splice(i,1)
+        if(e.feet){
+          const j=e.feet.findIndex(q=>q.m===m)
+          if(j>=0)e.feet.splice(j,1)
+        }
+      }
       const x=m.X-600,z=550-m.Y
-      const q={at:s.age,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
-      ;(s.feet??=[]).push(q)
+      const q={at:s.age,remoteAt,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
+      if(id==='iceSpear')s.struck=q
+      else (s.feet??=[]).push(q)
     },
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)
       if(!mesh)return
+      brush.frostSeen.clear()
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
       if(brush.rock)brush.rock.visible=false

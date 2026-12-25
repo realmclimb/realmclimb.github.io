@@ -31,7 +31,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { iceSpear:staff('ST_ICE'), twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
@@ -317,7 +317,7 @@ export function receiver(host, data, now = () => performance.now()) {
       pose(rt) {
         const t = (rt - at) / 1000
         this.released = false
-        if (cut || t > time.cast + (S.slow?.dur || 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
+        if (cut || t > (id==='iceSpear'?expiry:time.cast) + (S.slow?.dur || 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
         if (t < 0) return true
         c.t = t
         if (!started) {
@@ -381,9 +381,9 @@ export function receiver(host, data, now = () => performance.now()) {
           if(path.length)fx.cue('chain',c,path,r.g.position,r.f)
         }
         while (rows && (!chain||marked) && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
-          const [n, gen, grade] = rows[index++], m = mobs[n]
+          const [n, gen, grade, ms] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
-          fx.staffContact?.(id,m)
+          fx.staffContact?.(id,m,ms/1000)
           if(id==='twBack' && grade>=4)fx.backHit(c,m)
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade&3)
           if (chain) gap=(index===1?c.t:gap)+.05-1e-8

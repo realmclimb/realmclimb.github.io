@@ -21,6 +21,7 @@ const data = attachLunge(attachWave(json('c/skill020.json'),json('c/gs_wave.json
   base = { m: json('cc/base_m.json'), f: json('cc/base_f.json') }
 attachClip(data,json('c/gs_sky.json'),'GS_SKY')
 attachClip(data,json('c/tw_back.json'),'TW_BACK')
+attachClip(data,json('c/st_ice.json'),'ST_ICE')
 attachClip(data,json('c/st_nova.json'),'ST_NOVA')
 attachClip(data,json('c/st_chain.json'),'ST_CHAIN')
 attachClip(data,json('c/st_bloom.json'),'ST_BLOOM')
