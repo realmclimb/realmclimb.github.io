@@ -4877,6 +4877,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  async function castInit(R){
   const [M,data,tw,ST_NOVA,ST_THUNDER,ST_BLOOM,ST_CHAIN,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json?v=2bdfbecb7c'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_thunder.json?v=43a03cfb96'),loadJSON('c/st_bloom.json?v=873a06900b'),loadJSON('c/st_chain.json?v=45b10972b1'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
   M.attachClip(data,await loadJSON('c/gs_sky.json?v=7601907f9d'),'GS_SKY');
+  M.attachClip(data,await loadJSON('c/tw_back.json?v=fb0d1a3ee7'),'TW_BACK');
   M.attachClip(data,ST_NOVA,'ST_NOVA');
   M.attachClip(data,ST_CHAIN,'ST_CHAIN');
   M.attachClip(data,ST_BLOOM,'ST_BLOOM');
@@ -4894,6 +4895,18 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
    hand:()=>SW20.arms()?.kind()||window.__mpHost?.weaponTrial?.choice||'sw',tier:id=>window.RC_SK020==='all'?Math.max(1,R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id)):R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id),
    aim:aimAt,
+   place(x,y){
+    // 只試落腳處。沿線檢查固定障礙，允許越過目標本身，不在牆前留下半程位移。
+    const n=Math.ceil(Math.hypot(x-P.X,y-P.Y)/.18);
+    let h=P.y;
+    for(let i=1;i<=n;i++){
+     const X=P.X+(x-P.X)*i/n,Y=P.Y+(y-P.Y)*i/n,g=heroFloor(X,Y,h+.05);
+     if(!Number.isFinite(g)||Math.abs(g-h)>STEP||blocked(X,Y,g,true)||g+CLEAR>deckCeiling(X,Y,g))return false;
+     h=g;
+    }
+    if(!P.onG||Math.abs(h-P.y)>STEP||!tryMove(x,y))return false;
+    P.y=h;return true;
+   },
    // 滑行走正式的 tryMove（牆、柱、建築、其他玩家、大型野獸照擋），每步不超過 0.2 公尺。
    // 看下一步與前方 0.6、1.2 公尺：比 45 度還陡就停在邊上（和往上最多走 45 度同一標準；遊戲在 49 度以上會自己往下滑），不管這一格腳有沒有離地。下坡時每一步都貼回地面，不會變成飛出去
    move(ds,dir,pass){if(!pass)return tryMoveSwept(P.X+Math.sin(dir)*ds,P.Y+Math.cos(dir)*ds);const n=Math.ceil(ds/.2),fx=Math.sin(dir),fy=Math.cos(dir),k=ds/n,ground=P.onG&&!P.swim;SLIP=pass?R.canPass:null;
@@ -4911,7 +4924,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{kind:S.kind==='magic'?'missile':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{kind:S.kind==='magic'?'missile':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},

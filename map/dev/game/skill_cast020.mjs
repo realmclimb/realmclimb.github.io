@@ -31,7 +31,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
@@ -89,7 +89,8 @@ export function createCaster(host, data) {
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
   let out = null, flying = null
-  function contact(m, grade, id) {
+  function contact(m, grade, id, rear=false) {
+    if(rear && live?.id==='twBack'){fx.backHit(live,m);grade|=4}
     if(id) fx.staffContact?.(id,m)
     const batch = flying ? flying.batch : out
     if (batch?.rows && m.net && batch.rows.length < 16)
@@ -109,8 +110,14 @@ export function createCaster(host, data) {
   }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
-    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir,pass)=>host.move?.(ds,dir,pass), place: () => false,
+    place:(x,y)=>host.place?.(x,y)||false,
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir,pass)=>host.move?.(ds,dir,pass),
     cue(name, c, d) {
+      if(name==='blink'){
+        if(P.X===d[0] && P.Y===d[1])return
+        d={x:P.X,y:P.Y}
+        if(out)host.visual(c.id,c.cast,3,[Math.round(P.X*100),Math.round(P.Y*100)])
+      }
       if (name === 'mark') {
         // 第一格只吃出手之後的餘時。落點固定後不再送中斷，事件仍至多三筆。
         d.first = Math.max(0,c.t-c.time.at)
@@ -133,7 +140,7 @@ export function createCaster(host, data) {
   const known = (m) => (host.stamp ? host.stamp(m) : host.enemies().includes(m)), dead = (m) => m.cb.st === 'dead'
   function land(m, h) {
     const q = h.id==='chainBolt' ? { m, after:queue.length*.05, root:host.root(), id:known(m), L:[] } : h.id === 'gsSweep' ? { m, rel: turn(Math.atan2(m.X - P.X, P.Y - m.Y) - (blade ?? host.hero().rotation.y)), root: host.root(), id: known(m), L: [] } : null
-    host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h, q && ((f) => q.L.push(f))); if (!q) return
+    host.hit(m, h.x * R.UNIT * R.tierK(h.tier) * (h.id==='twBack'&&h.back?1+R.NEW.twBack.back:1), R.NEW[h.id], h, q && ((f) => q.L.push(f))); if (!q) return
     if (!queue.length) { spun = sent = 0; since = -1 }
     if(q.after!=null){q.dead=dead(m);queue.push(q);return}
     q.past = q.rel > 3.6; q.dead = dead(m); queue.push(q); queue.sort((a, b) => b.past - a.past || a.rel - b.rel) // 已掃過的在前，其餘照劍到的先後
@@ -177,7 +184,7 @@ export function createCaster(host, data) {
     const name = clip(id); if (!name) return false
     const rolling=CB.dodge?.kind==="roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
-    P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    P.head = host.aim(S.blink?.range || S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     if(rolling)rollEntry(c,host.acts().Dodge_Forward)
@@ -221,7 +228,7 @@ export function createCaster(host, data) {
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    const hand = host.hand(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    const hand = host.hand(); if(hand==='tw')fx.primeBack(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
@@ -279,6 +286,12 @@ export function receiver(host, data, now = () => performance.now()) {
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > expiry * 1000 + 500) return
+        if(phase===3 && !mark && id==='twBack'){
+          if(!Array.isArray(value)||value.length!==2||!value.every(Number.isSafeInteger))return
+          const x=value[0]/100,y=value[1]/100
+          if(Math.hypot(x-r.x,y-r.y)<=S.blink.range+8)mark={x,y}
+          return
+        }
         if(phase===3 && !mark && S.shape.t==='spot'){
           if(!Array.isArray(value)||value.length!==2||!value.every(Number.isSafeInteger))return
           const x=value[0]/100,y=value[1]/100
@@ -286,7 +299,7 @@ export function receiver(host, data, now = () => performance.now()) {
           mark={x,y}
           return
         }
-        if (phase === 2 && !mark && value === 0) { cut = true; fx.interrupt(); return }
+        if (phase === 2 && (!mark||id==='twBack') && value === 0) { cut = true; fx.interrupt(); return }
         if (phase !== 1 || rows || !Array.isArray(value) || !value.length || value.length > 16) return
         if(chain && value.length>S.shape.jumps+1)return
         const counts = new Map()
@@ -294,7 +307,7 @@ export function receiver(host, data, now = () => performance.now()) {
         for (const q of value) {
           if (!Array.isArray(q) || q.length !== 4) return
           const [n, gen, grade, ms] = q
-          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, 3) || !uint(ms, expiry * 1000 + 120) || ms < last) return
+          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, id==='twBack'?7:3) || !uint(ms, expiry * 1000 + 120) || ms < last) return
           counts.set(n, (counts.get(n) || 0) + 1)
           if (counts.get(n) > S.n) return
           last = ms
@@ -317,9 +330,13 @@ export function receiver(host, data, now = () => performance.now()) {
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
         }
-        if(mark && !marked && t>=time.at){
+        if(id!=='twBack' && mark && !marked && t>=time.at){
           marked=true
           fx.cue('mark',c,mark,r.g.position,r.f)
+        }
+        if(id==='twBack' && mark && !marked && t>=S.blink.at*time.k && t<time.at){
+          marked=true
+          fx.cue('blink',c,mark,r.g.position,r.f)
         }
         if (this.posing) {
           act.time = Math.min(clip.duration, Math.max(c.entry||0,R.clipTime(c)))
@@ -367,7 +384,8 @@ export function receiver(host, data, now = () => performance.now()) {
           const [n, gen, grade] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
           fx.staffContact?.(id,m)
-          fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade)
+          if(id==='twBack' && grade>=4)fx.backHit(c,m)
+          fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade&3)
           if (chain) gap=(index===1?c.t:gap)+.05-1e-8
           if (id === 'gsSweep') gap = c.t + .03
         }
