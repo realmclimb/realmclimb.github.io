@@ -1,9 +1,23 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
-// 目前開放：崩山斬、交叉斬、迴身橫掃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+// 目前開放：崩山斬、交叉斬、迴身橫掃、破空巨刃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import * as R from './skill_rules.mjs'
-import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
+import { withWave } from "../render/fx_gs_wave.mjs"
+import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 
-export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+const createSkill020 = (T,scene,opt) => withWave(original(T,scene,opt),T,scene,opt)
+
+// 原始片段保留 1.45 秒；只在播放器末端複製末格，供混合淡出。
+export function attachWave(data, wave) {
+  if (wave.fps !== data.fps || wave.parts.join() !== data.parts.join()) throw Error('GS_WAVE 骨架版本不合')
+  const all = data.clips.GS_WAVE = {}
+  for (const sex of 'mf') {
+    const src = wave.clips.GS_WAVE[sex], n = Math.ceil(data.fps * .15)
+    const pad = (v,k) => v.concat(...Array(n).fill(v.slice(-k)))
+    all[sex] = { ...src, dur:src.dur+n/data.fps, hips:pad(src.hips,3), rot:src.rot.map(r=>pad(r,4)) }
+  }
+  return data
+}
+export const READY = { gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -51,10 +65,11 @@ export function createCaster(host, data) {
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
-  let out = null
+  let out = null, flying = null
   function contact(m, grade) {
-    if (out?.rows && m.net && out.rows.length < 16)
-      out.rows.push([m.net.id, m.net.gen, grade, Math.round(out.c.t * 1000)])
+    const batch = flying ? flying.batch : out
+    if (batch?.rows && m.net && batch.rows.length < 16)
+      batch.rows.push([m.net.id, m.net.gen, grade, Math.round((flying ? batch.c.time.at + flying.d / batch.c.S.shape.speed : batch.c.t) * 1000)])
   }
   function flush() {
     if (!out) return
@@ -70,8 +85,14 @@ export function createCaster(host, data) {
   }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
-    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
-    cue(name, c, d) { fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
+    cue(name, c, d) {
+      if (name === 'shot') {
+        d.first = Math.max(0,c.t-c.time.at)
+        d.batch = out
+        out = null // 劍氣可晚於收招命中，收據跟著飛行物
+      }
+      fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
   }
   /* 迴身橫掃：傷害在命中那一刻一起結算（時刻不變），火花、亮邊、接觸閃光則等劍真的掃到那隻才播。
      劍在命中之前就已經掃過的那幾隻（右半邊），結算後依掃過的先後一格一隻接著播，每隻至少隔 0.03 秒。
@@ -130,10 +151,21 @@ export function createCaster(host, data) {
     owner = host.root(); host.name(S.name); host.hold(name, 0); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
+  function advanceShots(dt) {
+    for (let j=W.shots.length-1;j>=0;j--) {
+      const q=W.shots[j]
+      flying=q
+      try { R.stepShot(q,q.first ?? dt,W) } finally { flying=null }
+      q.first=null
+      if (!q.over) continue
+      W.shots.splice(j,1)
+      if (q.batch?.rows.length) host.visual(q.id,q.hit.cast,1,q.batch.rows)
+    }
+  }
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    R.stepCast(c, dt, W); advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
@@ -151,7 +183,7 @@ export function createCaster(host, data) {
   return { ready, cast, step, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
-    tick(dt) { gdt = dt }, get live() { return live } }
+    tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
 }
 
 // 遠端只取動作時間與刀光，不呼叫規則的 stepCast。位置、面向、武器沿用角色插值。
@@ -177,24 +209,24 @@ export function receiver(host, data, now = () => performance.now()) {
     if (!clip) return
     old?.dispose()
     const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg })
-    const c = { id, time, t: 0, over: false }
+    const c = { id, S, time, t: 0, over: false }
     const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
-    let started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
-    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsCrag' ? 7 : 5)
+    let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
+    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag' ? 7 : 5)
     r.show20 = {
       id, serial, fx, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > time.cast * 1000 + 500) return
-        if (phase === 2 && value === 0) { cut = true; return }
+        if (phase === 2 && value === 0) { cut = true; fx.interrupt(); return }
         if (phase !== 1 || rows || !Array.isArray(value) || !value.length || value.length > 16) return
         const counts = new Map()
         let last = Math.floor(time.at * 1000) - 2
         for (const q of value) {
           if (!Array.isArray(q) || q.length !== 4) return
           const [n, gen, grade, ms] = q
-          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, 3) || !uint(ms, time.cast * 1000 + 120) || ms < last) return
+          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, 3) || !uint(ms, Math.max(time.cast, time.at+(id==='gsWave'?S.shape.range/S.shape.speed:0)) * 1000 + 120) || ms < last) return
           counts.set(n, (counts.get(n) || 0) + 1)
           if (counts.get(n) > S.n) return
           last = ms
@@ -217,7 +249,12 @@ export function receiver(host, data, now = () => performance.now()) {
           fx.cue('start', c, null, r.g.position, r.f)
         }
         if (this.posing) {
-          act.time = Math.min(clip.duration, t / time.k)
+          act.time = Math.min(clip.duration, R.clipTime(c))
+          if (S.charge && !full && t>=S.charge) {
+            full=true
+            fx.cue('full',c,null,r.g.position,r.f)
+          }
+          if (id==='gsWave' && !swings && t>=time.at) fx.cue('shot',c,null,r.g.position,r.f)
           while (swings < S.n && t >= time.at + time.gap * swings)
             fx.cue('swing', c, swings++, r.g.position, r.f)
           if (t >= time.cast) {
@@ -229,7 +266,7 @@ export function receiver(host, data, now = () => performance.now()) {
         return true
       },
       draw(dt) {
-        if (!started) return
+        if (!started || cut) return
         const held = []
         for (let i = 0; i < blades.length; i++) {
           const o = r.root.getObjectByName(G.gear[i])
