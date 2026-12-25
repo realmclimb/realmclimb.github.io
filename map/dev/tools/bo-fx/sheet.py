@@ -59,7 +59,7 @@ def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
 
  if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=89)
 
-frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712],"triple":[0.349,0.437,0.526]}
+frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712],"triple":[0.349,0.437,0.526],"pierce":[0.42,0.516,0.58]}
 try:
  for name in sys.argv[1:]:sheet(name,frames[name])
 finally:

@@ -8,12 +8,12 @@ const styles = {
   bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
   bowCharge: { color: [1, 0.284, 0.008], length: 3.85, width: 0.138, charge: true },
   bowPierce: {
-    color: [0.15, 0.56, 1],
+    color: [0.061, 0.39, 1],
     length: 4.9,
-    width: 0.083,
+    width: 0.079,
     focus: true,
     metal: true,
-    impact: [1, 0.24, 0.009],
+    impact: [1, 0.172, 0.006],
   },
   bowTriple: { color: [0.01, 0.79, 1], length: 4.1, width: 0.084, fan: true, fade: 0.255 },
   bowQuick: { color: [0.23, 0.6, 1], length: 2.07, width: 0.097, quick: true },
@@ -504,6 +504,12 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
       }
     }
+    if (style.metal) {
+      glow(front.p, 0.38, col, fade * 1.6)
+      const o = front.p
+      for (const side of [-1, 1])
+        line(plus(o, -v[0] * 0.64, 0.105 * side, -v[2] * 0.64), o, 0.002, col, fade, 0.047)
+    }
     if (style.fan) glow(front.p, 0.41, col, fade * 0.85)
     if (style.quick) {
       glow(front.p, 0.35, col, fade * 0.92)
@@ -558,7 +564,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       const u = sat(age / S.hold.full)
       pull(pose.tip, u, style.color)
     }
-    if (style.focus && !count && point(pose?.tip) && age < 3.5) focus(pose.tip, sat(age / S.at), style.color)
+    if (style.focus && !count && point(pose?.tip) && age < 3.5) {
+      focus(pose.tip, sat(age / S.at), style.color)
+      glow(pose.tip, 0.57, style.color, 1.2 * sat(age / S.at))
+    }
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
@@ -566,7 +575,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         impact(e, style.color)
         return e.t < 0.36
       }
-      burst(e.p, e.t, style.impact || style.color)
+      if (style.metal) impact(e, style.impact)
+      else burst(e.p, e.t, style.color)
       if (style.hop && e.t < 0.28)
         for (let j = 0; j < 7; j++) {
           const a = j * 2.4,
@@ -580,7 +590,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
             0.001,
           )
         }
-      if (style.metal && e.t < 0.32) {
+      if (style.metal && e.t < 0.26) {
         for (let j = 0; j < 6 + level * 2; j++) {
           const a = j * 2.4,
             y = 1.35 + (j % 3) * 0.44 - 4 * e.t
