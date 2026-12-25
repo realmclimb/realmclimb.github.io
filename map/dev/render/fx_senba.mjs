@@ -34,81 +34,180 @@ export function openLetter(T,acts,mix){
   acts.SENBA_OPEN=mix.clipAction(new T.AnimationClip('SENBA_OPEN',.5,tracks))
 }
 
-// 金箔、墨痕與尾光共用一批。用一般透明混色，避免夜裡多道光帶疊白。
+// 一個透明批次。uv.y 橫跨光帶，面片用徑向衰減。光暈按視角展開，不增燈或改場景曝光。
 function gild(T,parent){
-  const g=new T.BufferGeometry(), N=4608
+  const g=new T.BufferGeometry(),N=11264
   const attr=n=>new T.BufferAttribute(new Float32Array(N*n),n).setUsage(T.DynamicDrawUsage)
-  const pos=attr(3),col=attr(4)
-  g.setAttribute('position',pos);g.setAttribute('color',col)
-  const mat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,side:T.DoubleSide,toneMapped:false,depthWrite:false})
+  const pos=attr(3),col=attr(4),style=attr(4)
+  g.setAttribute('position',pos);g.setAttribute('dye',col);g.setAttribute('brush',style)
+  const mat=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,toneMapped:false,depthWrite:false,
+    vertexShader:`attribute vec4 dye,brush; varying vec4 tint;varying vec2 v;
+      void main(){vec4 p=modelViewMatrix*vec4(position,1.);p.xy+=brush.zw; if(dot(brush.zw,brush.zw)>0.)p.z+=min(.37,-p.z*.08);
+      gl_Position=projectionMatrix*p;tint=dye;v=brush.xy;}`,
+    fragmentShader:`varying vec4 tint;varying vec2 v;
+      void main(){float f=max(0.,1.-dot(v,v));gl_FragColor=vec4(tint.rgb,tint.a*f*f);
+      #include <encodings_fragment>
+      }`})
   const mesh=new T.Mesh(g,mat)
   parent.add(mesh);mesh.frustumCulled=false;mesh.renderOrder=18
-  let n=0
-  const gold=new T.Color(0xff9a08),shine=new T.Color(0xffed87),ink=new T.Color(0xb34403)
-  function put(p,c,k){
-    pos.setXYZ(n,p.x,p.y,p.z);col.setXYZW(n++,c.r,c.g,c.b,k)
-  }
-  const pool=Array.from({length:96},()=>new T.Vector3())
-  let j=0
+  const [sun,gold,ink,cream,rain,blue,red]=[0xfff6c5,0xff9118,0x98340a,0xfffbee,0xdbfbff,0x4188ff,0xbf331d].map(k=>new T.Color(k))
+  const pool=Array.from({length:128},()=>new T.Vector3())
+  let j=0,n=0
   const off=(p,x,y,z)=>pool[j++%pool.length].set(p.x+x,p.y+y,p.z+z)
-  function strip(p,q,h,w,c,k,e){
-    const a=off(p,0,h,0),b=off(q,0,w,0)
-    put(p,c,k);put(q,c,e);put(a,c,k)
-    put(a,c,k);put(q,c,e);put(b,c,e)
+  const polar=(p,a,r,y)=>off(p,Math.sin(a)*r,y,Math.cos(a)*r)
+  function put(p,c,k,x=0,y=0,w=0,h=0){
+    pos.setXYZ(n,p.x,p.y,p.z);col.setXYZW(n,c.r,c.g,c.b,k);style.setXYZW(n++,x,y,w,h)
   }
-  function shower(p,t,big,open=false){
-    const u=t/(open ? .8:big ? .58:.39)
-    if(u<0||u>=1)return
-    const fade=1-ease((u-.46)/.54),size=open?1.33:big?1.92:.88
-    if(big||open){
-      const r=size*(1-(1-u)**3),at=a=>off(p,r*Math.cos(a),.18*Math.sin(3*a+u*5),r*Math.sin(a))
-      for(let i=0;i<48;i++){
-        const b=i*Math.PI/24+u,h=i=>.086*Math.sin((i%12)*Math.PI/12)
-        strip(at(b),at(b+Math.PI/24),h(i),h(i+1),gold,fade*.87,fade*.87)
-        strip(at(b),at(b+Math.PI/24),-.019,-.019,shine,fade*.96,fade*.96)
-      }
-    }
-    for(let i=0;i<(open?32:big?42:16);i++){
-      const a=i*2.4+u*(open?1.72:.66),r=size*(1-(1-u)**3)*(.74+.24*Math.sin(i*12))
-      const x=Math.sin(a),z=Math.cos(a)
-      const y=size*(u*(1.2+.86*Math.cos(i*4))-1.54*u*u)
-      const v=off(p,x*r,y,z*r)
-      if(i%2===0){
-        const l=size*(.106+.061*Math.sin(i*8))
-        const dx=l*Math.sin(a+u*7),dz=l*Math.cos(a+u*7)
-        const b=off(v,dx,l*.46,dz),c=off(v,-dz*.53,-l,dx*.53)
-        put(v,ink,fade);put(b,shine,fade);put(c,gold,fade)
-        put(c,gold,fade);put(b,shine,fade);put(off(c,dx,l*.62,dz),shine,fade)
-      }else{
-        // 三筆斷墨，不使用字形。開信時收成水滴。
-        const l=.125*size
-        let q=v
-        for(let b=0;b<3;b++){
-          const d=open ? .26:.76*Math.cos(i+2*b)
-          const next=off(q,l*(z*d+x*.2),l*(open?1:.48+.4*Math.sin(i*b)),l*(z*.2-x*d))
-          strip(q,next,l*(b===1?.56:.26),b===2?0:l*.55,b===1?shine:gold,fade,fade)
-          q=next
-        }
-      }
-    }
+  const corners=[[-1,-1],[-1,1],[1,1],[1,1],[1,-1],[-1,-1]]
+  function glow(p,w,h,c,k,ground=false){
+    for(const [x,y] of corners) put(ground?off(p,x*w,0,y*h):p,c,k,x,y,ground?0:x*w,ground?0:y*h)
   }
-  function trail(path,k){
+  function beam(p,q,w,b,c,k,e=k){
+    const dx=q.x-p.x,dy=q.y-p.y,dz=q.z-p.z,r=Math.hypot(dx,dz)
+    const h=r>.001?-dy/(r*Math.hypot(r,dy)):0
+    const x=r>.001?dx*h:1,y=r>.001?r/Math.hypot(r,dy):0,z=dz*h
+    const a=off(p,x*w,y*w,z*w),d=off(p,-x*w,-y*w,-z*w),l=off(q,x*b,y*b,z*b),u=off(q,-x*b,-y*b,-z*b)
+    put(a,c,k,0,-1);put(d,c,k,0,1);put(l,c,e,0,-1);put(d,c,k,0,1);put(u,c,e,0,1);put(l,c,e,0,-1)
+  }
+  function edge(l,r){beam(l,r,.023,.013,gold,1)}
+  function trail(path,k,fire){
     for(let i=1;i<path.length;i++){
-      const a=(i-1)/(path.length-1),b=i/(path.length-1)
-      strip(path[i-1],path[i],.105*a,.105*b,gold,a*a*k,b*b*k)
-      strip(path[i-1],path[i],-.032*a,-.032*b,shine,a*k,b*k)
+      const a=path[i-1],b=path[i],u=i/(path.length-1),r=u*(fire?.29:.144)
+      beam(a,b,r*.93,r,gold,k*u*(fire?.89:.67))
+      beam(a,b,r*.19,r*.24,sun,k*u*.92)
     }
+  }
+  function leaf(p,a,r,k){
+    const l=polar(p,a,-r,-r*.6),b=polar(p,a,r,r*.37),c=off(l,0,r*.91,0),d=off(b,0,-r*.97,0)
+    put(l,cream,k);put(c,gold,k);put(b,cream,k);put(l,sun,k);put(b,cream,k);put(d,gold,k)
+  }
+  // 一長一短、偏鋒與飛白，無字型與可辨讀文字。平放或立起的筆跡。
+  function glyph(p,a,r,k,flat,seed){
+    const dx=Math.cos(a)*r,dz=-Math.sin(a)*r
+    const at=(x,y)=>off(p,x*dx-(flat?y*dz:0),flat?0:y*r,x*dz+(flat?y*dx:0))
+    for(let i=0;i<3;i++){
+      const x=Math.sin(seed*11+i*13)*.49,y=(1-i)*.47
+      const v=at(x-.62,y-.23),u=at(x+.29,y+.31),q=at(x+.08,y-.12)
+      for(const [b,c,w,h] of [[v,u,.31,.12],[u,q,.14,.024]]){
+        const o=off(b,dx*w,flat?0:w*r,dz*w+(flat?w*r:0)),t=off(c,dx*h,flat?0:h*r,dz*h+(flat?h*r:0))
+        put(b,ink,k);put(o,cream,k);put(c,gold,k);put(o,sun,k);put(t,gold,k);put(c,gold,k)
+      }
+    }
+  }
+  function halo(p,r,k,a){
+    for(let i=0;i<60;i++){
+      const b=a+i*Math.PI/30,d=b+Math.PI/30
+      const w=.096+.025*Math.sin(i*.63)
+      const l=polar(p,b,r,0),q=polar(p,d,r,0),h=polar(p,b,r-w,0),u=polar(p,d,r-w,0)
+      put(l,sun,k);put(q,sun,k);put(h,ink,k*.88);put(h,ink,k*.88);put(q,sun,k);put(u,ink,k*.88)
+    }
+  }
+  const base=new T.Vector3(),impact=new T.Vector3()
+  function rite(p,o,t){
+    const start=ease((t+.24)/.24),k=start*(1-ease((t-.44)/.93)),v=start*(1-ease((t-7.45)/.55))
+    const floor=base.copy(p);floor.y+=.047
+    glow(floor,2.12,2.12,gold,.26*v+.50*k,true)
+    glow(off(p,0,1,0),.78,1.48,gold,.17*v)
+    if(k>0){
+      const r=.5+.86*start+.15*t
+      halo(floor,r,k,t);halo(floor,r-.29,k*.65,t)
+      for(let i=0;i<24;i++){const a=i*Math.PI/12+t*.64;glyph(polar(floor,a,r-.151,.004),a,.18,k,true,i)}
+      glow(off(o,0,.18,0),.88,.98,gold,k*.84)
+      glow(off(o,0,.2,0),.49,.32,sun,k*.87)
+      glow(off(p,0,1.57,0),.61,.48,gold,.55*k)
+    }
+    if(t<0)return
+    for(let i=0;i<38;i++){
+      const u=(i*.618+t*.71)%1,a=i*2.4+t*.43
+      const b=polar(p,a,1.09+.72*Math.sin(i*9),u*2.86),q=off(b,.033,.16+.13*Math.sin(i*17)**2,-.03)
+      const f=v*Math.sin(u*Math.PI)
+      beam(b,q,.026,.009,rain,f,.06);glow(b,.052,.129,blue,f)
+      if(i%3===0)leaf(polar(p,-a,1.52,2.5-2.38*u),i+t*2,.051,f)
+    }
+  }
+  function strike(q,time){
+    const p=impact.copy(q.landed),bright=1-ease(time/.33)
+    p.y+=q.burst?.99:.43
+    if(bright>0){
+      glow(p,.64,.64,gold,bright);glow(p,.35,.35,cream,bright)
+      for(let i=0;i<11;i++)leaf(polar(p,i*2.4,.14+time*(2.2+Math.sin(i)),time*(i%5-1)),i+time*8,.074,bright)
+    }
+    if(!q.burst||time<0||time>1.24)return
+    const b=time-.12,x=Math.max(0,b),k=1-ease(x/1.1),f=1-ease(x/.44)
+    const ground=base.copy(q.landed);ground.y+=.068-(q.m.cb.h||.6)
+    const seal=1-ease(x/.09)
+    if(seal){
+      // 封口維持正對鏡頭，避免沿追擊方向看時只剩下一條線。
+      glow(p,1.38,.96,gold,.81*seal)
+      const l=[-.61,.38],r=[.61,.38],u=[.61,-.38],v=[-.61,-.38],e=[0,-.14]
+      for(const [a,d,c] of [[r,u,gold],[u,v,sun],[v,l,gold],[l,r,cream]]){
+        put(p,c,seal,0,0,...a);put(p,c,seal,0,0,...d);put(p,c===cream?gold:ink,seal,0,0,...e)
+      }
+      glow(p,.172,.172,red,seal)
+    }
+    if(b<0)return
+    glow(p,1.88,1.73,gold,.79*f);glow(p,.81,.88,cream,.97*f)
+    const rise=ease(x/.17)
+    glow(off(ground,0,rise*1.88,0),.76,1+rise*2.7,gold,f*.83)
+    glow(off(ground,0,rise*1.88,0),.27,1+rise*2.7,sun,f*.94)
+    glow(ground,2.2,2.2,gold,k*.66,true)
+    for(let i=0;i<12;i++){
+      const a=i*2.4,tip=polar(p,a,(1.07+.92*Math.abs(Math.sin(i)))*rise,rise*(i%5-.62))
+      beam(p,tip,.093,.007,sun,f,0)
+      glow(tip,.125,.22,gold,f*.94)
+    }
+    halo(ground,3*(1-(1-clamp(x/.54))**3),f,x)
+    for(let i=0;i<22;i++){
+      const a=i*2.4,r=.9+.29*(i%3)
+      glyph(polar(ground,a,r,.003),a,.34,k,true,i)
+      const pos=polar(p,a,.15+(1+.4*(i%4))*ease(x/.7),x*(2+i%6-5*x))
+      leaf(pos,a+4*x,.147,k)
+      if(i%2)glyph(off(pos,.13,.18,0),a+x,.13,k,false,i)
+      glow(pos,.16,.2,gold,.48*k)
+    }
+  }
+  function marks(s,C){
+    for(const k of s.cranes){
+      if(!k?.landed)continue
+      const t=s.t-k.t-C.fly
+      if(t<0)continue
+      if(t<1.24)strike(k,t)
+      if(k.burst||k.m.cb.st==='dead'||k.m.net?.gen!==k.gen)continue
+      const same=q=>q?.landed&&(k.key!=null?q.key===k.key:q.m===k.m&&q.gen===k.gen)
+      let num=0,next=null
+      for(const q of s.cranes)if(same(q)){if(q.i<k.i)num=q.burst?0:num+1;else if(q.burst){next=q;break}}
+      const age=next?s.t-next.t-C.fly:-1
+      if(age>.14)continue
+      // 以目標為錨，三筆錯開高度。面向鏡頭，側面也讀得出累積了幾枚。
+      const p=off(k.m.g.position,0,(k.m.cb.h||.6)+.83,0)
+      const c=(1-ease(age/.11))*ease((t+.04)/.14)
+      const x=(num-1)*.48,y=(num===1?.23:0)+.047*Math.sin(t*6)
+      const brush=(a,b,u,v,w,color,opacity)=>{
+        const dot=(dx,dy,col)=>put(p,col,opacity,0,0,x+dx,y+dy)
+        dot(a,b,color);dot(a+w,b+w,color);dot(u,v,sun)
+        dot(u,v,sun);dot(a+w,b+w,color);dot(u+w*.23,v+w*.31,color)
+      }
+      for(const [a,b] of corners)put(p,ink,c*.94,a,b,x+a*.315,y+b*.338)
+      for(const [a,b] of corners)put(p,gold,c*.69,a,b,x+a*.25,y+b*.273)
+      const bend=.052*Math.cos(k.i*7)
+      brush(-.14,-.013,.093,.14+bend,.062,cream,c)
+      brush(.075,.137,-.055,-.17,.068,sun,c)
+      brush(-.024,-.145,.136,-.071+bend,.044,cream,c)
+      if(next&&num<2)brush(0,0,.48,num?-.23:.23,.031,sun,c)
+
+    }
+  }
+  function gather(p,u){
+    const h=1-ease((u-.22)/.78)
+    for(let j=0;j<15;j++)leaf(polar(p,2.4*j+h,2.22*h,(j%5-1)*h*.58),j+u*2,.13,1-h*.7)
+    glow(p,.92,.97,gold,.42*(1-h))
   }
   function finish(){
     mesh.visible=n>0;g.setDrawRange(0,n)
-    if(n)for(const a of [pos,col]){a.updateRange.count=n*a.itemSize;a.needsUpdate=true}
+    if(n)for(const a of [pos,col,style]){a.updateRange.count=n*a.itemSize;a.needsUpdate=true}
     n=0
   }
-  function edge(l,r){
-    strip(l,r,.017,.009,shine,.98,1)
-    strip(l,r,-.013,-.006,gold,.94,.8)
-  }
-  return {edge,shower,trail,finish,dispose(){g.dispose();mat.dispose()}}
+  return {edge,rite,glow,trail,gather,marks,finish,sun,gold,dispose(){g.dispose();mat.dispose()}}
 }
 
 // 預烘的紙面同批畫，只有翼根和封口轉動。所有位置為場景公尺。
@@ -121,8 +220,8 @@ export function letterFlock(T,scene,C){
   const mesh=new T.Mesh(g,material)
   mesh.name='senba-letter';mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh)
   const foil=gild(T,mesh),path=Array.from({length:15},()=>new T.Vector3())
-  const edge=new T.Color(0xff9702)
-  const colors=[0xffdf78,0xf59312,0xa63c05,0x631e08,0xbb3322,0x7d2010].map(k=>new T.Color(k))
+  const edge=new T.Color(0xff9706)
+  const colors=[0xfffdf4,0xe6bea0,0x81688c,0x674258,0xea3824,0x8f2533,0xfbaa19].map(k=>new T.Color(k))
   const v=new T.Vector3(),origin=v.clone(),point=v.clone(),rot=new T.Euler(),m=new T.Matrix4()
   let count=0
   function stamp(part,p,scale,yaw,pitch,roll,side=0,wing=0){
@@ -148,8 +247,8 @@ export function letterFlock(T,scene,C){
   }
   const pointEdge=v.clone(),rootEdge=v.clone()
   function orbit(i,t,p,out){
-    const a=t*1.7+i*Math.PI*2/C.cranes
-    return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.21:1.02)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
+    const a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes
+    return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.33:1.02)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
   }
   function launch(k,p){
     orbit(k.i,k.t,p,point)
@@ -171,24 +270,32 @@ export function letterFlock(T,scene,C){
       point.copy(origin);point.y+=size*.02;point.x+=size*.067*dx;point.z+=size*.067*dz
       stamp('seal',point,size*(1-ease((t+.15)/.08)),facing,-.18,0)
     }
-    if(s&&t<.8){
+    if(t<.8){
       point.set(p.x+sin*.68,p.y+1.35,p.z+cos*.68)
-      foil.shower(point,t,false,true)
+      foil.rite(p,point,t)
     }
+    else foil.rite(p,p,t)
+    if(s)foil.marks(s,C)
     if(s)for(let i=0;i<C.cranes;i++){
       const k=s.cranes[i]?.t<=t+1e-9?s.cranes[i]:null
       if(k&&!k.done&&(k.m.cb.st==='dead'||k.gen!==k.m.net?.gen))continue
       if(k?.done){
-        if(k.landed)foil.shower(k.landed,t-k.t-C.fly,k.burst)
         continue
       }
       if(!k&&t>=C.dur)continue
-      const h=ease((t-i*.012)/.36)
+      const h=ease((t-i*.031)/.24)
       if(!h)continue
-      let a=t*1.7+i*Math.PI*2/C.cranes+Math.PI/2,tilt=-.1,scale=.486
+      let a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes+(i%2?-1:1)*Math.PI/2,tilt=.04,scale=.482
       if(k){
-        const u=clamp((t-k.t)/C.fly),end=k.m.g.position,y=end.y+(k.m.cb.h||.6)
+        // 留拍和收翼都在原飛行窗內，命中仍由規則決定。
+        const u=clamp(((t-k.t)/C.fly-.18)/.82),end=k.m.g.position,y=end.y+(k.m.cb.h||.6)
         point.set(k.sx,k.sy,k.sz).lerp(end,u);point.y+=u*(y-end.y)+Math.sin(u*Math.PI)*.81
+        const flown=s.cranes.filter(q=>q?.landed&&(k.key!=null?q.key===k.key:q.m===k.m&&q.gen===k.gen)).length
+        if(flown%C.burstEvery===C.burstEvery-1){
+          rootEdge.copy(end);rootEdge.y=y+.99
+          foil.gather(rootEdge,u)
+        }
+        scale*=1-.86*ease(u/.61)
         a=Math.atan2(end.x-k.sx,end.z-k.sz)
         tilt=-Math.atan2(y-k.sy+2.54*Math.cos(u*Math.PI),Math.hypot(end.x-k.sx,end.z-k.sz))
       }else{
@@ -197,7 +304,7 @@ export function letterFlock(T,scene,C){
         scale*=h*(1-ease((t-C.dur+.2)/.2))
       }
       // 以軌跡回推尾光，長度不依螢幕格率。離手後沿同一拋物弧。
-      const u=k?clamp((t-k.t)/C.fly):0
+      const u=k?clamp(((t-k.t)/C.fly-.18)/.82):0
       for(let j=0;j<path.length;j++){
         const back=1-j/(path.length-1)
         const q=path[j]
@@ -206,12 +313,19 @@ export function letterFlock(T,scene,C){
           q.set(k.sx,k.sy,k.sz).lerp(k.m.g.position,r)
           q.y+=r*(k.m.cb.h||.6)+Math.sin(r*Math.PI)*.81
         }else{
-          orbit(i,t-.48*back,p,q)
+          orbit(i,t-.71*back,p,q)
           if(h<1)q.lerp(origin,1-h).y+=.46*Math.sin(h*Math.PI)
         }
       }
-      foil.trail(path,h)
-      const roll=.16*Math.sin(t*4+i),wing=.32+.51*Math.sin(t*(k?22:13)+i*1.72)
+      foil.trail(path,k?ease(u/.23):h,!!k)
+      if(k&&u>.15){
+        const tail=path[path.length-5]
+        foil.glow(point,.24,.24,foil.sun,.97)
+        foil.edge(tail,point)
+      }
+      foil.glow(point,k?.45:.33,k?.35:.21,foil.gold,k?.66:.42)
+      if(k)foil.glow(point,.18,.15,foil.sun,.93)
+      const roll=.16*Math.sin(t*4+i),wing=k?.25+1.16*ease(u/.33):.39+.62*Math.sin(t*12+i*1.72)
       stamp('bird',point,scale,a,tilt,roll)
       for(const side of [-1,1])stamp('wing',point,scale,a,tilt,roll,side,wing)
     }

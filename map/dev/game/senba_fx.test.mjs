@@ -97,3 +97,26 @@ test('私有怪轉向和死亡只更新軌跡，取消後不再補送',async()=>
  assert.deepEqual(events[1],['thousand_cranes',2,14,[100,0,0]])
  assert.equal(events[2][3],0)
 })
+test('迴信｜雙層反向、信封停 120 ms 才放光柱、沒有場景光源',()=>{
+  const scene=new T.Scene(),p=new T.Vector3(),fx=letterFlock(T,scene,V2.senba)
+  const spin=i=>{
+    const a={i,t:1},b={i,t:1.1}
+    fx.launch(a,p);fx.launch(b,p)
+    return a.sx*b.sz-a.sz*b.sx
+  }
+  assert.ok(spin(0)*spin(1)<0)
+  const m={g:new T.Group(),cb:{h:.8}}
+  const s={active:true,cranes:Array.from({length:4},(_,i)=>({i,t:.6*(i+1),m,done:true,landed:new T.Vector3(0,.8,-4),burst:i===3}))}
+  function pillar(t){
+    s.t=2.7+t
+    fx.frame(p,0,s)
+    const g=scene.children[0].children[0].geometry
+    for(let i=0;i<g.drawRange.count;i++)if(Math.abs(g.attributes.brush.getW(i))>2)return true
+    return false
+  }
+  assert.equal(pillar(.119),false)
+  assert.equal(pillar(.23),true)
+  assert.equal(pillar(1.26),false)
+  scene.traverse(o=>assert.ok(!o.isLight))
+  fx.dispose()
+})
