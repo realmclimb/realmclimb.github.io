@@ -33,6 +33,6 @@ export default (check=true)=>{
    return result
  }
  d.manual(true)
- try{return [run(470,243,0),run(470,248,Math.PI),run(stair.x,stair.y-stair.hl+.35,0,stair)]}
+ try{return [run(470,243,0),run(470,248,Math.PI),run(stair.x,stair.y-stair.hl+.35,0,stair),run(509.708,294.566,Math.PI,stair)]}
  finally{key('keyup');d.manual(false)}
 }

@@ -409,6 +409,7 @@ function player(T, root, skin, floor) {
     } else if (unoccupied && !ramp && !state.weaponFX && /^(MH_IDLE0?|Idle)$/.test(clipName)) {
       gait?.settle(dt, group)
     } else gait?.reset()
+    feet.settleRamp(group, stride && ramp, gait)
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur

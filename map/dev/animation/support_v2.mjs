@@ -84,7 +84,7 @@ export function support(T, skin, human) {
     rate = 0,
     valid = false
   function reset() {
-    valid = false
+    locked = valid = false
     dx = dz = lift = rate = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
@@ -94,33 +94,13 @@ export function support(T, skin, human) {
       steps[1].set(0, 0, 0)
     }
     if (!samples.length) return
-    group.updateMatrixWorld(true)
-    frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
-    for (let i = 0; i < joints.length; i++) {
-      const b = joints[i]
-      mats[b].multiplyMatrices(frame, bones[b].matrixWorld).multiply(boneInverses[b])
-      scale[b] = 1 / mats[b].elements[15]
-    }
+    matrices(group)
     let low = minGap, contact
     const oldX = dx, oldZ = dz
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i],
         p = s.p
-      // 骨矩陣為仿射。直接累加三列，省下逐權重複製向量和齊次座標除法。
-      const { x, y, z } = s.rest
-      let px = 0,
-        py = 0,
-        pz = 0
-      for (let j = s.k; j < s.k + 4; j++) {
-        if (!w[j]) continue
-        const e = mats[idx[j]].elements,
-          a = w[j] / s.sum,
-          k = scale[idx[j]]
-        px += (e[0] * x + e[4] * y + e[8] * z + e[12]) * k * a
-        py += (e[1] * x + e[5] * y + e[9] * z + e[13]) * k * a
-        pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a
-      }
-      p.set(px, py, pz)
+      project(s,p)
       // 四足的前後掌離身體中心可達 1.3 m，坡上的地面本來就差到三、四十公分。容許的高差隨距離放寬，
       // 否則上坡時會把前掌誤判成陷地，整隻被墊高 6～16 公分。人走在斜面、樓梯上（ramp）直接取實際走面。
       const span = human ? 0.23 : 0.23 + 0.5 * Math.hypot(p.x - group.position.x, p.z - group.position.z)
@@ -202,5 +182,60 @@ export function support(T, skin, human) {
       else b.set(b.x / b.y + dx - oldX, 1, b.z / b.y + dz - oldZ)
     }
   }
-  return { reset, solve, steps }
+  function matrices(group) {
+    group.updateMatrixWorld(true)
+    frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
+    for (let i = 0; i < joints.length; i++) {
+      const b = joints[i]
+      mats[b].multiplyMatrices(frame, bones[b].matrixWorld).multiply(boneInverses[b])
+      scale[b] = 1 / mats[b].elements[15]
+    }
+  }
+  function project(s,p) {
+    // 骨矩陣為仿射。直接累加三列，省下逐權重複製向量和齊次座標除法。
+    const { x, y, z } = s.rest
+    let px = 0,
+      py = 0,
+      pz = 0
+    for (let j = s.k; j < s.k + 4; j++) {
+      if (!w[j]) continue
+      const e = mats[idx[j]].elements,
+        a = w[j] / s.sum,
+        k = scale[idx[j]]
+      px += (e[0] * x + e[4] * y + e[8] * z + e[12]) * k * a
+      py += (e[1] * x + e[5] * y + e[9] * z + e[13]) * k * a
+      pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a
+    }
+    p.set(px, py, pz)
+  }
+
+  // 陡梯滾掌時承重點會在屈膝後換邊。用最後的蒙皮點重測，僅修正仍在承重的腳。
+  const residual = human ? [new T.Vector3(), new T.Vector3()] : null
+  let locked = false
+  function settleRamp(group, surface, gait) {
+    if (!surface || !gait) { locked = false; return }
+    matrices(group)
+    for (const b of residual) b.set(0, Infinity, 0)
+    for (const s of samples) {
+      const p = s.p, b = residual[s.side]
+      project(s, p)
+      const gap = p.y - surface(p.x, p.z)
+      if (locked && Math.max(gap, s.lastGap) < b.y)
+        b.set(s.lastX - p.x, Math.max(gap, s.lastGap), s.lastZ - p.z)
+      s.lastX = p.x
+      s.lastZ = p.z
+      s.lastGap = gap
+    }
+    locked = true
+    for (let i = 0; i < 2; i++) {
+      const b = residual[i]
+      if (b.y > .009 || b.x*b.x+b.z*b.z < .000004) continue
+      gait.anchor(i, b, surface)
+      for (const s of samples) if (s.side === i) {
+        s.lastX += b.x
+        s.lastZ += b.z
+      }
+    }
+  }
+  return { reset, solve, steps, settleRamp }
 }

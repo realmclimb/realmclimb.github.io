@@ -172,6 +172,14 @@ export function turningFeet(T, root) {
   return {
     apply,
     settle,
+    anchor(i, delta, surface) {
+      feet[i].getWorldPosition(c)
+      delta.y = 0
+      delta.clampLength(0, .08)
+      delta.y = surface(c.x + delta.x, c.z + delta.z) - surface(c.x, c.z)
+      place(feet[i], delta, 0, .001, true)
+      shifts[i].add(delta)
+    },
     reset,
     get turning() {
       return mix > 0
