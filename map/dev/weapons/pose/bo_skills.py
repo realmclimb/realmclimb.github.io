@@ -135,6 +135,14 @@ def build(a,plan):
             E.bend(a,w,'RightArm',E.ry(-21*r))
             E.bend(a,w,'LeftArm',E.tip(-6*r))
             E.bend(a,w,'Spine1',E.tip(float(curve(i,[(0,0),(76,0),(79,3),(87,0),(96,0)]))))
+        if plan is PLANS['BO_BIND']:
+            down,step,pitch,roll=curve(i,[(0,[0,0,0,0]),(10,[.03,.015,-3,9]),(22,[.066,.054,19,14]),
+                (24,[.069,.055,20,15]),(30,[.077,.061,32,24]),(38,[.043,.035,12,12]),(45,[0,0,0,0])])
+            plant(a,w,down,step)
+            E.bend(a,w,'Spine1',E.tip(pitch)@E.rz(roll))
+            E.bend(a,w,'Neck',E.tip(-.32*pitch))
+        if a.sex=='m' and plan.get('sole'):
+            for b in w:w[b]=E.mat(np.eye(3),np.array([0,-.006,0]))@w[b]
         F.append(w)
     return F
 
@@ -170,6 +178,9 @@ PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],landing=[21/60,23/60],po
 PLANS['BO_CHARGE']=dict(dur=1.60,shots=[1.26],nock=[[0,1.26]],holdMax=3,draw=[.25,1.2],
     segments={'raise':[0,72],'hold':[72,75],'release':[72,96]},upperRoot='Spine',
     poses=[(0,'idle'),(15,'nock'),(35,'short'),(72,'full'),(76,'full'),(80,'short'),(96,'idle')])
+
+PLANS['BO_BIND']=dict(sole=True,dur=.75,shots=[.38],nock=[[0,.38]],poses=[
+ (0,'idle'),(10,'nock'),(16,'short'),(22,'full'),(25,'full'),(30,'short'),(45,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
