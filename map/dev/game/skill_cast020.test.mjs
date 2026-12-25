@@ -615,6 +615,7 @@ test('共用夜光每次取日光原值，夜色不重複乘、白天不變',()=
       assert.ok(w.C.cast(id))
       run(w,R.NEW[id].at+.03)
       const u=w.C.fx.group.children.find(o=>o.material?.uniforms?.sunCol).material.uniforms
+      assert.equal(u.moonDust.value,id==='gsSweep'?night:0)
       assert.equal(u.sunCol.value.r,1-.8*night)
       assert.equal(u.ambient.value.g,1-.72*night)
       assert.equal(sun.r,1);assert.equal(ambient.g,1)

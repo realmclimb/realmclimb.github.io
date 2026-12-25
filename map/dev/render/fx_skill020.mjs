@@ -174,7 +174,7 @@ void main(){v=uv*2.-1.;k=look;vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=position.x
   lift=at.y-floorY+dot(viewMatrix[1].xyz,vec3(position.xy*2.*at.w,0.));
   vec3 s=normalize((viewMatrix*vec4(sunDir,0.)).xyz);sun=0.;gl_Position=projectionMatrix*p;}`
 const PUFF_F = NOISE + `
-uniform vec3 tint,ambient,sunCol,sunView;uniform float airy;varying vec2 v;varying vec4 k;varying float lift;
+uniform vec3 tint,ambient,sunCol,sunView;uniform float airy,moonDust;varying vec2 v;varying vec4 k;varying float lift;
 void main(){
   float r=length(v);if(r>1.)discard;float c=cos(k.y),s=sin(k.y);vec2 q=mat2(c,s,-s,c)*v;
   float n=fbm(q*2.1+k.z*17.),f=fbm(q*5.3+k.z*31.-k.w*.6),body=1.-smoothstep(.20,1.,r+.62*(n-.46)+.22*(f-.5));
@@ -191,6 +191,11 @@ void main(){
   float e=.09;vec2 g=vec2(fbm((q+vec2(e,0.))*2.1+k.z*17.)-n,fbm((q+vec2(0.,e))*2.1+k.z*17.)-n)/e;g=mat2(c,-s,s,c)*g;
   vec3 N=normalize(vec3(v*.95+g*.75,sqrt(max(.05,1.-r*r))));
   float day=clamp(.20+.85*dot(N,sunView),0.,1.);day=mix(day,.55+.30*day,airy);vec3 col=tint*(ambient*(1.20+.55*N.y*(1.-airy))+sunCol*day*1.65*self)*(.80+.40*n);
+  // 夜間只留下薄薄的劍光反射，外緣先消散。白天沿用原色與透明度。
+  if(moonDust>0.){
+    col=mix(col,vec3(.265,.235,.365)*(.84+.32*n),moonDust);
+    a*=mix(1.,.36*(1.-smoothstep(.28,.98,r)),moonDust);
+  }
   gl_FragColor=vec4(col*a,a);
 }`
 
@@ -304,7 +309,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // 塵土與亮屑
   const pool = (n, attrs, mat, order) => { const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const A = {}; for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, (A[k] = new T.InstancedBufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage))); return { m: add(g, mat, order), A, list: [], n } }
-  const pu = { airy: { value: 0 }, tint: { value: C(0xf2cf86) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
+  const pu = { moonDust: { value: 0 }, airy: { value: 0 }, tint: { value: C(0xf2cf86) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
   const puffs = pool([44, 100, 112, 150, 200][tier], { at: 4, look: 4, floorY: 1 }, paint(PUFF_V, PUFF_F, pu, { defines: rich ? { SOFT: 1 } : {} }), 4), sparks = pool([60, 160, 160, 240, 420][tier], { at: 4, vel: 4, col: 3 }, paint(SPARK_V, SPARK_F, {}, { defines: rich ? { TAIL: 1 } : {} }), 8)
   const shaftU = { now: { value: 0 }, day }, SH = low ? 7 : 15, shafts = pool(SH, { at: 4, look: 4 }, paint(SHAFT_V, SHAFT_F, shaftU), 5)
   const puff = (x, y, z, vx, vy, vz, size, life, a) => { if (puffs.list.length < puffs.n) puffs.list.push({ x, y, z, vx, vy, vz, s: size, l: life, t: 0, a, r: rand() * 6.28, w: (rand() - 0.5) * 1.1, k: rand() }) }
@@ -513,7 +518,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     if (gone || !LOOK[c?.id]) return false
     lightNow(); group.visible = true
     if (at) { here.copy(at); facing = dir || 0 }
-    if (name === 'start') { cast = c; last = c.id; const thin = c.id === 'gsSweep' || c.id === 'twFlow'; pu.airy.value = thin ? day.value : 0; if (thin) pu.tint.value.setHex(0x9c9484).lerp(p1c.setHex(0xa89f8b), day.value); else pu.tint.value.setHex(0xf2cf86) // 橫掃的塵繞一整圈：白天是受光的淺土黃薄塵，夜裡維持灰土色
+    if (name === 'start') { cast = c; last = c.id; const thin = c.id === 'gsSweep' || c.id === 'twFlow'; pu.moonDust.value = c.id === 'gsSweep' ? smooth(.05,.95,night?.() || 0) : 0; pu.airy.value = thin ? day.value : 0; if (thin) pu.tint.value.setHex(0x9c9484).lerp(p1c.setHex(0xa89f8b), day.value); else pu.tint.value.setHex(0xf2cf86) // 橫掃的塵繞一整圈：白天是受光的淺土黃薄塵，夜裡維持灰土色
       chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } if (c.id === 'twFlow') { sound('glide', 1); if (at) { survey(at, dir, 5.2, 1.3); flow.start(here, dir) } return true } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.5, life: 1.4, up: 0, keep: V().set(here.x, here.y + 0.95, here.z), keepR: 1.85 } } }
     else if (name === 'swing') { if (c.id === 'gsCrag') { crag(at, dir); sound('impact', 1) } else if (c.id === 'gsSweep') { sound('gust', 1); shake(0.09, Math.sin(dir), Math.cos(dir)); busy = Math.max(busy, 1) } else if (c.id === 'twFlow') { if (at) flow.swing(here, dir); sound('flow', 1); shake(0.06, Math.sin(dir), Math.cos(dir)); busy = Math.max(busy, top ? 1.6 : 0.9) } else { slash(data, at, dir); sound('cut', 1, data ? 1.1 : 0.98) } }
     else if (name === 'end') { cast = null; for (const q of trails) q.on = false }
