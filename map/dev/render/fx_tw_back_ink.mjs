@@ -17,7 +17,25 @@ varying vec3 m;
 varying vec4 col;
 void main(){
   vec4 c=col;
-  if(m.z>=0.){
+  if(m.z>12.5){
+    // 刺光由根部向尖端收細，紫暈包著白芯。
+    float d=abs(m.y*2.-1.);
+    float hot=1.-smoothstep(.04,.31,d);
+    c.rgb=mix(vec3(.41,.032,.91),vec3(.84,.48,1.),1.-smoothstep(.2,.7,d));
+    c.rgb=mix(c.rgb,vec3(1.,.96,1.),hot);
+    c.a*=(1.-smoothstep(.28,1.,d))*(1.-smoothstep(.78,1.,m.x));
+  }else if(m.z>11.5){
+    // 主筆連續，墨緣、飛白與撕尾取自同一張筆刷圖集。
+    float x=m.x,y=m.y*2.-1.;
+    vec4 b=inkLong(vec2(.1+.88*x,m.y),1.);
+    float d=abs(y+.046*sin(19.*x)+.03*b.g);
+    float split=smoothstep(.65,1.,x);
+    float edge=.83+.13*b.a+.04*b.g;
+    float ridge=1.-smoothstep(.19,.71,d);
+    c.rgb=mix(vec3(.004,.001,.013),vec3(.21,.018,.43),ridge*(.65+.35*b.g));
+    c.rgb+=vec3(.57,.23,.72)*(1.-smoothstep(.02,.18,d))*(.72+.28*b.r);
+    c.a*=(1.-smoothstep(edge-.14,edge,d))*mix(1.,b.a,split);
+  }else if(m.z>=0.){
     vec2 q=vec2(pow(clamp(m.x,0.,1.),1.45),m.y);
     vec4 b=m.z<4.?inkLong(q,m.z):inkChip(q,m.z-4.);
     vec4 s=inkTone(b,vec3(.98,.78,1.),vec3(.58,.105,.92),vec3(.054,.009,.102));
@@ -136,19 +154,20 @@ export function paintBack(B,s){
     pool(exit,blink,arrival*(1-ease((t-.24)/.52)),-1)
     // 弧線只連接已確認的兩個腳點，不改動角色或怪物的位置。
     const delta=V().subVectors(exit,origin),length=Math.hypot(delta.x,delta.z)
-    const head=.14+.86*arrival,tail=ease((blink-.076)/.33)
-    if(length>.12&&tail<head){
+    const head=.14+.86*arrival,tail=.38*ease((blink-.12)/.23)
+    if(length>.12&&blink<.35){
       const normal=V(delta.z,0,-delta.x).normalize()
-      if(normal.dot(eye)>0)normal.negate()
-      const radius=Math.min(2.12,.44*length)
+      if(normal.dot(eye)<0)normal.negate()
+      const radius=Math.min(1.57,.34*length)
       const path=(u,offset)=>add(V().copy(origin).lerp(exit,u),normal,
-        Math.sin(Math.PI*u)*(radius+offset+.34*Math.sin(2*Math.PI*u)))
-      const opacity=1-ease((blink-.12)/.29)
-      for(let i=-2;i<=2;i++){
-        const curve=u=>path(head-(head-tail)*u,i*.17+.049*Math.sin(16*u+i))
-        brush(curve,i===0 ? .44 : .19,opacity,(i+2)%4,i===0?dark:shadow,true,38)
+        Math.sin(Math.PI*u)*(radius+offset+.16*Math.sin(2*Math.PI*u)))
+      const opacity=1-ease((blink-.105)/.245)
+      const arc=u=>head-(head-tail)*u
+      brush(u=>path(arc(u),0),.294,opacity,12,white,true,56)
+      for(const i of [-1,1]){
+        brush(u=>path(arc(.54*u+.46),i*(.17+.2*u)),.105,opacity,1+i,dark,true,20)
+        brush(u=>path(arc(.7*u+.3),i*(.16+.09*u)),.039,opacity*power,2,iris,true,24)
       }
-      for(const i of [-1,1])brush(u=>path(head-(head-tail)*u,i*.27),.063,opacity*power,2,iris,true,40)
       for(let i=0;i<17;i++){
         const q=path(tail+(head-tail)*(i+.5)/17,.55*noise(i))
         fleck(floor(q,.11+.51*Math.abs(noise(i+1))),.44+.53*noise(i),.16+.16*Math.abs(noise(i)),.071,i,opacity,dark)
@@ -164,25 +183,25 @@ export function paintBack(B,s){
   if(hit>0){
     if(!back.remote)quad(anchor,anchor,anchor,anchor,-3,0x100927,.71*hit)
     glow(behind,2.86,1.54,shadow,hit*.94)
-    for(let j=0;j<2;j++){
-      const dir=j?1:-1
-      const sweep=u=>screen(behind,dir*(1-u)*(2.28+t*2),(.92+j*.91)*(1-u)+.28*Math.sin(5*u+j))
-      brush(sweep,j ? .39 : .29,hit,2,shadow)
-      brush(sweep,.074,power*hit,1,iris)
+    // 從背後落點朝怪物正面投影，主刺隨怪物方位轉，不固定在畫面左右。
+    const front=V().subVectors(rear,exit||s.p);front.y=0;front.normalize()
+    const dx=front.dot(right),dy=front.dot(up),sign=dx<0?-1:1
+    const aim=Math.atan2(dy+.19,dx)
+    for(const [x,y,bend,w] of [[-1.93,.68,.42,.27],[-1.31,-.47,-.28,.18],[1.62,.49,-.29,.22],[.87,1.03,.27,.12]]){
+      const shadowArc=u=>screen(behind,sign*x*u,y*u+bend*Math.sin(u*4.1+t*5))
+      brush(shadowArc,w,hit,1,dark,false,14)
     }
-    for(let i=0;i<18;i++){
-      const a=i*2.4,r=(.81+1.72*Math.abs(noise(i)))*(.86+ease(t/.16)*.48)
-      const ray=u=>screen(behind,Math.cos(a)*r*(1-u),Math.sin(a)*r*.65*(1-u))
-      brush(ray,.078+.051*Math.abs(noise(i)),hit*power,i%4,i%3?iris:shadow,false,10)
+    const flash=hit*power
+    glow(focus,.56,.41,iris,flash*.84)
+    for(const [turn,span,width] of [[0,2.5,.153],[.23,1.54,.091],[-.18,1.91,.082],
+      [.61,1.13,.106],[-.73,.74,.069],[1.07,.64,.072],[1.84,.87,.086],
+      [2.47,1.16,.09],[3.06,.69,.068],[3.92,.55,.07],[4.76,.39,.052]]){
+      const a=aim+sign*turn,x=Math.cos(a),y=Math.sin(a)
+      const tip=screen(focus,x*span,y*span)
+      quad(screen(focus,-y*width,x*width),screen(focus,y*width,-x*width),tip,tip,13,white,flash)
     }
-    // 光芯和兩側羽鋒的尺度受限於背脊，不鋪滿整個目標。
-    glow(focus,.57,.42,iris,hit*.67*power)
-    for(let j=0;j<8;j++){
-      const a=j*.7854+.24,span=.19+.23*Math.abs(noise(j))
-      brush(u=>screen(focus,Math.cos(a)*(1-u)*span,Math.sin(a)*(1-u)*span),
-        .039,hit*power,2,white,false,6)
-    }
-    glow(focus,.15,.14,white,hit)
+    glow(focus,.24,.2,white,hit)
+    glow(focus,.125,.115,white,hit)
     light.at.copy(anchor).addScaledVector(eye,.62);light.col.setHex(0xbc62ff);light.k=.63*hit*power;light.far=2.3
   }
   const seam=u=>screen(focus,(u-.5)*.74,(u-.5)*.21+.064*Math.sin(u*3.14))
