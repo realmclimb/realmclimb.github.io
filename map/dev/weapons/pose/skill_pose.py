@@ -168,7 +168,7 @@ def unread(W, s, sex):
     n, k = E.SIDE[s]; return read(W[n + 'Arm'], W[n + 'ForeArm'], W[n + 'Hand'], k, sex, yaw(W['Spine2']))
 
 
-def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10):
+def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10, lim=None):
     """整段兩臂在時間上抹平（用四元數，角度繞圈也沒關係），再各走幾步把握點貼回去"""
     out = [{}] * len(Q); arms = ('Shoulder', 'Arm', 'ForeArm', 'Hand'); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; M = {}
     for s in 'LR':
@@ -180,15 +180,15 @@ def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10):
             n = E.SIDE[s][0]
             for a, b in zip(arms, arms[1:]): off = np.linalg.inv(W[n + a]) @ W[n + b]; w[n + b] = w[n + a] @ E.mat(Rotation.from_quat(M[n + b][i]).as_matrix(), off[:3, 3])
             q0[s] = unread(w, s, A.sex)
-        out[i] = E.solve(W, A.sex, q0, 'LR', goals[i], keep=keep, limit={**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108)}, rounds=12)[0]
+        out[i] = E.solve(W, A.sex, q0, 'LR', goals[i], keep=keep, limit={**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108), **(lim or {})}, rounds=12)[0]
     return out
 
 
-def calm_elbows(A, Ws, goals, Q, sigma=1.8, passes=3, pull=5., keep=.03, slow=None, cap=None, firm=None):
+def calm_elbows(A, Ws, goals, Q, sigma=1.8, passes=3, pull=5., keep=.03, slow=None, cap=None, firm=None, lim=None):
     """手握的位置照舊，手肘沿一條平順的線走：逐格求解時手肘會在兩三個差不多好的位置之間跳，單格一抖就看得出來。
     slow＝[每格 0～1]：值越大那幾格抹得越寬，把手肘的瞬間高速分攤到前後格。
     cap＝{左右: 肘尖每格最多走手臂長的幾成}：原生量到的上限，超過的位移推給前後格。firm＝[每格 0～1]：越大越聽手肘這條線的"""
-    lim = {**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108)}
+    lim = {**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108), **(lim or {})}
     for _ in range(passes):
         F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; way = {}
         for s in 'LR':
