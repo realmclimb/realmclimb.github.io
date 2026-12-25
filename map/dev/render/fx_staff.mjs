@@ -3,6 +3,12 @@ import {gsSever} from './fx_gs_cleave.mjs'
 import {iceSpear} from './fx_st_ice.mjs'
 import {twBack} from './fx_tw_back.mjs'
 import { gsSky } from './fx_gs_sky.mjs'
+import { createSky } from './fx_gs_sky020.mjs'
+import { createMeteor } from './fx_st_meteor020.mjs'
+import { createBloom } from './fx_st_bloom020.mjs'
+import { createChain } from './fx_st_chain020.mjs'
+import { frost } from './fx_st_ice.mjs'
+import { frostDuration } from '../game/staff_slow.mjs'
 import { chainBolt } from './fx_st_chain.mjs'
 import { meteor } from './fx_st_meteor.mjs'
 import { lavaRock } from './fx_st_meteor.mjs'
@@ -14,6 +20,57 @@ const spells = { gsGuard, gsSever, iceSpear, twBack, gsSky, chainBolt, meteor, f
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
+  // 超高、極致的裂天劍有自己的模型與筆刷；模型未到或低畫質走原本畫法
+  const sky=tier>=3?createSky(T,scene,opt):null
+  if(sky&&typeof window!=='undefined')setTimeout(()=>{if(!base.gone)sky.load()},9000)
+  const fall=tier>=3?createMeteor(T,scene,opt):null
+  function meteorPaint(B,s,dt){
+    const {c,target:p}=s,S=c.S; s.ink=true
+    const t=(s.age<0?c.t-c.time.at:s.age)-S.delay,wind=Math.min(1,Math.max(0,(s.age<0?c.t:c.time.at)/c.time.at))
+    let q=p; if(!q){const m=c.target;q=B.polar(s.p,Math.min(S.shape.dist,8),s.yaw);if(m?.cb?.hp>0&&m.cb.st!=='dead')q.set(m.X-600,s.p.y,550-m.Y);q.y=B.ground?.(q.x,q.z)??q.y;if(s.age>=.8)return false}
+    if(t>=0&&!s.impact){s.impact=true;B.shake?.(.31,.3,1);B.sound?.('impact',1,.74)}
+    light.at.copy(q).y+=1;light.col.setHex(0xff7a26);light.far=8;light.k=t<0?2.2*Math.max(0,1+t/S.delay):5*Math.max(0,1-t/1.6)**2
+    return fall.paint(s,q,t,wind,s.age<0?0:Math.min(1,s.age/S.delay),S.shape.r,dt,globalThis.__gameTime?.night?0:1)
+  }
+  const bloom=tier>=3?createBloom(T,scene,opt):null
+  function bloomPaint(B,s,dt){
+    const {c,target:p}=s,S=c.S;s.ink=true
+    const t=s.age<0?c.t-c.time.at:s.age
+    let q=p;if(!q){const m=c.target;q=B.polar(s.p,Math.min(S.shape.dist,8),s.yaw);if(m?.cb?.hp>0&&m.cb.st!=='dead')q.set(m.X-600,s.p.y,550-m.Y);q.y=B.ground?.(q.x,q.z)??q.y;if(s.age>=.7){if(!s.over){s.over=true;bloom.hide(s)}return false}}
+    if(t>=0&&!s.lit){s.lit=true;B.shake?.(.095,0,1);B.sound?.('impact',.55,1.89)}
+    // 被凍慢的怪，腳上的冰照原本的期限留著
+    let held=false
+    for(const f of s.feet||[]){if(f.m.net?.gen!==f.gen||f.m.cb?.st==='dead'||f.m.g?.visible===false)continue;const dur=frostDuration(f.m,'frostBloom');if(t<dur){held=true;frost(B,f.m.g?.position||f.p,t,dur,f.m)}}
+    if(t<1.4){light.at.copy(q).y+=.8;light.k=t<0?1.2*Math.max(0,1+t/c.time.at):3.4*Math.max(0,1-t/1.4);light.col.setHex(0x62bcff);light.far=7}
+    const on=!s.over&&bloom.paint(s,q,t,Math.min(1,Math.max(0,1+t/c.time.at)),S.shape.r,dt,globalThis.__gameTime?.night?0:1)
+    if(!on)s.over=true
+    return on||held&&t<S.slow.dur
+  }
+  const links=tier>=3?createChain(T,scene,opt):null
+  function chainPaint(B,s,dt){
+    const {c}=s;s.ink=true
+    if(s.age>=0&&!s.path){if(s.age>=.72){links.hide(s);return false}return links.paint(s,s.p,s.tip,null,-.001,1,dt,globalThis.__gameTime?.night?0:1)}
+    const t=s.age<0?c.t-c.time.at:s.age-s.delay
+    if(t>=0){const i=Math.min(s.path.length-1,Math.floor(t/.05));light.at.copy(s.path[i]);light.col.setHex(0xa45cff);light.k=3.6*Math.max(0,1-t/.8);light.far=8}
+    else{light.at.copy(s.tip);light.col.setHex(0xa45cff);light.k=1.4*Math.max(0,1+t/c.time.at);light.far=5}
+    return links.paint(s,s.p,s.tip,s.path,t,Math.min(1,Math.max(0,1+t/c.time.at)),dt,globalThis.__gameTime?.night?0:1)
+  }
+  function skyPaint(B,s,dt){
+    s.ink??=sky.ready()   // 起手就決定用哪一版，中途不換
+    if(!s.ink){sky.load();return gsSky(B,s)}
+    const {c}=s,G=c.S.shape,t=s.age<0?c.t-c.time.at:s.age,m=c.target
+    let p=s.target
+    if(!p){
+      p=B.polar(s.p,G.dist,s.yaw)
+      if(m?.cb?.hp>0&&m.cb.st!=='dead'&&Math.hypot(m.X-600-s.p.x,550-m.Y-s.p.z)<=G.dist+(m.cb.body??.6))p.set(m.X-600,p.y,550-m.Y)
+      p.y=B.ground?.(p.x,p.z)??p.y
+      if(s.age>=0)s.target=p.clone()
+    }
+    if(s.first){B.shake?.(.18,Math.sin(s.yaw),Math.cos(s.yaw));B.sound?.('impact',1,.76)}
+    const day=globalThis.__gameTime?.night?0:1
+    if(t>=0){const f=Math.max(0,1-t/.92);light.at.copy(p).y+=.9;light.k=(day?.9:1.25)*f**2;light.col.setHex(0x9dffe0);light.far=7}
+    return sky.paint(s,p,t,Math.min(1,Math.max(0,1+t/c.time.at)),G.r,dt,day)
+  }
   // 暫存向量只活一格。要留到下格的座標必須另存。
   function V(x=0,y=0,z=0){
     const v=pool[used] || (pool[used]=new T.Vector3())
@@ -87,16 +144,17 @@ export function withStaff(base,T,scene,opt){
   const free={chainBolt:[],nova:[],frostBloom:[]}
   function startEffect(c,p,yaw){
     const s=free[c.id]?.pop() ?? {origin:new T.Vector3(),p:new T.Vector3(),tip:new T.Vector3()}
-    s.c=c;s.paint=spells[c.id];s.yaw=yaw;s.age=-1
+    s.c=c;s.paint=sky&&c.id==='gsSky'?skyPaint:fall&&c.id==='meteor'?meteorPaint:bloom&&c.id==='frostBloom'?bloomPaint:links&&c.id==='chainBolt'?chainPaint:spells[c.id];s.yaw=yaw;s.age=-1
     s.p.copy(p);s.origin.copy(p);s.tip.copy(p)
     effects.push(s)
   }
   function remove(i){
     const s=effects[i],list=free[s.c.id]
+    if(s.ink&&!s.over)(s.c.id==='meteor'?fall:s.c.id==='frostBloom'?bloom:s.c.id==='chainBolt'?links:sky).hide(s)
     for(let j=i+1;j<effects.length;j++)effects[j-1]=effects[j]
     effects.pop()
     if(!list || list.length>=2)return
-    s.c=s.path=s.target=null;s.first=s.lit=false
+    s.c=s.path=s.target=null;s.first=s.lit=s.ink=s.over=s.impact=false;s.boom=0;s.laid=null
     if(s.feet)s.feet.length=0
     list.push(s)
   }
@@ -105,7 +163,7 @@ export function withStaff(base,T,scene,opt){
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
     primeBack(){if(!mesh && !base.gone){init(false);prime=2}},
-    primeStaff(){if(!base.gone){init();prime=2}},
+    primeStaff(){if(!base.gone){init();prime=2;sky?.warm();fall?.warm();bloom?.warm();links?.warm()}},
     cue(name,c,d,p,yaw){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
@@ -177,7 +235,7 @@ export function withStaff(base,T,scene,opt){
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
       if(brush.rock)brush.rock.visible=false
-      if(prime){if(brush.rock){brush.rock.visible=true;brush.rock.scale.setScalar(0)}prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
+      if(prime){if(brush.rock){brush.rock.visible=true;brush.rock.scale.setScalar(0)}prime--;if(!prime){sky?.hide();fall?.hide();bloom?.hide();links?.hide()}vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
       for(let i=effects.length-1;i>=0;i--){
         const s=effects[i]
         if(s.age<0||s.first){
@@ -203,6 +261,6 @@ export function withStaff(base,T,scene,opt){
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();sky?.dispose();fall?.dispose();bloom?.dispose();links?.dispose();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }
