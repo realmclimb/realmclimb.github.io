@@ -10,6 +10,9 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/gs_sky.json',import.meta.url))),'GS_SKY')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.meta.url))),'TW_BACK')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_chain.json',import.meta.url))),'ST_CHAIN')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
@@ -518,10 +521,10 @@ test('貫虹突遠端依插值位置拉光，雙端被中斷不出氣圈',async(
   r.show20.dispose()
 })
 
-for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
+for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'||id==='gsSky'){
   test(id+'：五檔施放、提前中斷、遠端只播畫面',()=>{
     for(let tier=0;tier<5;tier++){
-      const w=world('st',{grade:()=>tier,D:()=>({castMul:.8})})
+      const w=world(R.NEW[id].wp,{grade:()=>tier,D:()=>({castMul:.8})})
       const t=R.timing(id,{castMul:.8})
       assert.ok(w.C.cast(id))
       run(w,t.at*.5)
@@ -543,13 +546,14 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
       assert.ok(peak>60&&!mesh.visible)
       assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
       const {root,hero}=skeleton('f')
-      const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+      const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:R.NEW[id].wp,sex:'f',x:0,y:0,f:Math.PI,anim:{}}
       const recv=receiver(w.host,data,()=>1000)
-      recv(r,[1,'v20',id,1,0,800],[])
+      recv(r,[1,'v20',id,1,0,id==='gsSky'?[1000,0,200]:800],[])
       const show=r.show20
       const frame=t=>{show.pose(1000+t*1000);show.draw(.016)}
       frame(t.at*.5)
       assert.ok(show.fx.live)
+      if(id==='gsSky')recv(r,[1,'v20',id,1,3,[100,210]],[])
       frame(t.at+.01)
       assert.ok(show.fx.live)
       assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
@@ -559,9 +563,23 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
   })
 }
 
+test('裂天劍：移動目標只在第 42 格結算一次，送出最後的實際落點',()=>{
+  const packets=[]
+  const w=world('gs',{visual:(...msg)=>packets.push(msg)})
+  w.CB.target=w.foe
+  assert.ok(w.C.cast('gsSky'))
+  run(w,41/60)
+  assert.equal(w.log.filter(row=>row[0]==='hit').length,0)
+  w.foe.Y=6.77
+  run(w,1/60)
+  assert.equal(w.log.find(row=>row[0]==='hit')[1],.7)
+  run(w,1.5)
+  assert.equal(w.log.filter(row=>row[0]==='hit').length,1)
+  assert.deepEqual(packets.slice(0,2),[['gsSky',1,0,[1000,0,200]],['gsSky',1,3,[0,677]]])
+})
 for(const id of Object.keys(READY).filter(id=>R.NEW[id].shape.t==='spot')){
   test(id+'：落點與收據同步，越界、重送不覆蓋，遠端不結算',()=>{
-    const sent=[], w=world('st',{visual:(...a)=>{sent.push(a);return true}})
+    const sent=[], w=world(R.NEW[id].wp,{visual:(...a)=>{sent.push(a);return true}})
     w.foe.net={id:3,gen:4};w.CB.target=w.foe
     w.host.hit=(m,dmg,S,h)=>w.C.contact(m,1,h.id)
     w.C.cast(id);run(w,2)
@@ -569,7 +587,7 @@ for(const id of Object.keys(READY).filter(id=>R.NEW[id].shape.t==='spot')){
     assert.deepEqual(sent.map(e=>e[2]),[0,3,1])
     assert.deepEqual(sent[1][3],[0,200])
     assert.deepEqual(sent[2][3],[[3,4,1,Math.round(at*1000)]])
-    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:R.NEW[id].wp,sex:'m',x:0,y:0,f:Math.PI,anim:{}}
     const recv=receiver(w.host,data,()=>1000)
     recv(r,[1,'v20',...sent[0]],[])
     const show=r.show20
@@ -615,6 +633,7 @@ test('共用夜光每次取日光原值，夜色不重複乘、白天不變',()=
       assert.ok(w.C.cast(id))
       run(w,R.NEW[id].at+.03)
       const u=w.C.fx.group.children.find(o=>o.material?.uniforms?.sunCol).material.uniforms
+      assert.equal(u.moonDust.value,id==='gsSweep'?night:0)
       assert.equal(u.sunCol.value.r,1-.8*night)
       assert.equal(u.ambient.value.g,1-.72*night)
       assert.equal(sun.r,1);assert.equal(ambient.g,1)
@@ -810,6 +829,137 @@ test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高�
   w.C.fx.dispose()
 })
 test('流影步播放片段保留起手兩腳的蒙皮取樣點',()=>{for(const s of 'mf'){const {root,hero}=skeleton(s);assert.equal(clipsOf(T,data,root,hero,s).find(c=>c.name==='TW_FLOW').soles.length,2)}})
+
+test('背襲：五檔只成功瞬移一次，背擊收據點金；受阻正面出刀，空揮與打斷不點金', () => {
+  for(let tier=0;tier<5;tier++)for(const mode of ['back','wall','cancel','empty']){
+    const wire=[],hits=[]
+    let places=0
+    const w=world('tw',{
+      grade:()=>tier, enemies:()=>mode==='empty'?[]:[w.foe],
+      place(x,y){places++;if(mode==='wall')return false;Object.assign(w.host.P,{X:x,Y:y});return true},
+      hit(m,d,S,h){hits.push(d);w.C.contact(m,1,h.id,h.back)},
+      visual(...a){wire.push([wire.length+1,'v20',...a]);return true},
+      hitPoint(){return new T.Vector3(0,1,-2)}
+    })
+    w.foe.net={id:0,gen:1};w.foe.g=new T.Group()
+    if(mode==='wall')w.foe.head=Math.PI
+    assert.ok(w.C.cast('twBack'))
+    run(w,.15)
+    if(mode==='cancel')w.CB.cast=null
+    run(w,.15)
+    assert.equal(places,mode==='empty'?0:1)
+    const rear=mode==='back', hit=rear||mode==='wall'
+    assert.equal(hits.length,+hit)
+    if(hit){
+      const S=R.NEW.twBack
+      assert.equal(hits[0],S.x*R.UNIT*R.tierK(1)*(rear?1.5:1))
+      assert.equal(wire.find(e=>e[4]===1)[5][0][2],rear?5:1)
+    }
+    assert.equal(wire.some(e=>e[4]===3),rear||mode==='cancel')
+    const geo=w.host.scene.getObjectByName('staff-fx').geometry
+    if(mode!=='cancel')assert.ok(geo.drawRange.count>0)
+    assert.ok(geo.attributes.position.array.every(Number.isFinite))
+    const {root,hero}=skeleton('f')
+    const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'tw',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+    const recv=receiver(w.host,data,()=>1000)
+    for(const e of wire)recv(r,e,[w.foe])
+    const show=r.show20
+    if(mode==='cancel')assert.equal(show.pose(1150),false)
+    else{
+      for(let i=0;i<=18;i++){
+        assert.ok(show.pose(1000+i*1000/60))
+        r.mix.update(1/60);show.draw(1/60)
+      }
+      if(tier>=3 && hit)assert.equal(!!show.fx.lamp?.k,rear)
+    }
+    show.dispose()
+    run(w,.9);assert.equal(w.C.fx.live,false)
+    w.C.fx.dispose()
+  }
+})
+
+test('冰槍：出手後晚於收招命中，命中才留霜，目標換代就停',()=>{
+  const w=world('st')
+  const actual=w.host.hit
+  w.host.hit=(m,dmg,S,h)=>{actual(m,dmg,S,h);w.C.contact(m,1,h.id)}
+  w.foe.net={id:1,gen:1};w.foe.Y=19
+  w.C.cast('iceSpear');run(w,.7)
+  assert.ok(!w.C.live&&!w.log.some(a=>a[0]==='hit'))
+  run(w,.7)
+  assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
+  const m=w.host.scene.getObjectByName('staff-fx')
+  assert.ok(m.visible)
+  w.foe.net.gen++;run(w,.05)
+  assert.ok(!m.visible)
+})
+
+
+test('冰槍：21 公尺命中，遠端從命中起算完整三秒霜氣',()=>{
+  for(const hz of [30,60,144]){
+    const w=world('st',{hitPoint:m=>m.g.position})
+    const mobs=[{...w.foe,Y:21,net:{id:0,gen:1},g:new T.Group()}]
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    let clock=1000
+    const recv=receiver(w.host,data,()=>clock)
+    const send=(phase,arg)=>recv(r,[1,'v20','iceSpear',1,phase,arg],mobs)
+    send(0,1000)
+    const show=r.show20,hit=1025
+    let last=0,sent=false
+    for(let i=0;i<=5*hz;i++){
+      const ms=i*1000/hz
+      clock=1000+ms
+      if(!sent&&ms>=hit+(hz===144?160:0)){send(1,[[0,1,1,hit]]);sent=true}
+      if(!show.pose(clock))break
+      show.draw(1/hz)
+      const mesh=w.host.scene.getObjectByName('staff-fx')
+      if(mesh.visible&&mesh.geometry.drawRange.count>0)last=ms
+    }
+    assert.ok(Math.abs(last-hit-3000)<=1000/hz+.001,hz+' Hz, '+(last-hit)+' ms')
+    show.dispose()
+  }
+})
+
+for(const id of ['frostBloom','iceSpear'])test(id+' 三連：同一代只留一份腳霜，從最後一次命中算到期',()=>{
+  const w=world('st',{grade:()=>4,hit:m=>w.C.contact(m,1,id)})
+  w.foe.g=new T.Group()
+  w.CB.target=w.foe
+  const count=()=>{const mesh=w.host.scene.getObjectByName('staff-fx');return mesh.visible?mesh.geometry.drawRange.count:0}
+  const interval=id==='iceSpear'?1.2:2.15
+  let first
+  for(let i=0;i<3;i++){
+    w.CB.gcd=w.CB.skCd[id]=0
+    assert.ok(w.C.cast(id))
+    run(w,interval)
+    if(!i)first=count()
+    assert.ok(first>0)
+    assert.equal(count(),first,'同一隻腳下不能疊第 '+(i+1)+' 份霜')
+  }
+  run(w,R.NEW[id].slow.dur-interval)
+  assert.ok(count()>0)
+  run(w,1)
+  assert.equal(count(),0)
+  w.C.fx.dispose()
+})
+
+test('霜華接冰槍：兩招交疊與霜華到期後各只畫一份腳霜',()=>{
+  const w=world('st',{grade:()=>4,hit:(m,d,s,h)=>w.C.contact(m,1,h.id)})
+  w.foe.g=new T.Group()
+  w.CB.target=w.foe
+  const count=()=>w.host.scene.getObjectByName('staff-fx').geometry.drawRange.count
+  assert.ok(w.C.cast('frostBloom'))
+  run(w,2.25)
+  const n=count()
+  assert.ok(n>0)
+  w.CB.gcd=0
+  assert.ok(w.C.cast('iceSpear'))
+  run(w,.95)
+  assert.equal(count(),n)
+  run(w,1.65)
+  assert.equal(count(),n)
+  run(w,1.1)
+  assert.equal(count(),0)
+  w.C.fx.dispose()
+})
 
 for(const id of Object.keys(READY).filter(k=>['gs','tw'].includes(R.NEW[k].wp))){
  test(id+' 近戰施放、冷卻回填、換手中斷與遠端起手',()=>{
