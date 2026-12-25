@@ -13,7 +13,12 @@ export function crystal({V,tau,vertex,streak},a,b,w,n=6){
     streak(l,b,w*.05,0xedffff,.96,.009,0xffffff,.84)
   }
 }
-export function frost(B,p,t,life){
+export function frost(B,p,t,life,target){
+  // 冰槍與霜華同時有效時只畫一次。先結束的那招不會清掉另一招的剩餘時間。
+  if(target && B.frostSeen){
+    if(B.frostSeen.has(target))return
+    B.frostSeen.add(target)
+  }
   const {ring,polar,streak,tier}=B,k=Math.min(1,(life-t)*3)
   if(k<=0)return
   ring(p,.65,.57,0x42acff,.52*k,.05)
@@ -35,7 +40,7 @@ export function iceSpear(B,s){
     if(m.net?.gen!==gen||m.cb?.st==='dead'||m.g?.visible===false)return false
     if(m.g)feet.copy(m.g.position)
     if(a>=c.S.slow.dur)return false
-    frost(B,s.struck.p,a,c.S.slow.dur)
+    frost(B,s.struck.p,a,c.S.slow.dur,m)
     return true
   }
   const d=q?q.d:t*G.speed

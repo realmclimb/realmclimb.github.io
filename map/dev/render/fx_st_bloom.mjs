@@ -10,7 +10,7 @@ export function frostBloom(B,s){
   if(t>=c.S.slow.dur)return false
   for(const q of s.feet||[]){
     if(q.m.net?.gen!==q.gen||q.m.cb?.st==='dead'||q.m.g?.visible===false)continue
-    frost(B,q.m.g?.position||q.p,t,c.S.slow.dur)
+    frost(B,q.m.g?.position||q.p,t,c.S.slow.dur,q.m)
   }
   if(t>1.4)return !!s.feet?.length
   const k=Math.min(1,(1.4-t)*1.8),r=c.S.shape.r

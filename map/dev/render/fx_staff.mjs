@@ -64,8 +64,8 @@ export function withStaff(base,T,scene,opt){
     }
   }
   const identity=new T.Quaternion()
-  const brush={camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
-  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=brush.rock.visible=false}
+  const brush={frostSeen:new Set(),camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
+  function clear(){brush.frostSeen.clear();effects.length=prime=light.k=0;if(mesh)mesh.visible=brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
@@ -98,8 +98,19 @@ export function withStaff(base,T,scene,opt){
       return true
     },
     staffContact(id,m,remoteAt){
-      const s=effects.find(e=>e.c.id===id && !e.struck)
-      if(!s||(id!=='iceSpear'&&id!=='frostBloom'))return
+      // 連放時舊的地面霜還在。新命中只掛給本次施法，其他目標仍走自己的期限。
+      if(id!=='iceSpear'&&id!=='frostBloom')return
+      const s=effects.findLast(e=>e.c.id===id&&!e.struck&&e.age>=0)
+      if(!s)return
+      for(let i=effects.length-1;i>=0;i--){
+        const e=effects[i]
+        if(e.c.id!==id)continue
+        if(e.struck?.m===m)effects.splice(i,1)
+        if(e.feet){
+          const j=e.feet.findIndex(q=>q.m===m)
+          if(j>=0)e.feet.splice(j,1)
+        }
+      }
       const x=m.X-600,z=550-m.Y
       const q={at:s.age,remoteAt,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
       if(id==='iceSpear')s.struck=q
@@ -108,6 +119,7 @@ export function withStaff(base,T,scene,opt){
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)
       if(!mesh)return
+      brush.frostSeen.clear()
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
       brush.rock.visible=false
