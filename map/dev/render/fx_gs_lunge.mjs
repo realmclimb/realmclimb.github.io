@@ -13,8 +13,8 @@ void main(){
     float r=x*6.28318;
     float wind=.5+.5*sin(5.*r+9.*y-18.*t);
     float line=pow(wind,5.);
-    h=line+.3+.7*y;
-    a=(.28+.5*line+.2*y)*smoothstep(0.,.57,y);
+    h=.42+line+.98*y+1.23*smoothstep(.57,.93,y);
+    a=(.08+.79*line+.94*y*y)*smoothstep(0.,.23,y);
     #if DETAIL>=2
       h+=.4*pow(.5+.5*cos(9.*r+26.*y-33.*t),6.);
     #endif
@@ -22,7 +22,7 @@ void main(){
     float w=.08+.76*sqrt(max(0.,1.-x));
     float z=(y-.5)*2./w;
     float d=abs(z);
-    h=1.9*exp(-d*8.);
+    h=2.2*exp(-d*9.);
     a=1.-smoothstep(.01,.68,d);
     #if DETAIL>=1
       float streak=exp(-abs(d-.31-.08*sin(11.*x+21.*t))*25.);
@@ -103,7 +103,7 @@ export function withLunge(base,T,scene,{tier=1,shake=()=>{},sound=()=>{}}){
       age+=dt
       const b=blades?.[0], since=impact<0?0:Math.max(0,age-impact-dt)
       const fade=1-T.MathUtils.smoothstep(since,0,.28)
-      if(!cast&&!fade||!cast&&impact<0){clear();return}
+      if(!cast&&(!fade||impact<0)){clear();return}
       if(impact<0||age-dt<=impact+1e-7){
         dir.set(Math.sin(yaw),0,Math.cos(yaw))
         if(b&&b.root.distanceToSquared(b.tip)>.001)point.copy(b.tip)
@@ -111,10 +111,10 @@ export function withLunge(base,T,scene,{tier=1,shake=()=>{},sound=()=>{}}){
         ring.position.copy(point);ring.quaternion.setFromUnitVectors(z,dir)
       }
       const u=cast?Math.min(1,cast.t/cast.time.at):1
-      cone.position.copy(point).addScaledVector(dir,-.65)
+      cone.position.copy(point).addScaledVector(dir,-.397)
       cone.quaternion.copy(ring.quaternion)
-      const radius=.19+.31*u+.3*since
-      cone.scale.set(radius,radius,1.54)
+      const radius=.087+.138*u+.06*since
+      cone.scale.set(radius,radius,.995)
       show(cone,fade*Math.min(1,u*4))
       axis.subVectors(point,origin)
       const length=axis.length()
