@@ -42,18 +42,42 @@ export function iceSpear(B,s){
   if(q?.over||d>=G.range)return false
   const k=t<0?Math.max(.06,c.t/c.time.at):1
   const f=q?Math.PI-q.dir:yaw
-  const b=t<0?polar(tip,.24*k,f):polar(p,d,f,1.14)
-  const a=polar(b,-1.48*k,f)
-  if(t<0){b.copy(tip);a.copy(polar(b,-1.12*k,f))}
-  for(let i=0;i<7+tier*4;i++){
-    const v=i*2.4+c.t*5+t*3,r=k*(.1+.17*(i%4)/4)
-    const m=polar(b,-k*(.48+i*.039),f)
-    const x=polar(m,r*Math.sin(v),f+1.57,r*Math.cos(v))
-    streak(x,polar(x,-(.65+.6*(i%3))*k,f,.09*Math.sin(v)),.064*k,0x4aafff,.68)
-    if(tier>1)streak(x,polar(x,-.4*k,f,.05),.017*k,0xf8ffff,.97)
+  const b=t<0?V().copy(tip):polar(p,d,f,1.14)
+  const along=(l,x,y)=>polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y)
+  // 霧羽從晶體內向後散開，兩端均漸消。獨立的雪屑不共用尾截面。
+  const mist=6+tier*4
+  for(let i=0;i<mist;i++){
+    const a=i*2.39996,v=((Math.min(c.t,c.time.at)+Math.max(0,t))*2.2+i*.618)%1
+    const w=.06+.2*v*v,x=w*Math.cos(a),y=w*Math.sin(a)
+    const m=along(.94+.94*v,x,y)
+    const fog=along(1.32+1.25*v,x*1.42,y*1.6+.04)
+    streak(fog,m,k*.064,0x78cfff,.135*(1-v),0,0x78cfff,0)
+    streak(fog,along(1.85+1.4*v+.3*Math.sin(a),x*2.2,y*2.5+.11),k*.064,0x78cfff,.135*(1-v),0,0x329cf7,0)
+    const snow=along(.98+1.58*v,x*1.7,y*1.7)
+    streak(snow,along(1.04+1.61*v,x*1.73,y*1.75),k*.014,0xefffff,1-v)
   }
-  crystal(B,a,b,.196*k,4+tier*2)
-  flash(b,.26*k,0x68cdff,.95)
+  // 內層折射線折返到晶核。外殼前長後碎，六稜各自有深淺與斷點。
+  const n=5+tier,w=.149
+  for(let i=0;i<n;i++){
+    const a=B.tau*i/n
+    const x=Math.sin(a),y=Math.cos(a)
+    const core=along(.72,.084*x,.084*y)
+    streak(core,b,k*.012,0xb7edff,.8)
+    streak(core,along(1.3+.25*y,-.056*x,-.056*y),k*.012,0xf3ffff,.83)
+    const point=j=>along(.9+.08*Math.sin(3*j),w*Math.sin(B.tau*j/n),w*Math.cos(B.tau*j/n))
+    const l=point(i),r=point(i+1)
+    const tail=along(1.13+.6*(.5+.5*Math.sin(i*4.1)),x*w*.68,y*w*.68)
+    const col=[0x1450b5,0x33b2ef,0x7ed8ff,0x2872d0][i%4]
+    B.vertex(l,col,.72);B.vertex(r,0x56cfff,.36);B.vertex(b,0xd6ffff,.88)
+    B.vertex(l,col,.68);B.vertex(r,0x2ba6fc,.39);B.vertex(tail,0x8fdaff,.08)
+    streak(l,b,.007*k,0xb6f8ff,.64,.002*k,0xffffff,.97)
+    streak(r,tail,.011*k,0xe8ffff,.88)
+    if(tier>=2){
+      const shard=along(1.13+.28*y,w*x*1.46,w*y*1.46)
+      B.vertex(shard,0xc6f6ff,.85);B.vertex(tail,0x9beaff,.18);B.vertex(l,col,.67)
+    }
+  }
+  flash(b,.135*k,0x68cdff,.98)
   light.at.copy(b);light.col.set(0x59cbff);light.k=k*2.5
   return true
 }
