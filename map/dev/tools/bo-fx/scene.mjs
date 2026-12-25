@@ -41,7 +41,7 @@ export async function render({ key, frames, n: counts, poses, shots }) {
     const me = { X: 0, Y: 0, head: 0 },
       m = { X: 0, Y: 5, cb: { hp: 1, body: 0.4 } }
     const fx = createBowFX(T, scene, { tier: 4 }),
-      c = R.startCast(id, { me, d: {}, cast: 1 })
+      c = R.startCast(id, { me, d: {}, cast: 1, target: m })
     fx.start(id, 1)
     const pose = (t) => {
       const p = poses[Math.min(poses.length - 1, Math.round(t * 120))],
@@ -58,6 +58,7 @@ export async function render({ key, frames, n: counts, poses, shots }) {
       },
       hit: () => fx.hit(1, [m.X, key === 'bind' ? 0.14 : 1, m.Y - 0.4]),
       cue(name, c, q) {
+        if (name === 'mark') fx.mark(1, q, pose(shots[0]))
         if (name === 'shot') {
           q.first = c.t - c.time.at - q.hit.i * c.time.gap
           fx.shot(1, q, pose(shots[q.hit.i]))
@@ -74,6 +75,7 @@ export async function render({ key, frames, n: counts, poses, shots }) {
         R.stepShot(q, q.first ?? dt, W)
         q.first = null
       }
+      for (const z of W.zones) R.stepZone(z, dt, W)
       fx.update(dt, pose(t))
     }
     hero.position.z = me.Y
@@ -87,9 +89,11 @@ export async function render({ key, frames, n: counts, poses, shots }) {
       sun.intensity = night ? 0.5 : 1.22
       const z = me.Y
       cam.position.set(...(side ? [4.32, 1.21, z + 2.1] : [2.15, 3.48, z - 3.0]))
+      if (key === 'rain' && j > 0) cam.position.set(...(side ? [5.16, 1.58, 5] : [2.9, 4.67, -3.8]))
       cam.fov = side ? 44 : 52
       cam.updateProjectionMatrix()
       cam.lookAt(0, 0.91, z + (side ? 2.1 : 1.45))
+      if (key === 'rain' && j > 0) cam.lookAt(0, 0.55, side ? 5 : 3.8)
       renderer.render(scene, cam)
       images[3 * row + j] = renderer.domElement.toDataURL()
     }

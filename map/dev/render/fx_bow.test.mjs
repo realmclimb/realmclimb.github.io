@@ -18,7 +18,7 @@ for (const id of bowIds)
       const scene = new T.Scene(),
         pair = [0, 1].map(() => createBowFX(T, scene, { tier }))
       const me = { X: 0, Y: 0, head: 0 },
-        c = R.startCast(id, { me, d: {}, cast: 7 }),
+        c = R.startCast(id, { me, d: {}, cast: 7, target: { X: 0, Y: 4, cb: { hp: 1 } } }),
         S = c.S
       for (const f of pair) {
         assert.ok(f.start(id, 7))
@@ -39,6 +39,7 @@ for (const id of bowIds)
           for (const f of pair) f.hit(7, [0, 1, 4])
         },
         cue(name, cast, q) {
+          if (name === 'mark') for (const f of pair) f.mark(7, q, pose)
           if (name === 'shot') {
             const copy = { ...q }
             remote.set(q, copy)
@@ -156,5 +157,29 @@ test('縛影隨定身解除、一般與菁英截止', () => {
     f.update(0.02, pose)
     assert.ok(!f.mesh.visible)
   }
+  f.dispose()
+})
+test('箭雨 4m、六波與最後一波消退', () => {
+  let h = 0
+  const f = createBowFX(T, new T.Scene(), {
+    height: () => {
+      h++
+      return 0
+    },
+    tier: 4,
+  })
+  f.start('bowRain', 1)
+  f.mark(1, { x: 0, y: 0 }, pose)
+  for (let i = 0; i < 270; i++) {
+    f.update(1 / 60, pose)
+    assert.ok(h <= 40)
+    h = 0
+    if (i === 18) {
+      const p = f.mesh.geometry.attributes.position
+      assert.ok(Math.abs(Math.hypot(p.getX(0), p.getZ(0)) - 4) < 1e-5)
+    }
+    if (i === 232) assert.ok(f.mesh.visible)
+  }
+  assert.ok(!f.mesh.visible)
   f.dispose()
 })

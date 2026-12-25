@@ -2,6 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowRain: { color: [1, 0.62, 0.054], rain: true },
   bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
   bowCharge: { color: [1, 0.41, 0.012], length: 3.4, width: 0.145, charge: true },
   bowPierce: {
@@ -102,6 +103,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   const pen = brush(T, scene),
     { line, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
+  let rain = null
   let id,
     style,
     S,
@@ -113,6 +115,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     count = 0,
     age = 0
   function clear() {
+    rain = null
     active = false
     shots = []
     effects = []
@@ -147,6 +150,62 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function hit(key, p, extra = {}) {
     if (!active || key !== serial || !point(p) || effects.length >= 16) return
     effects.push({ p, t: 0, extra, life: S.root ? (extra.elite ? S.root.elite : S.root.dur) : 0.28 })
+  }
+  function mark(key, z, pose) {
+    if (!active || serial !== key || rain || !style.rain || !point(pose?.tip) || !point([z?.x, 0, z?.y])) return
+    const ring = Array.from({ length: 32 }, (_, i) => {
+      const a = (i * pi) / 16,
+        x = z.x + S.shape.r * Math.sin(a),
+        y = z.y + S.shape.r * Math.cos(a)
+      return [x, height(x, y) + 0.075, y]
+    })
+    rain = { z, pose, ring, start: age, arrows: new Map() }
+  }
+  function shower() {
+    const { z, pose, ring, start, arrows } = rain,
+      t = Number.isFinite(z.t) && z.i < S.n ? S.delay + z.t : age - start,
+      col = style.color
+    const end = S.delay + (S.n - 1) * S.gap
+    if (t > end + 1.32) {
+      rain = null
+      return
+    }
+    if (t < 0.27)
+      for (let j = -2; j <= 2; j++) {
+        const v = [j * 0.065, 0.908, 0.41],
+          p = plus(pose.tip, v[0] * t * 34, v[1] * t * 34, v[2] * t * 34)
+        line(pose.tip, p, 0.005, col, 1 - t / 0.27, 0.092)
+        arrow(p, v, col, 0.086, 1 - t / 0.27)
+      }
+    const fade = sat((end + 0.19 - t) / 0.19)
+    if (fade)
+      for (let j = 0; j < 32; j++) {
+        const a = ring[j],
+          b = ring[(j + 1) % 32]
+        line(a, b, 0.092, col, fade)
+        if (level >= 2 && j % 2 === 0) line(a, plus(a, 0, 0.22, 0), 0.034, col, fade, 0.001)
+      }
+    for (let wave = 0; wave < S.n; wave++) {
+      const d = t - S.delay - wave * S.gap
+      if (d < -0.24 || d > 1.24) continue
+      for (let i = 0; i < 4 + level; i++) {
+        const n = wave * 9 + i
+        if (!arrows.has(n)) {
+          const r = i ? 1.2 + 2.37 * ((n * 0.618) % 1) : 0.43,
+            a = n * 2.4
+          const x = z.x + r * Math.sin(a),
+            y = z.y + r * Math.cos(a)
+          arrows.set(n, [x, height(x, y) + 0.022, y])
+        }
+        const foot = arrows.get(n),
+          h = Math.max(0, -d * 32),
+          p = plus(foot, h * 0.08, h, -0.14 * h)
+        const fade = sat((1.24 - d) / 0.24)
+        if (d < 0) line(plus(p, 0.22, 2.7, -0.38), p, 0.001, col, 1, 0.095)
+        else if (d < 0.21) burst(foot, d, [0.78, 0.51, 0.24])
+        arrow(p, [-0.08, -0.986, 0.14], d < 0 ? col : [0.26, 0.13, 0.041], d < 0 ? 0.08 : 0.012, fade)
+      }
+    }
   }
   function bind(e) {
     const p = e.extra.anchor?.() ?? e.p
@@ -204,7 +263,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
   }
   function arrow(p, v, col, w, fade) {
-    const at = (z, x = 0, y = 0) => plus(p, v[0] * z + v[2] * x, v[1] * z + y, v[2] * z - v[0] * x)
+    const at = (z, x = 0, y = 0) =>
+      Math.abs(v[1]) > 0.8
+        ? plus(p, v[0] * z + x, v[1] * z, v[2] * z + y)
+        : plus(p, v[0] * z + v[2] * x, v[1] * z + y, v[2] * z - v[0] * x)
     line(at(-0.58), p, 0.024, [0.34, 0.17, 0.045], fade)
     for (const s of [-1, 1]) {
       line(at(-0.14, s * 0.045), p, 0.037, col, fade, 0.002)
@@ -260,6 +322,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function update(dt, pose) {
     if (!active || !Number.isFinite(dt) || dt < 0) return
     age += dt
+    if (rain) shower()
     if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
       const u = sat(age / S.hold.full)
       focus(pose.tip, 0.12 + 0.88 * u, style.color)
@@ -301,6 +364,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   }
   return {
     start,
+    mark,
     shot,
     hit,
     update,
@@ -316,7 +380,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   }
 }
 // 遠端只吃已驗過的演出事件，不碰戰鬥、傷害。用對方插值時間、射向與正式速度重播，火花只認收據。
-export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall }) {
+export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spot }) {
   if (
     !(k >= 0.25 && k <= 2) ||
     !point(origin) ||
@@ -336,6 +400,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall }) {
       wall,
       move() {},
       cue(name, src, q) {
+        if (name === 'mark') fx.mark(serial, point(spot) ? { x: spot[0], y: spot[2] } : { x: q.x, y: q.y }, pose())
         if (name === 'shot') {
           q.first = Math.max(0, src.t - src.time.at - q.hit.i * src.time.gap)
           fx.shot(serial, q, pose())
