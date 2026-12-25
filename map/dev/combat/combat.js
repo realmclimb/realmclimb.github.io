@@ -224,11 +224,15 @@ function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!
  GROW.orb+=r.basic;GROW.orbR=(GROW.orbR||0)+r.rare;if(!growSave('kill')){GROW.orb-=r.basic;GROW.orbR-=r.rare;return}
  orbGot(r.basic,r.rare)}
 function orbGot(a,b){if(a||b)toast('獲得'+(a?'天賦球 ×1':'')+(a&&b?'、':'')+(b?'稀有天賦球 ×1':''))}
-// ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
-let SEN=null,SW=null,CRANE=null;
-function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
+// ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴與信封共用一批紙面 ----
+let SEN=null,SW=null,CRANE=null,LETTER_PEERS=null;
+function v2Setup(){const id=SV2.SENBA_ID;
+ LETTER_PEERS=SV2.peerLetters(THREE,scene,SV2.V2.senba,()=>window.RCMP?.remotes);
+ window.__peerLetter=LETTER_PEERS.read;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
  SW={lock:null,enemies:()=>cbEnemies().filter(m=>!townShield(m)),alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
-  damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
+  damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{CRANE.launch(k,hero.position);
+   const p=k.m.g.position;
+   window.__mobSync?.visual?.(id,SEN.seq,1+k.i,[p.x,p.y+(k.m.cb.h||.6)-.6,p.z].map(v=>Math.round(v*100))) },
   submit:(seq,k,d)=>townBlock(k.m)||window.__mobSync?.crane?.(seq,k,d),
   hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)if(!v.net)v2SenbaHit(v,d,true);v2SenbaRing(m.X,m.Y)},
   poise:(m,f)=>{const c=m.cb;if(townShield(m)||m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
@@ -251,7 +255,12 @@ function v2Learn(k){if(!canLearnOrb(k))return false;
 function v2LearnFix(){const L=GROW.lrn,I=window.__inv?.INV;if(!L||!I||!GROW.core||GROW.bad||window.RCMP?.writable===false)return false;
  if(I.hasReceipt?.(L.r)){if(!GROW.sk.includes(L.id))GROW.sk.push(L.id)}   // 球已扣：補完學習
  GROW.lrn=null;growSave('learn');if(!skw.hidden)skwRender();hbRender();return true}   // 沒扣：回復成沒學（球還在）
-function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')||sfx('perfect',.5)}}
+function v2SenbaCast(c,pose){
+ if(!CRANE)CRANE=SV2.letterFlock(THREE,scene,SV2.V2.senba);
+ const u=c.t/c.S.cast;
+ if(heroActs.SENBA_OPEN)hHold('SENBA_OPEN',u*.5);else pose(c.S.fb,c.S.at);
+ if(!c.done&&c.t>=c.S.at){c.done=true;SEN=SV2.senbaStart();window.__mobSync?.visual?.(c.id,SEN.seq,0,0);rca('talent')||sfx('perfect',.5)}
+}
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
 function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead'||townBlock(m))return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
  if(c.hp<=0){v2Poise(m,0,'kill');mobDie(m,Math.atan2(m.X-P.X,m.Y-P.Y));return}v2Poise(m,0,'hit')}
@@ -262,17 +271,17 @@ function v2SenbaBurst(x,y){const C=SV2.V2.senba;v2SenbaRing(x,y);
 function markPlate(m){CB.plateHit=m;CB.plateGen=m.net?.gen||0;CB.plateT=3}
 function v2SenbaFx(m,d,big){const c=m.cb;markPlate(m);CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
  const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);}
-// 每幀：規則推進＋暫代紙片（12 張共用一組，第一次施放才建立）
-function v2SenbaStep(dt){if(!SEN)return;
- if(!CRANE){CRANE=[];const cv=document.createElement('canvas');cv.width=cv.height=32;const g=cv.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'rgba(255,250,225,1)');r.addColorStop(.35,'rgba(255,236,170,.75)');r.addColorStop(1,'rgba(255,220,140,0)');g.fillStyle=r;g.fillRect(0,0,32,32);g.fillStyle='#fffbe8';g.beginPath();g.moveTo(16,8);g.lineTo(24,16);g.lineTo(16,24);g.lineTo(8,16);g.fill();
-  const mt=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});for(let i=0;i<SV2.V2.senba.cranes;i++){const q=new THREE.Sprite(mt);q.scale.setScalar(.3);q.renderOrder=7;q.visible=false;scene.add(q);CRANE.push(q)}}
- if(CB.dead)SEN.active=false;SW.lock=lockOk(CB.lock)?CB.lock:null;SV2.senbaStep(SEN,dt,SW);
- const C=SV2.V2.senba,T=SEN.t,hx=hero.position.x,hy=hero.position.y,hz=hero.position.z;
- for(let i=0;i<CRANE.length;i++){const q=CRANE[i],k=SEN.cranes[i];
-  if(!SEN.active||(!k&&T>=C.dur)||k&&k.done){q.visible=false;continue}q.visible=true;
-  if(!k){const a=T*1.7+i*6.2832/C.cranes;q.position.set(hx+Math.sin(a)*1.15,hy+1.25+Math.sin(T*3+i)*.12,hz+Math.cos(a)*1.15);continue}
-  const u=CL((T-k.t)/C.fly,0,1),m=k.m;q.position.set(L(k.sx,m.g.position.x,u),L(k.sy,m.g.position.y+(m.cb.h||.6),u)+Math.sin(u*3.1416)*.8,L(k.sz,m.g.position.z,u))}
- if(!SEN.active)SEN=null}
+function v2SenbaStep(dt){
+ LETTER_PEERS?.step(dt);
+ if(!CRANE)return;
+ const c=CB.cast;
+ if(SEN){
+   if(CB.dead)SEN.active=false;
+   SW.lock=lockOk(CB.lock)?CB.lock:null;SV2.senbaStep(SEN,dt,SW)
+ }
+ CRANE.frame(hero.position,hero.rotation.y,SEN,!CB.dead&&c?.S?.senba&&!c.done?(c.t/c.S.at-1)*.25:null);
+ if(SEN&&!SEN.active)SEN=null
+}
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）
 /* 12-21 Astra 複審 #318：委託、支線的經驗入帳收據（跟背包收據同一張交易編號）。只加這個入口，其他經驗來源不變。
    P1 一：先算、先存、確認存成功才放升級效果（提示、音效、得球通知、回滿、rc:level）與雲端上傳；存檔失敗什麼效果都沒有，狀態原封不動。
@@ -4331,6 +4340,7 @@ function trySkill(id){const S=SK[id];if(S&&skLocked(id)){dmgNum(headPos(),skLvOk
  CB.atk=null;CB.dodge=null;CB.charge=null;CB.guard=false;CB.queued=null;CB.visYaw=0;CB.hop=0;const TT=tierOf(id);let S2=tiered(S,TT);{const k=SPELLS_ID.has(id)?(D.castMul||1):1/(D.atkSpeed||1);if(Math.abs(k-1)>1e-6){S2=Object.assign({},S2,{cast:S2.cast*k,at:S2.at*k});if(S2.gap)S2.gap*=k}}   /* 出手時間：法術 ×castMul、其餘 ÷atkSpeed（同 game.js fireSkill） */
  P.head=aimAt(S.len||S.range||5.5);CB.mp-=S.mp;CB.skCd[id]=castCooldown[id]=GROW.core?GROW.core.cooldown(S2,D.cooldownCut):S2.cd;   /* 成長模組還沒載好或載入失敗時照技能原冷卻，技能不會整個失效 */CB.gcdOf[handKind()]=GCD;   /* 12-23 製作人：不同武器之間沒有共用冷卻。出招後的一秒間隔只算在出招那把，換手就能接另一把的技能 */CB.engagedT=6;
  CB.cast={id,S:S2,T:TT,t:0,x0:P.X,y0:P.Y,dir:P.head,hitN:0,done:false};if(id==='dash'){const tg=dashTarget(S.len+1);CB.cast.tg=tg;CB.cast.L=tg?CL(Math.hypot(tg.X-P.X,tg.Y-P.Y)-bodyR(tg)-.85,0,S.len):3;if(tg)CB.cast.dir=P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y)}startSkillFX(CB.cast);showMove(S.name);
+ if(S.senba&&SV2)SV2.openLetter(THREE,heroActs,heroMix);
  {const ck=heroActs[S.clip]?S.clip:S.fb;if(ck)hHold(ck,0,.06)}   /* Codex：沒有 Meshy 片段的身體（?oldmh、舊測試身體、載入失敗）改用備援動作 */if(id==='dash'){CB.dodgeI=Math.max(CB.dodgeI,S.at+.05)}
  if(id==='quake')sfx('swingH',.6);
  if(id==='judge'){const ct=CB.target,ok=ct&&ct.cb&&ct.cb.st!=='dead'&&(lockOk(CB.lock)&&ct===CB.lock||Math.hypot(ct.X-P.X,ct.Y-P.Y)<=S.leap+4),tg=ok?ct:nearest(S.leap+4);   /* Codex：舊目標走遠了就不用，重新找 10 m 內最近的 */let L=S.leap;if(tg){const d=tgSurf(tg,Math.hypot(tg.X-P.X,tg.Y-P.Y));L=CL(d-.3,1.2,S.leap);P.head=CB.cast.dir=Math.atan2(tg.X-P.X,tg.Y-P.Y);CB.target=tg}CB.cast.L=L;CB.cast.mv=0;sfx('swingH',.7)}
