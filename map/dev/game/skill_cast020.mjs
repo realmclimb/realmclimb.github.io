@@ -32,7 +32,17 @@ export function attachLunge(data, lunge) {
   return data
 }
 // 動作到齊才登記，未啟用時不佔快捷列。
+// 正式動作送達前，用橫掃起手暫代架勢，停住後再揮。原片段不改，反砍對到第 57 格。
 export function attachGuard(data,clip){
+  if(!clip){
+    const GS_GUARD={}
+    for(const sex of 'mf'){
+      const src=data.clips.GS_SWEEP[sex]
+      const pause=(v,k)=>v.slice(0,14*k).concat(...Array(35).fill(v.slice(13*k,14*k)),v.slice(14*k,44*k))
+      GS_GUARD[sex]={dur:R.NEW.gsGuard.cast,hips:pause(src.hips,3),rot:src.rot.map(v=>pause(v,4))}
+    }
+    clip={...data,clips:{GS_GUARD}}
+  }
   attachClip(data,clip,'GS_GUARD')
   READY.gsGuard={clip:'GS_GUARD',gear:['trial-sword'],root:.18,tip:1.4}
 }

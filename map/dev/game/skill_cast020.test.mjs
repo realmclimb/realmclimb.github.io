@@ -846,3 +846,38 @@ test('鐵壁迎擊特效接點｜格擋不重複、遠端早到、解除與反�
     }
   }finally{delete READY.gsGuard;delete data.clips.GS_GUARD}
 })
+
+test('鐵壁迎擊｜正式受擊入口，兩獸同格、重送、背後與窗口截止',async()=>{
+  const {attachGuard}=await import('./skill_cast020.mjs')
+  const body=file=>readFileSync(new URL(file,import.meta.url),'utf8').match(/function hurtHero\(raw,m,heavy\)[\s\S]*?return res\}/)[0]
+  const src=body('../combat/combat.js')
+  assert.equal(src,body('../../index.html'))
+  const make=Function('window','CB','P','hero','THREE',`
+    const noop=()=>{},cancelBlade=noop,camKick=noop,hPlay=noop,sfx=noop,drinkStop=noop,heroOuch=noop,dmgNum=noop,headPos=noop,cbLog=noop
+    const HOT={},GEAR={dr:.25},v2Hurt=()=>1,growLvHurt=()=>1,skillFX={feedback:noop}
+    ${src}
+    return hurtHero`)
+  attachGuard(data)
+  try{
+    for(const [time,back] of [[.1,false],[.1,true],[.8,false]]){
+      const w=world(),{C,CB,host}=w
+      Object.assign(CB,{hp:100,kx:0,ky:0,stats:{blocked:0},shake:0,hs:0})
+      assert.ok(C.cast('gsGuard'))
+      run(w,time)
+      const hurt=make({__cast20:C},CB,host.P,host.hero(),T), c=C.live
+      const strike=(id,Y=2)=>hurt(16,{X:0,Y,cb:{},net:{id,gen:1,attack:3}},true)
+      if(time<.8){
+        for(const id of [1,1,2])assert.equal(strike(id),'blocked')
+        assert.deepEqual([c.stored,c.blocks,CB.stats.blocked,CB.hp,CB.ky],[24,2,2,100,0])
+      }
+      if(back||time>=.8){
+        assert.equal(strike(3,back?-2:2),'hit')
+        assert.equal(CB.cast,null)
+        assert.equal(CB.hp,88)
+      }
+      C.late();run(w,1.4)
+      assert.equal(w.log.filter(q=>q[0]==='hit').length,back||time>=.8?0:1)
+      C.fx.dispose()
+    }
+  }finally{delete READY.gsGuard;delete data.clips.GS_GUARD}
+})
