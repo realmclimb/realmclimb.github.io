@@ -150,9 +150,23 @@ def build(a,plan):
             E.bend(a,w,'Spine1',E.tip(pitch)@E.rz(roll))
             E.bend(a,w,'Neck',E.tip(-.32*pitch))
         if plan is PLANS['BO_RAIN']:
-            pitch=curve(i,[(0,0),(11,-24),(22,-59),(27,-64),(31,-69),(43,-14),(57,0)])
-            E.bend(a,w,'Spine1',E.tip(.41*pitch))
-            E.bend(a,w,'Spine2',E.tip(.59*pitch))
+            pitch=curve(i,[(0,0),(11,-6),(22,-66),(27,-80),(31,-81),(39,-6),(57,0)])
+            lean=.21*pitch
+            E.bend(a,w,'Spine1',E.tip(lean))
+            for side in ('Left','Right'):
+                E.bend(a,w,side+'Shoulder',E.tip((pitch-lean)*.55))
+                E.bend(a,w,side+'Arm',E.tip((pitch-lean)*.45))
+            E.bend(a,w,'Neck',E.tip(.39*pitch))
+            if a.sex=='m':
+                twist=curve(-pitch,[(0,0),(15,21),(48,21),(70,0),(81,0)])
+                axis=E.nz(w['LeftHand'][:3,3]-w['LeftArm'][:3,3])
+                keep=w['LeftHand'][:3,:3].copy()
+                E.bend(a,w,'LeftArm',Rotation.from_rotvec(axis*twist,degrees=True).as_matrix())
+                E.bend(a,w,'LeftHand',keep@w['LeftHand'][:3,:3].T)
+                q=E.angles(w,a.sex)['L']
+                for key in 'de':q[key]=np.clip(q[key],-18.7,18.7)
+                hand=E.limb(w,q,'L',a.sex)[2]
+                E.bend(a,w,'LeftHand',hand[:3,:3]@keep.T)
         if plan is PLANS['BO_EAGLE']:
             down,step,turn=curve(i,[(0,[0,0,0]),(15,[.036,-.01,5]),(36,[.076,-.035,14]),
                 (52,[.076,-.035,14]),(54,[.074,.035,8]),(58,[.065,.123,-4]),(64,[.062,.092,0]),(78,[0,0,0])])
@@ -209,7 +223,7 @@ PLANS['BO_BIND']=dict(sole=True,dur=.75,shots=[.38],nock=[[0,.38]],poses=[
  (0,'idle'),(10,'nock'),(16,'short'),(22,'full'),(25,'full'),(30,'short'),(45,'idle')])
 
 PLANS['BO_RAIN']=dict(sole=True,dur=.95,shots=[.45],nock=[[0,.45]],poses=[
- (0,'idle'),(11,'nock'),(20,'short'),(26,'full'),(29,'full'),(38,'short'),(57,'idle')])
+ (0,'idle'),(9,'nock'),(14,'short'),(26,'full'),(29,'full'),(38,'short'),(57,'idle')])
 
 PLANS['BO_EAGLE']=dict(cant=32,sole=True,dur=1.30,shots=[.90],nock=[[0,.90]],poses=[
  (0,'idle'),(12,'nock'),(23,'short'),(34,'snap'),(54,'snap'),(58,'short'),(65,'short'),(78,'idle')])
