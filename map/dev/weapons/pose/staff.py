@@ -64,7 +64,7 @@ def clip(A,src,design,early=False):
             F[i]=world(A,q,h)
     F=fit(A,F,src,(pr,z,pl,lock,np.isin(t,pin),np.isin(t,point)),dual)
     if (n,hit)==(51,25):importlib.import_module('st_chain').whip(A,F)
-    height=sole_fn(A);ref=np.zeros(2) if (n,hit) in [(51,29),(63,35)] else height(floor(A))
+    height=sole_fn(A);ref=height(A.W0) if (n,hit) in [(51,29),(63,35)] else height(floor(A))
     for i,w in enumerate(F):
         for j,b in enumerate(('Left','Right')):
             delta=height(w)[j]-ref[j]
