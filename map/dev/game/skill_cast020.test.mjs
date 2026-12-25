@@ -329,6 +329,9 @@ test('破空巨刃五檔蓄滿、發射和穿透與飛行判定同格，收招�
     run(w,5/60);assert.equal(wave.visible,false)
     run(w,1/60);assert.ok(wave.visible&&!charge.visible)
     assert.equal(wave.scale.x,1.3)
+    assert.equal(wave.scale.y*2,2.6)
+    assert.equal(wave.position.y,1.3)
+    assert.ok(w.C.fx.blast?.k>0)
     for(let f=1;f<=22;f++){
       run(w,1/60)
       assert.ok(Math.abs(wave.position.z+.4*f)<1e-6)
@@ -337,6 +340,7 @@ test('破空巨刃五檔蓄滿、發射和穿透與飛行判定同格，收招�
     run(w,1/60)
     assert.equal(wave.visible,false)
     assert.deepEqual(seen,[2,10.6])
+    assert.ok(!w.C.fx.blast)
     w.C.fx.dispose()
   }
 })

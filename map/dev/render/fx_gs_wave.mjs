@@ -1,14 +1,17 @@
-// 破空巨刃。每位玩家兩個預配網格，蓄力沿劍軸，飛行後固定發射原點和方向。
+// 破空巨刃。每位玩家三個預配網格，蓄力沿劍軸，飛行後固定發射原點和方向。
 const vertexShader=`
 varying vec2 v;
 uniform float mode;
 void main(){
   v=uv;
   vec3 p=position;
-  if(mode>.5){
-    float x=uv.x*2.-1.;
-    float arc=sqrt(max(0.,1.-x*x));
-    p=vec3(x,-x*.48+(uv.y-.5)*arc, -(1.-arc)*.53+(uv.y-.5)*arc*.32);
+  if(mode>.5&&mode<1.5){
+    // 同一截面由背側尾緣繞過發光刃口，再回到正側尾緣。
+    float a=3.14159265*(uv.x-.5);
+    float edge=cos(a), h=sin(a), side=2.*uv.y-1.;
+    float width=edge*abs(side);
+    float bevel=.18*edge*sin(3.14159265*side);
+    p=vec3(-h+.13*width+bevel,h-.23*width+bevel*.45,1.12*(edge-1.)-.91*width);
   }
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`
@@ -27,34 +30,35 @@ void main(){
     h=.51+exp(-x*5.)+stream;
     hot=stream*.8+exp(-x*16.)+flash*exp(-x*3.);
     a=f*(h-.51+stream+flash*.66*(1.-x))*level;
-  }else{
-    float x=2.*v.x-1.;
-    float s=1.-x*x;
-    float y=(v.y-.54)*2.;
-    float rake=sin(x*19.-age*34.+sin(x*7.));
-    float d=abs(y+.012*rake);
-    h=exp(-d*5.);
-    a=(1.-smoothstep(.04,.58,d))*level;
-    hot=1.-smoothstep(.01,.09,d);
+  }else if(mode<1.5){
+    float d=abs(v.y*2.-1.);
+    float x=v.x;
+    float sweep=sin(8.*x-4.*age+1.5*sin(7.*x));
+    float edge=.15+.035*sweep;
     #if DETAIL>=1
-      h+=.7*exp(-abs(d-.18+.03*rake)*49.);
+      edge+=.02*sin(19.*x+8.*age);
     #endif
+    h=1.-smoothstep(.16,.9,d);
+    hot=1.-smoothstep(.04,edge+.16,d);
+    a=(1.-smoothstep(.32,1.,d))*level;
     #if DETAIL>=2
-      float trail=exp(-abs(y+.46-.14*rake)*19.);
-      h+=trail;
-      a+=trail*.73*level;
+      h+=.16*sweep*d;
     #endif
     #if DETAIL>=3
-      float silk=pow(abs(sin(y*39.+x*4.+age*19.+rake)),9.);
-      h+=silk*.65;
-      a+=level*.6*silk*(1.-abs(y));
+      hot+=.16*exp(-6.*abs(d-.27+.07*sweep));
+      a*=1.-.22*d*d*(.5+.5*sin(27.*x+4.*sweep+6.*age));
     #endif
     #if DETAIL>=4
-      float fleck=smoothstep(.82,1.,sin(y*65.+age*35.)*sin(x*81.+y*5.));
-      hot+=fleck;
-      a+=fleck*level;
+      hot+=.19*exp(-11.*d);
+      jade=mix(jade,vec3(.18,.81,1.),smoothstep(.38,.96,d));
     #endif
-    a*=smoothstep(0.,.12,s);
+  }else{
+    vec2 p=2.*v-1.;
+    float u=p.x+.34*age;
+    float puff=length(vec2(p.x,p.y+.39-.22*sin(u*6.+age*18.)-.12*sin(u*14.)));
+    a=(1.-smoothstep(.07,.94,puff))*.66*level;
+    rim=vec3(.46,.29,.105);jade=vec3(1.,.84,.56);
+    h=.5+.34*p.y; hot=0.;
   }
   gl_FragColor=vec4(mix(mix(rim,jade,min(h,1.)),ice,min(hot,1.)),clamp(a,0.,1.));
 }`
@@ -64,7 +68,7 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
   group.name='GS_WAVE'
   scene.add(group)
   function sheet(mode){
-    const geometry=new T.PlaneGeometry(1,1,mode?24+tier*14:1,mode?6:1)
+    const geometry=new T.PlaneGeometry(1,1,mode===1?24+tier*10:1,mode===1?10+tier*2:1)
     const uniforms={mode:{value:mode},level:{value:0},age:{value:0},flash:{value:0}}
     const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,defines:{DETAIL:tier},
       transparent:true,depthWrite:false,side:T.DoubleSide})
@@ -74,23 +78,24 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
     group.add(mesh)
     return mesh
   }
-  const charge=sheet(0), wave=sheet(1), cu=charge.material.uniforms, wu=wave.material.uniforms
+  const charge=sheet(0), wave=sheet(1), dust=sheet(2), cu=charge.material.uniforms, wu=wave.material.uniforms
   const origin=V(), forward=V(), up=V(), right=V(), normal=V(), basis=new T.Matrix4()
   const pulse={at:V(),col:new T.Color(0x63ffcd),k:0,far:3}
+  const gust={from:V(),to:V(),r:1.18,k:1}
   let cast,flight,prime,lamp
   function clear(){
     cast=flight=lamp=null
-    group.visible=prime=charge.visible=wave.visible=false
-    cu.level.value=wu.level.value=0
+    group.visible=prime=charge.visible=dust.visible=wave.visible=false
+    cu.level.value=wu.level.value=dust.material.uniforms.level.value=0
   }
   clear()
   const fx=Object.create(base)
-  Object.defineProperties(fx,{live:{get:()=>group.visible||base.live},lamp:{get:()=>lamp||base.lamp}})
+  Object.defineProperties(fx,{live:{get:()=>group.visible||base.live},blast:{get:()=>wave.visible&&!prime?gust:base.blast},lamp:{get:()=>lamp||base.lamp}})
   return Object.assign(fx,{
     supports:id=>id==='gsWave'||base.supports(id),
     warm(rocks){
       base.warm(rocks)
-      if(rocks&&!base.gone&&!group.visible)prime=group.visible=charge.visible=wave.visible=true
+      if(rocks&&!base.gone&&!group.visible)prime=group.visible=charge.visible=dust.visible=wave.visible=true
     },
     cue(name,c,q,at,yaw){
       if(c?.id!=='gsWave')return base.cue(name,c,q,at,yaw)
@@ -100,11 +105,12 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
       if(name==='full')sound('cut',.45,1.4)
       if(name==='shot'){
         flight={c,q}
-        origin.copy(at);origin.y+=.99
+        origin.copy(at);origin.y+=c.S.shape.w
         const a=q?Math.PI-q.dir:yaw
         forward.set(Math.sin(a),0,Math.cos(a))
         wave.rotation.y=a
-        wave.scale.set(c.S.shape.w,1.65,1)
+        wave.scale.setScalar(c.S.shape.w)
+        dust.rotation.y=a+.76;dust.scale.set(2.7,1.07,1)
         sound('cut',1,.68)
         shake(.09,forward.x,forward.z)
       }
@@ -134,7 +140,7 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
         pulse.at.copy(charge.position);pulse.k=k*1.5+flash*5
         if(tier>=2||flash)lamp=pulse
       }
-      wave.visible=false
+      dust.visible=wave.visible=false
       if(flight){
         const {c,q}=flight,G=c.S.shape
         const d=q?q.d:(c.t-c.time.at)*G.speed
@@ -143,7 +149,16 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
         wu.level.value=1-T.MathUtils.smoothstep(d,G.range-.75,G.range)
         if(q?.over||d>=G.range)flight=null
         else {
-          wave.visible=true
+          dust.visible=wave.visible=true
+          const ground=wave.position.y-G.w
+          gust.to.copy(wave.position);gust.to.y=ground
+          gust.from.copy(gust.to).addScaledVector(forward,-Math.min(d,1.8))
+          gust.k=wu.level.value
+          dust.position.copy(gust.to).addScaledVector(forward,-1.15)
+          dust.position.addScaledVector(right.set(forward.z,0,-forward.x),.99)
+          dust.position.y+=.26
+          dust.material.uniforms.age.value=d/G.speed
+          dust.material.uniforms.level.value=wu.level.value*Math.min(1,d)
           if(tier>=3){pulse.at.copy(wave.position);pulse.k=3*wu.level.value;lamp=pulse}
         }
       }
