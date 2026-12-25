@@ -231,8 +231,7 @@ function v2Setup(){const id=SV2.SENBA_ID;
  window.__peerLetter=LETTER_PEERS.read;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
  SW={lock:null,enemies:()=>cbEnemies().filter(m=>!townShield(m)),alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
   damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{CRANE.launch(k,hero.position);
-   const p=k.m.g.position;
-   window.__mobSync?.visual?.(id,SEN.seq,1+k.i,[p.x,p.y+(k.m.cb.h||.6)-.6,p.z].map(v=>Math.round(v*100))) },
+   window.__mobSync?.visual?.(id,SEN.seq,1+k.i,SV2.flightPacket(k,k.m.net?0:MOBS.indexOf(k.m))) },
   submit:(seq,k,d)=>townBlock(k.m)||window.__mobSync?.crane?.(seq,k,d),
   hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)if(!v.net)v2SenbaHit(v,d,true);v2SenbaRing(m.X,m.Y)},
   poise:(m,f)=>{const c=m.cb;if(townShield(m)||m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
@@ -259,7 +258,7 @@ function v2SenbaCast(c,pose){
  if(!CRANE)CRANE=SV2.letterFlock(THREE,scene,SV2.V2.senba);
  const u=c.t/c.S.cast;
  if(heroActs.SENBA_OPEN)hHold('SENBA_OPEN',u*.5);else pose(c.S.fb,c.S.at);
- if(!c.done&&c.t>=c.S.at){c.done=true;SEN=SV2.senbaStart();window.__mobSync?.visual?.(c.id,SEN.seq,0,0);rca('talent')||sfx('perfect',.5)}
+ if(!c.done&&c.t>=c.S.at){c.done=true;SEN=SV2.senbaStart();window.__mobSync?.visual?.(c.id,SEN.seq,0,SV2.letterStart());rca('talent')||sfx('perfect',.5)}
 }
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
 function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead'||townBlock(m))return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
@@ -276,7 +275,8 @@ function v2SenbaStep(dt){
  if(!CRANE)return;
  const c=CB.cast;
  if(SEN){
-   if(CB.dead)SEN.active=false;
+   if(CB.dead){SEN.active=false;window.__mobSync?.visual?.(SV2.SENBA_ID,SEN.seq,-1,0)}
+   if(SEN.active&&window.__mobSync?.visual)SV2.guideLetters(SEN,SW,window.__mobSync.visual)
    SW.lock=lockOk(CB.lock)?CB.lock:null;SV2.senbaStep(SEN,dt,SW)
  }
  CRANE.frame(hero.position,hero.rotation.y,SEN,!CB.dead&&c?.S?.senba&&!c.done?(c.t/c.S.at-1)*.25:null);

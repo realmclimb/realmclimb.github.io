@@ -360,7 +360,7 @@ export function createMobSync(room, world) {
       if (first) continue // 新加入時不要把整段歷史再播一遍
       if (e[1] === 'v20') {
         if (globalThis.RC_SK020 && Math.hypot(a.X-P.X, a.Y-P.Y) < 80) {
-          if (e[2]==='thousand_cranes' && e.length===6) globalThis.__peerLetter?.(a.id,e[3],e[4],e[5])
+          if (e[2]==='thousand_cranes' && e.length===6) globalThis.__peerLetter?.(a.id,e[3],e[4],e[5],mobs)
           else globalThis.__cast20?.receive?.(globalThis.RCMP?.remotes?.get(a.id), e, mobs)
         }
         continue

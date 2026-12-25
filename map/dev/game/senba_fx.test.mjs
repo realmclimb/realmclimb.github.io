@@ -56,3 +56,44 @@ test('金箔隨命中展開，同一目標第四擊放大，失效後整批隱�
  assert.ok(peak>0);assert.equal(scene.children[0].visible,false)
  fx.dispose()
 })
+test('雙端同一時鐘，晚到六格、移動、死亡、換代、重播、離線',async()=>{
+ const {peerLetters,flightPacket}=await import('../render/fx_senba.mjs')
+ const p=new T.Vector3(),actor={g:new T.Group(),f:0},peers=new Map([[2,actor]])
+ const a=new T.Scene(),b=new T.Scene(),local=letterFlock(T,a,V2.senba)
+ const s=senbaStart(),r=peerLetters(T,b,V2.senba,()=>peers,()=>10100)
+ const m={g:new T.Group(),cb:{st:'roam',h:1,hp:10},net:{id:0,gen:1}}
+ const queue=[];let hits=0
+ const w={enemies:()=>[m],dist:()=>4,alive:()=>m.cb.st!=='dead',launch(k){
+  local.launch(k,p);queue.push([k.i+1,flightPacket(k)])
+ },hit(){hits++},damage:()=>1,poise(){},burst(){},distTo:()=>0}
+ for(let i=1;i<174;i++){
+  if(i===6)r.read(2,s.seq,0,10000)
+  m.g.position.set(i/80,0,4)
+  if(i===82)m.cb.st='dead'
+  if(i===94){m.net.gen++;m.cb.st='roam'}
+  if(i===120)m.net.gen++
+  senbaStep(s,1/60,w);local.frame(p,0,s)
+  for(const [k,v] of queue)r.read(2,s.seq,k,v,[m])
+  if(i>6)r.step(1/60)
+  if(i<7)continue
+  const A=a.children[0].geometry,B=b.children[0].geometry
+  assert.equal(A.drawRange.count,B.drawRange.count,'frame '+i)
+  const l=A.attributes.position.array,h=B.attributes.position.array
+  for(let j=0;j<A.drawRange.count*3;j++)assert.ok(Math.abs(l[j]-h[j])<.012,'frame '+i)
+ }
+ assert.equal(hits,2)
+ peers.clear();r.step(.01);assert.equal(b.children.length,0)
+ peers.set(2,actor);r.read(2,s.seq,0,10000);assert.equal(b.children.length,0)
+ local.dispose()
+})
+test('私有怪轉向和死亡只更新軌跡，取消後不再補送',async()=>{
+ const {guideLetters}=await import('./senba.mjs')
+ const k={i:1,t:.6,m:{cb:{h:.6},g:new T.Group()}},s={seq:2,cranes:[k],t:.68},events=[]
+ let alive=true
+ const step=()=>guideLetters(s,{alive:()=>alive},(...v)=>events.push(v))
+ step();s.t=.76;k.m.g.position.x=1;step()
+ alive=false;step();step()
+ assert.equal(events.length,3)
+ assert.deepEqual(events[1],['thousand_cranes',2,14,[100,0,0]])
+ assert.equal(events[2][3],0)
+})

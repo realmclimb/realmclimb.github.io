@@ -1,3 +1,4 @@
+import {serverClock} from '../game/gametime.mjs'
 import {wristLimit} from '../animation/weapon_gs.mjs'
 import {paper} from './letter_mesh.mjs'
 const clamp=v=>Math.max(0,Math.min(1,v))
@@ -175,7 +176,8 @@ export function letterFlock(T,scene,C){
       foil.shower(point,t,false,true)
     }
     if(s)for(let i=0;i<C.cranes;i++){
-      const k=s.cranes[i]
+      const k=s.cranes[i]?.t<=t+1e-9?s.cranes[i]:null
+      if(k&&!k.done&&(k.m.cb.st==='dead'||k.gen!==k.m.net?.gen))continue
       if(k?.done){
         if(k.landed)foil.shower(k.landed,t-k.t-C.fly,k.burst)
         continue
@@ -220,23 +222,56 @@ export function letterFlock(T,scene,C){
 }
 
 // 遠端只重播已發生的放飛。沒有目標資料時飛向送出的位置，絕不自行選怪或結算。
-export function peerLetters(T,scene,C,peers){
-  const live=new Map()
-  function read(id,seq,k,value){
+export function letterStart(){return Math.round(serverClock.now())}
+export function flightPacket(k,localId){
+  const p=k.m.g.position
+  return [Math.round(p.x*100),Math.round((p.y+(k.m.cb.h||.6)-.6)*100),Math.round(p.z*100),
+    k.m.net?.id??-1,k.gen??Math.max(0,localId??0),Math.round(k.t*1000),Math.round(k.sx*100),Math.round(k.sy*100),Math.round(k.sz*100)]
+}
+export function peerLetters(T,scene,C,peers,now=letterStart){
+  const live=new Map(),seen=new WeakMap()
+  function read(id,seq,k,value,mobs){
     const actor=peers()?.get(id)
     if(!actor?.g||!Number.isSafeInteger(seq)||seq<1)return
     const s=live.get(id)
     if(k===0){
-      if(s||value!==0)return
-      live.set(id,{actor,seq,active:true,t:0,cranes:[],fx:letterFlock(T,scene,C)})
+      if(!Number.isSafeInteger(value)||value<0||seq<=(seen.get(actor)||0))return
+      const t=value?Math.max(0,(now()-value)/1000):0
+      if(t>=C.dur||value>now()+2000)return
+      seen.set(actor,seq)
+      s?.fx.dispose()
+      live.set(id,{actor,seq,active:true,t,cranes:[],fx:letterFlock(T,scene,C)})
       return
     }
-    if(!s||seq!==s.seq||!Number.isInteger(k)||k<1||k>C.cranes||s.cranes[k-1]||s.t>=C.dur)return
-    if(!Array.isArray(value)||value.length!==3||!value.every(Number.isSafeInteger))return
+    if(!s||s.actor!==actor||seq!==s.seq)return
+    if(k===-1&&value===0){s.fx.dispose();live.delete(id);return}
+    if(Number.isInteger(k)&&k>C.cranes&&k<=2*C.cranes){
+      const q=s.cranes[k-C.cranes-1]
+      if(!q||q.done||q.m.net)return
+      if(value===0){q.done=true;return}
+      if(Array.isArray(value)&&value.length===3&&value.every(Number.isSafeInteger)){
+        const to=new T.Vector3().fromArray(value).multiplyScalar(.01)
+        if(to.distanceTo(actor.g.position)<=C.range+7)q.m.g.position.copy(to)
+      }
+      return
+    }
+    if(!Number.isInteger(k)||k<1||k>C.cranes||s.cranes[k-1])return
+    if(!Array.isArray(value)||![3,9].includes(value.length)||!value.every(Number.isSafeInteger))return
     const end=new T.Vector3().fromArray(value).multiplyScalar(.01)
-    if(end.distanceTo(actor.g.position)>C.range+6)return
-    const crane={i:k-1,t:s.t,m:{g:{position:end},cb:{h:.6}}}
-    s.fx.launch(crane,actor.g.position);s.cranes[k-1]=crane
+    if(end.distanceTo(actor.g.position)>C.range+7)return
+    const [,,,index=-1,gen=0,ms]=value
+    const t=ms==null?s.t:ms/1000
+    if(index< -1||index>199||gen<0||t<0||t>=C.dur||t>s.t+1.5)return
+    const shared=index>=0?mobs?.[index]:null
+    const m=shared||{g:{position:end},cb:{h:.6}}
+    const crane={i:k-1,t,m,gen:shared?gen:undefined,key:index+'/'+gen}
+    if(value.length===9){
+      const at=new T.Vector3().fromArray(value,6).multiplyScalar(.01)
+      if(at.distanceTo(actor.g.position)>10)return
+      crane.sx=at.x;crane.sy=at.y;crane.sz=at.z
+    }else s.fx.launch(crane,actor.g.position)
+    if(index>=0&&(!shared?.g||shared.net?.gen!==gen))crane.done=true
+    s.cranes[k-1]=crane
   }
   function step(dt){
     for(const [id,s] of live){
@@ -244,7 +279,14 @@ export function peerLetters(T,scene,C,peers){
       if(s.t>=C.dur+C.fly||peers()?.get(id)!==s.actor||!s.actor.g?.visible||s.actor.anim?.n==='Death_A'){
         s.fx.dispose();live.delete(id);continue
       }
-      for(const k of s.cranes)if(k&&s.t>=k.t+C.fly)k.done=true
+      for(const k of s.cranes){
+        if(!k||k.done)continue
+        if(k.m.cb.st==='dead'||k.m.net?.gen!==k.gen){k.done=true;continue}
+        if(s.t+1e-9<k.t+C.fly)continue
+        k.done=true
+        k.landed=k.m.g.position.clone();k.landed.y+=k.m.cb.h||.6
+        k.burst=s.cranes.filter(q=>q?.landed&&q.key===k.key).length%C.burstEvery===0
+      }
       s.fx.frame(s.actor.g.position,s.actor.f,s)
     }
   }

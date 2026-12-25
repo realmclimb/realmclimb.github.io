@@ -97,7 +97,11 @@ function land(s, w) {
       k.landed.y += k.m.cb.h || .6
     }
     const d = w.damage(k.m)
-    if (w.submit?.(s.seq, k, d)) continue
+    if (w.submit?.(s.seq, k, d)) {
+      // 網路傷害仍只由主控結算，這裡只選紙片爆散的大小。
+      k.burst = s.cranes.filter(q => q.landed && q.m === k.m && q.gen === k.gen).length % C.burstEvery === 0
+      continue
+    }
     w.hit(k.m, d)
     const n = (s.hits.get(k.m) || 0) + 1
     if (n >= C.burstEvery && s.bursts < C.burstMax) {
@@ -113,4 +117,21 @@ function land(s, w) {
   }
 }
 
-export {openLetter,letterFlock,peerLetters} from '../render/fx_senba.mjs'
+export {letterStart,flightPacket,openLetter,letterFlock,peerLetters} from '../render/fx_senba.mjs'
+
+// 私有怪沒有對方可跟隨的實體，只在飛行中補送座標。不得由畫面事件提交命中。
+export function guideLetters(s,w,send){
+  for(const k of s.cranes){
+    if(k.done||k.m.net||k.closed)continue
+    if(!w.alive(k.m)){
+      send(SENBA_ID,s.seq,1+C.cranes+k.i,0)
+      k.closed=true
+      continue
+    }
+    if(s.t-k.t<.07||s.t-k.lastGuide<.075)continue
+    const p=k.m.g.position
+    if(Math.hypot(k.gx-p.x,k.gy-p.y,k.gz-p.z)<.025)continue
+    k.gx=p.x;k.gy=p.y;k.gz=p.z;k.lastGuide=s.t
+    send(SENBA_ID,s.seq,1+C.cranes+k.i,[p.x,p.y+(k.m.cb.h||.6)-.6,p.z].map(v=>Math.round(v*100)))
+  }
+}
