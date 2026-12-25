@@ -1,3 +1,4 @@
+import {waveInk} from './fx_gs_wave_ink.mjs'
 import {sheet020} from './fx_plane020.mjs'
 // 破空巨刃。每位玩家三個預配網格，蓄力沿劍軸，飛行後固定發射原點和方向。
 const vertexShader=`
@@ -64,7 +65,9 @@ void main(){
   gl_FragColor=vec4(mix(mix(rim,jade,min(h,1.)),ice,min(hot,1.)),clamp(a,0.,1.));
 }`
 
-export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}}){
+export function withWave(base,T,scene,opts={}){
+  const {tier=1,camera,sound=()=>{},shake=()=>{}}=opts
+  if(tier>=3&&typeof document!=='undefined')return waveInk(base,T,scene,opts)
   const group=new T.Group(), V=()=>new T.Vector3()
   group.name='GS_WAVE'
   scene.add(group)
