@@ -203,7 +203,14 @@ export function grantReward(p, { titles = null, cosmetics = null, inv = null } =
   }
   if (p.kind === 'item') {
     try {
-      return !!inv && (inv.count(p.id) > 0 || inv.gain(0, [[p.id, 1]]).length > 0)
+      if (!inv) return false
+      // 道具與收據同一筆存檔。剛入包就消耗、尚未送出記號時重連，也只發一次。
+      // 舊檔若已經有道具，只補收據。收據由每角色的背包及帳本保存。
+      if (p.quest && inv.trade) {
+        const receipt = 'hidden/' + p.quest + '/' + p.id
+        return inv.trade({ receipt, items: inv.count(p.id) ? [] : [[p.id, 1]] })?.ok === true
+      }
+      return inv.count(p.id) > 0 || inv.gain(0, [[p.id, 1]]).length > 0
     } catch (e) {
       return false
     }

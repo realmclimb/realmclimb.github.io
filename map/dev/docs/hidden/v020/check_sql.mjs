@@ -69,4 +69,38 @@ try {
   assert.equal((await finish('A')).parts.cosmetic,true)
   assert.deepEqual((await one('hidden_status()')).rewards,[{quest:'ferry',slot:1,cid:'A',parts:{cosmetic:true}}])
   console.log('v9 → v10 × 2，日夜及天氣',rows.length,'點、打燈、投信、跨角色、回訪邊界及權限通過')
+  // 單機 PostgreSQL 沒有並行連線。固定抽樣值，只驗最後一席依序寫入與到期釋回。
+  await db.exec('reset role;begin')
+  await db.exec(v10.replaceAll('clock_timestamp()', "current_setting('test.instant')::timestamptz").replaceAll('random()', '0.0'))
+  await db.exec(`create or replace function auth.uid() returns uuid language sql as $$select current_setting('test.actor')::uuid$$;
+    set request.headers='{"x-real-ip":"192.0.2.2"}'`)
+  async function actor(n,linked){
+    await db.exec("reset role;set test.actor='00000000-0000-4000-8000-"+String(n).padStart(12,'0')+"'")
+    await db.exec('insert into auth.users values(auth.uid()) on conflict do nothing')
+    if(linked)await db.exec("insert into auth.identities values(auth.uid(),'google')")
+    await db.exec('set role authenticated')
+    assert.equal((await one("hidden_bind_char('T"+n+"')")).result,'ok')
+  }
+  await set(rain)
+  await actor(20,false)
+  assert.equal(await roll('ferry','T20'),'win')
+  await actor(21,false)
+  assert.equal(await roll('eighth','T21','bounty'),'lose')
+  for(let n=22;n<=23;n++){
+    await actor(n,true)
+    assert.equal(await roll('ferry','T'+n),'win')
+  }
+  await actor(24,false)
+  await db.exec(`set request.headers='{"x-real-ip":"192.0.2.3"}'`)
+  assert.equal(await roll('ferry','T24'),'lose')
+  await actor(25,true)
+  assert.equal(await roll('ferry','T25'),'win')
+  await actor(26,true)
+  assert.equal(await roll('ferry','T26'),'busy')
+  await set(rain+48*3600000-1)
+  assert.equal(await roll('ferry','T26'),'busy')
+  await set(rain+48*3600000)
+  assert.equal(await roll('ferry','T26'),'win')
+  await db.exec('rollback')
+  console.log('同網路互斥、最後一席、48 小時釋回通過')
 } finally { await db.close() }
