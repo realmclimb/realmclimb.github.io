@@ -259,11 +259,14 @@ function filament(T,renderer,map) {
   return {mat,resize:()=>renderer.getDrawingBufferSize(resolution)}
 }
 
-export async function rigging(T,scene,renderer,asset,material) {
+export async function rigging(T,scene,renderer,asset,material,later=null) {
+  const fibre=()=>asset('m/P19n_c.jpg').then(r=>r.blob()).then(blob=>createImageBitmap(blob))
+  // later：進場時最近的繩子在霧外，先用一點麻色把材質與幾何備好，一兆的繩紋等揭幕後再補。
   const [data,image]=await Promise.all([asset('m/Rigging.json').then(r=>r.json()),
-    asset('m/P19n_c.jpg').then(r=>r.blob()).then(blob=>createImageBitmap(blob))])
+    later?createImageBitmap(new ImageData(new Uint8ClampedArray([152,121,84,255]),1,1)):fibre()])
   const map=new T.Texture(image), hemp=material({map})
   map.needsUpdate=true
+  later?.then(fibre).then(full=>{map.image=full;map.needsUpdate=true}).catch(e=>console.warn('繩紋補載失敗',e))
   hemp.vertexColors=true
   const line=filament(T,renderer,map)
   const shaft=material({map})
