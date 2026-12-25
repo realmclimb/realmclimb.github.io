@@ -279,7 +279,7 @@ function v2SenbaStep(dt){
    if(SEN.active&&window.__mobSync?.visual)SV2.guideLetters(SEN,SW,window.__mobSync.visual)
    SW.lock=lockOk(CB.lock)?CB.lock:null;SV2.senbaStep(SEN,dt,SW)
  }
- CRANE.frame(hero.position,hero.rotation.y,SEN,!CB.dead&&c?.S?.senba&&!c.done?(c.t/c.S.at-1)*.25:null);
+ CRANE.frame(hero.position,hero.rotation.y,SEN,!CB.dead&&c?.S?.senba&&!c.done?(c.t/c.S.at-1)*.25:null,hero);
  if(SEN&&!SEN.active)SEN=null
 }
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）

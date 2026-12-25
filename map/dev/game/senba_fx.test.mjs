@@ -120,3 +120,35 @@ test('迴信｜雙層反向、信封停 120 ms 才放光柱、沒有場景光源
   scene.traverse(o=>assert.ok(!o.isLight))
   fx.dispose()
 })
+test('迴信｜雙環書寫、世界空間封口翻轉、四公尺外緣與護身輪廓釋放',()=>{
+  const scene=new T.Scene(),actor=new T.Group(),p=actor.position,m={g:new T.Group(),cb:{h:.8}}
+  const body=new T.SkinnedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial()),bone=new T.Bone()
+  body.name='Mesh_0';actor.add(body);body.add(bone);body.bind(new T.Skeleton([bone]))
+  const fx=letterFlock(T,scene,V2.senba),mesh=scene.children[0],batch=mesh.children[0].geometry
+  const cast={active:true,t:0,cranes:[]}
+  fx.frame(p,0,cast,null,actor)
+  const early=batch.drawRange.count
+  cast.t=.45;fx.frame(p,0,cast,null,actor)
+  assert.ok(batch.drawRange.count>early)
+  assert.equal(mesh.children[1].skeleton,body.skeleton)
+  const pos=mesh.geometry.attributes.position
+  m.g.position.z=-6
+  cast.cranes=[{i:0,t:2.4,burst:true,done:true,landed:new T.Vector3(0,.8,-6),m}]
+  cast.t=2.701;fx.frame(p,0,cast,null,actor)
+  const v=new T.Vector3().fromBufferAttribute(pos,0)
+  assert.ok(v.z < -5)
+  cast.t=2.81;fx.frame(p,0,cast,null,actor)
+  assert.ok(v.distanceTo(new T.Vector3().fromBufferAttribute(pos,0))>.14)
+  cast.t=3.3;fx.frame(p,0,cast,null,actor)
+  let max=0
+  const a=batch.attributes.position
+  for(let j=0;j<batch.drawRange.count;j++){
+    if(Math.abs(a.getY(j)-.068)<1e-5)max=Math.max(max,Math.hypot(a.getX(j),a.getZ(j)+6))
+  }
+  assert.ok(Math.abs(max-V2.senba.burstR)<1e-5)
+  let disposed=0
+  mesh.children[1].material.addEventListener('dispose',()=>disposed++)
+  fx.frame(p,0,null,null,actor)
+  assert.equal(disposed,1);assert.equal(mesh.children.length,1)
+  fx.dispose()
+})

@@ -36,7 +36,7 @@ export function openLetter(T,acts,mix){
 
 // 一個透明批次。uv.y 橫跨光帶，面片用徑向衰減。光暈按視角展開，不增燈或改場景曝光。
 function gild(T,parent){
-  const g=new T.BufferGeometry(),N=11264
+  const g=new T.BufferGeometry(),N=12288
   const attr=n=>new T.BufferAttribute(new Float32Array(N*n),n).setUsage(T.DynamicDrawUsage)
   const pos=attr(3),col=attr(4),style=attr(4)
   g.setAttribute('position',pos);g.setAttribute('dye',col);g.setAttribute('brush',style)
@@ -50,7 +50,7 @@ function gild(T,parent){
       }`})
   const mesh=new T.Mesh(g,mat)
   parent.add(mesh);mesh.frustumCulled=false;mesh.renderOrder=18
-  const [sun,gold,ink,cream,rain,blue,red]=[0xfff6c5,0xff9118,0x98340a,0xfffbee,0xdbfbff,0x4188ff,0xbf331d].map(k=>new T.Color(k))
+  const [sun,gold,ink,cream,rain,blue,red]=[0xfff6c5,0xff9118,0x7c2d09,0xfffbee,0xdbfbff,0x4188ff,0xbf331d].map(k=>new T.Color(k))
   const pool=Array.from({length:128},()=>new T.Vector3())
   let j=0,n=0
   const off=(p,x,y,z)=>pool[j++%pool.length].set(p.x+x,p.y+y,p.z+z)
@@ -69,11 +69,12 @@ function gild(T,parent){
     const a=off(p,x*w,y*w,z*w),d=off(p,-x*w,-y*w,-z*w),l=off(q,x*b,y*b,z*b),u=off(q,-x*b,-y*b,-z*b)
     put(a,c,k,0,-1);put(d,c,k,0,1);put(l,c,e,0,-1);put(d,c,k,0,1);put(u,c,e,0,1);put(l,c,e,0,-1)
   }
-  function edge(l,r){beam(l,r,.023,.013,gold,1)}
+  function edge(l,r){beam(l,r,.034,.017,ink,.96)}
   function trail(path,k,fire){
     for(let i=1;i<path.length;i++){
       const a=path[i-1],b=path[i],u=i/(path.length-1),r=u*(fire?.29:.144)
-      beam(a,b,r*.93,r,gold,k*u*(fire?.89:.67))
+      beam(a,b,r*1.26,r*1.35,ink,k*u*.88)
+      beam(a,b,r*.85,r*.9,gold,k*u*.95)
       beam(a,b,r*.19,r*.24,sun,k*u*.92)
     }
   }
@@ -94,10 +95,10 @@ function gild(T,parent){
       }
     }
   }
-  function halo(p,r,k,a){
-    for(let i=0;i<60;i++){
+  function halo(p,r,k,a,write=1,width=.096){
+    for(let i=0;i<60*write;i++){
       const b=a+i*Math.PI/30,d=b+Math.PI/30
-      const w=.096+.025*Math.sin(i*.63)
+      const w=width+.025*Math.sin(i*.63)
       const l=polar(p,b,r,0),q=polar(p,d,r,0),h=polar(p,b,r-w,0),u=polar(p,d,r-w,0)
       put(l,sun,k);put(q,sun,k);put(h,ink,k*.88);put(h,ink,k*.88);put(q,sun,k);put(u,ink,k*.88)
     }
@@ -109,59 +110,77 @@ function gild(T,parent){
     glow(floor,2.12,2.12,gold,.26*v+.50*k,true)
     glow(off(p,0,1,0),.78,1.48,gold,.17*v)
     if(k>0){
-      const r=.5+.86*start+.15*t
-      halo(floor,r,k,t);halo(floor,r-.29,k*.65,t)
-      for(let i=0;i<24;i++){const a=i*Math.PI/12+t*.64;glyph(polar(floor,a,r-.151,.004),a,.18,k,true,i)}
-      glow(off(o,0,.18,0),.88,.98,gold,k*.84)
-      glow(off(o,0,.2,0),.49,.32,sun,k*.87)
+      const r=2.91+.07*Math.sin(4*t),draw=ease((t+.24)/.65)
+      halo(floor,r,k,t,draw,.14);halo(floor,r-.61,k,-t,draw,.09)
+      for(let i=0;i<30;i++){
+        const a=i*Math.PI/15+t*.64,w=ease(draw*30-i)
+        if(w)glyph(polar(floor,a,r-.32,.004),a,.29,k*w,true,i)
+        if(w)glyph(polar(floor,-a,r-.8,.006),-a,.135,k*w,true,i+4)
+      }
+      glow(off(o,0,.24,0),.84,.91,gold,k*.60)
+      glow(off(o,0,.29,0),.39,.23,sun,k*.70)
       glow(off(p,0,1.57,0),.61,.48,gold,.55*k)
     }
     if(t<0)return
-    for(let i=0;i<38;i++){
+    for(let i=0;i<81;i++){
       const u=(i*.618+t*.71)%1,a=i*2.4+t*.43
-      const b=polar(p,a,1.09+.72*Math.sin(i*9),u*2.86),q=off(b,.033,.16+.13*Math.sin(i*17)**2,-.03)
+      const b=polar(p,a,1.59+1.04*Math.sin(i*9),u*2.86),q=off(b,.067,.34+.27*Math.sin(i*17)**2,-.016)
       const f=v*Math.sin(u*Math.PI)
-      beam(b,q,.026,.009,rain,f,.06);glow(b,.052,.129,blue,f)
-      if(i%3===0)leaf(polar(p,-a,1.52,2.5-2.38*u),i+t*2,.051,f)
+      beam(b,q,.009,.002,i%3?rain:blue,f*.54,0)
+      if(i%4===0){
+        const spark=polar(p,a,.36+.13*Math.sin(i),1.87*u)
+        glow(spark,.036,.059,sun,f*.94)
+      }
+      if(i%6===0)leaf(polar(p,-a,1.52,2.5-2.38*u),i+t*2,.051,f)
     }
   }
-  function strike(q,time){
+  function strike(q,time,C){
     const p=impact.copy(q.landed),bright=1-ease(time/.33)
     p.y+=q.burst?.99:.43
-    if(bright>0){
+    if(bright>0&&!q.burst){
       glow(p,.64,.64,gold,bright);glow(p,.35,.35,cream,bright)
       for(let i=0;i<11;i++)leaf(polar(p,i*2.4,.14+time*(2.2+Math.sin(i)),time*(i%5-1)),i+time*8,.074,bright)
     }
     if(!q.burst||time<0||time>1.24)return
     const b=time-.12,x=Math.max(0,b),k=1-ease(x/1.1),f=1-ease(x/.44)
     const ground=base.copy(q.landed);ground.y+=.068-(q.m.cb.h||.6)
-    const seal=1-ease(x/.09)
-    if(seal){
-      // 封口維持正對鏡頭，避免沿追擊方向看時只剩下一條線。
-      glow(p,1.38,.96,gold,.81*seal)
-      const l=[-.61,.38],r=[.61,.38],u=[.61,-.38],v=[-.61,-.38],e=[0,-.14]
-      for(const [a,d,c] of [[r,u,gold],[u,v,sun],[v,l,gold],[l,r,cream]]){
-        put(p,c,seal,0,0,...a);put(p,c,seal,0,0,...d);put(p,c===cream?gold:ink,seal,0,0,...e)
-      }
-      glow(p,.172,.172,red,seal)
-    }
     if(b<0)return
-    glow(p,1.88,1.73,gold,.79*f);glow(p,.81,.88,cream,.97*f)
-    const rise=ease(x/.17)
-    glow(off(ground,0,rise*1.88,0),.76,1+rise*2.7,gold,f*.83)
-    glow(off(ground,0,rise*1.88,0),.27,1+rise*2.7,sun,f*.94)
+    glow(p,2.15,2.2,gold,.77*f)
+    glow(p,1.04,1.16,cream,1-ease(x/.23))
+    const rise=ease(x/.14)
+    glow(off(ground,0,rise*1.88,0),1.49,1+rise*2.7,gold,f*.83)
+    glow(off(ground,0,rise*1.88,0),.72,1+rise*2.7,sun,f*.94)
     glow(ground,2.2,2.2,gold,k*.66,true)
     for(let i=0;i<12;i++){
       const a=i*2.4,tip=polar(p,a,(1.07+.92*Math.abs(Math.sin(i)))*rise,rise*(i%5-.62))
       beam(p,tip,.093,.007,sun,f,0)
       glow(tip,.125,.22,gold,f*.94)
     }
-    halo(ground,3*(1-(1-clamp(x/.54))**3),f,x)
-    for(let i=0;i<22;i++){
+    const radius=C.burstR*(1-(1-clamp(x/.48))**3)
+    const wave=1-ease((x-.34)/.28)
+    if(wave&&radius>.24){
+      halo(ground,radius,wave,x,1,.24)
+      halo(ground,radius-.16,wave*.75,-x,1,.085)
+      for(let i=0;i<34;i++)glow(polar(ground,i*Math.PI/17,radius-.17,.04),.48,.21,gold,.46*wave)
+    }
+    // 借用同一副摺面向上展翼，色彩隨光柱一起退。
+    if(x<.66){
+      const h=ease(x/.31),a=off(p,0,.32+1.73*h,0)
+      const scale=1.31*rise,wing=.02+.93*h
+      for(const side of [1,-1]){
+        for(const face of paper.wing)for(let i=0;i<9;i+=3){
+          const u=face[i]*scale
+          put(off(a,face[i+2]*scale,u*Math.sin(wing)+face[i+1]*scale,side*u*Math.cos(wing)),i?sun:gold,.88*(1-ease((x-.25)/.41)))
+        }
+      }
+      for(const face of paper.bird)for(let i=0;i<9;i+=3)
+        put(off(a,face[i+2]*scale,face[i+1]*scale,face[i]*scale),face[9]===0?cream:gold,1-ease((x-.25)/.41))
+    }
+    for(let i=0;i<34;i++){
       const a=i*2.4,r=.9+.29*(i%3)
       glyph(polar(ground,a,r,.003),a,.34,k,true,i)
-      const pos=polar(p,a,.15+(1+.4*(i%4))*ease(x/.7),x*(2+i%6-5*x))
-      leaf(pos,a+4*x,.147,k)
+      const pos=polar(p,a+x*.52,.15+(1.45+.6*(i%4))*ease(x/.68),x*(3.7+(i%6)*.55-6*x))
+      leaf(pos,a+5*x,.128+.053*Math.cos(i),k)
       if(i%2)glyph(off(pos,.13,.18,0),a+x,.13,k,false,i)
       glow(pos,.16,.2,gold,.48*k)
     }
@@ -171,7 +190,7 @@ function gild(T,parent){
       if(!k?.landed)continue
       const t=s.t-k.t-C.fly
       if(t<0)continue
-      if(t<1.24)strike(k,t)
+      if(t<1.24)strike(k,t,C)
       if(k.burst||k.m.cb.st==='dead'||k.m.net?.gen!==k.gen)continue
       const same=q=>q?.landed&&(k.key!=null?q.key===k.key:q.m===k.m&&q.gen===k.gen)
       let num=0,next=null
@@ -198,9 +217,12 @@ function gild(T,parent){
     }
   }
   function gather(p,u){
-    const h=1-ease((u-.22)/.78)
-    for(let j=0;j<15;j++)leaf(polar(p,2.4*j+h,2.22*h,(j%5-1)*h*.58),j+u*2,.13,1-h*.7)
-    glow(p,.92,.97,gold,.42*(1-h))
+    const h=1-ease(u)
+    for(let j=0;j<13;j++){
+      const r=1-ease((u-j*.037)/.55)
+      if(r>0)leaf(polar(p,2.4*j+r,2.21*r,(j%5-1)*r*.61),j+u*3,.18,1-r*.36)
+    }
+    glow(p,.92,.97,gold,.24*(1-h))
   }
   function finish(){
     mesh.visible=n>0;g.setDrawRange(0,n)
@@ -220,8 +242,9 @@ export function letterFlock(T,scene,C){
   const mesh=new T.Mesh(g,material)
   mesh.name='senba-letter';mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh)
   const foil=gild(T,mesh),path=Array.from({length:15},()=>new T.Vector3())
-  const edge=new T.Color(0xff9706)
-  const colors=[0xfffdf4,0xe6bea0,0x81688c,0x674258,0xea3824,0x8f2533,0xfbaa19].map(k=>new T.Color(k))
+  const edge=new T.Color(0x9c4406)
+  const colors=[0xfffdf4,0xe3aa62,0x87583b,0x4a212b,0xea3824,0x8f2533,0xae4706].map(k=>new T.Color(k))
+  const vellum=[0xc27730,0x964313,0x7a3612,0xffdf9c,0xe53b0d,0x801c14].map(k=>new T.Color(k))
   const v=new T.Vector3(),origin=v.clone(),point=v.clone(),rot=new T.Euler(),m=new T.Matrix4()
   let count=0
   function stamp(part,p,scale,yaw,pitch,roll,side=0,wing=0){
@@ -229,7 +252,7 @@ export function letterFlock(T,scene,C){
     const a=Math.sin(wing),b=Math.cos(wing)
     const start=count
     for(const f of paper[part]){
-      const c=colors[f[9]]
+      const c=(side||part==='bird'?colors:vellum)[f[9]]
       for(let j=0;j<9;j+=3){
         const x=f[j],y=f[j+1]
         if(side)v.set(side*(.08+(x-.08)*b-(y-.1)*a),.1+(x-.08)*a+(y-.1)*b,f[j+2])
@@ -254,10 +277,39 @@ export function letterFlock(T,scene,C){
     orbit(k.i,k.t,p,point)
     k.sx=point.x;k.sy=point.y;k.sz=point.z
   }
-  function frame(p,yaw,s,pre){
+  // 共用本人的蒙皮與骨架，背面外擴約一個像素，只描最外沿，不改原材質。
+  let shell,source
+  function rim(actor,t){
+    const body=actor?.getObjectByName?.('Mesh_0')
+    if(body!==source){
+      if(shell){mesh.remove(shell);shell.material.dispose();shell=null}
+      source=body
+      if(body?.isSkinnedMesh){
+        const mat=new T.MeshBasicMaterial({color:0xffcc62,side:T.BackSide,transparent:true,depthWrite:false,skinning:true})
+        mat.onBeforeCompile=shader=>{
+          shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+            #include <project_vertex>
+            vec4 n0=bindMatrix*vec4(normal,0.);
+            vec3 normalW=normalMatrix*(bindMatrixInverse*((boneMatX*n0)*skinWeight.x+(boneMatY*n0)*skinWeight.y+(boneMatZ*n0)*skinWeight.z+(boneMatW*n0)*skinWeight.w)).xyz;
+            gl_Position.xy+=normalW.xy/max(length(normalW),.001)*vec2(.0024,.0042)*gl_Position.w;`)
+        }
+        shell=new T.SkinnedMesh(body.geometry,mat)
+        shell.bind(body.skeleton,body.bindMatrix)
+        shell.frustumCulled=false;shell.matrixAutoUpdate=false;shell.renderOrder=17
+        mesh.add(shell)
+      }
+    }
+    if(shell){
+      source.updateWorldMatrix(true,false);shell.matrix.copy(source.matrixWorld);shell.matrixWorldNeedsUpdate=true
+      shell.visible=source.visible&&t>=0
+      shell.material.opacity=.61*ease(t/.23)*(1-ease((t-C.dur+.38)/.38))
+    }
+  }
+  function frame(p,yaw,s,pre,actor){
     count=0
     const t=s?.t??pre
-    if(t==null||s&&!s.active){mesh.visible=false;return}
+    if(t==null||s&&!s.active){mesh.visible=false;rim(null,0);return}
+    rim(actor,t)
     const sin=Math.sin(yaw),cos=Math.cos(yaw)
     if(t<.52){
       origin.set(p.x+sin*.68,p.y+.96+ease((t+.25)/.27)*.39,p.z+cos*.68)
@@ -275,7 +327,25 @@ export function letterFlock(T,scene,C){
       foil.rite(p,point,t)
     }
     else foil.rite(p,p,t)
-    if(s)foil.marks(s,C)
+    if(s){
+      foil.marks(s,C)
+      // 落點上方是有厚度的信封，封口與火漆沿實際信紙局部座標翻轉。
+      for(const k of s.cranes){
+        if(!k?.burst||!k.landed)continue
+        const dt=t-k.t-C.fly
+        if(dt<0||dt>.194)continue
+        const size=1.38*(1-ease((dt-.12)/.074)),u=ease(dt/.094)
+        const y=yaw+Math.PI-1.31+1.14*u,x=-.15-.21*u,r=.24-.48*u
+        origin.copy(k.landed);origin.y+=.99+.1*u
+        stamp('paper',origin,size,y,x,r)
+        point.set(0,.30,-.014).applyMatrix4(m).multiplyScalar(size).add(origin)
+        stamp('lid',point,size,y,x-(1-u)*1.78,r)
+        m.makeRotationFromEuler(rot.set(x,y,r,'YXZ'))
+        point.set(0,.01,.076).applyMatrix4(m).multiplyScalar(size).add(origin)
+        stamp('seal',point,size*(.64+.54*u),y,x,r)
+        foil.glow(point,.158,.158,foil.gold,.55*ease((dt-.075)/.04))
+      }
+    }
     if(s)for(let i=0;i<C.cranes;i++){
       const k=s.cranes[i]?.t<=t+1e-9?s.cranes[i]:null
       if(k&&!k.done&&(k.m.cb.st==='dead'||k.gen!==k.m.net?.gen))continue
@@ -332,7 +402,7 @@ export function letterFlock(T,scene,C){
     foil.finish();g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
     if(count)pos.needsUpdate=col.needsUpdate=true
   }
-  return {frame,launch,dispose(){scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
+  return {frame,launch,dispose(){rim(null,0);scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
 }
 
 // 遠端只重播已發生的放飛。沒有目標資料時飛向送出的位置，絕不自行選怪或結算。
@@ -401,7 +471,7 @@ export function peerLetters(T,scene,C,peers,now=letterStart){
         k.landed=k.m.g.position.clone();k.landed.y+=k.m.cb.h||.6
         k.burst=s.cranes.filter(q=>q?.landed&&q.key===k.key).length%C.burstEvery===0
       }
-      s.fx.frame(s.actor.g.position,s.actor.f,s)
+      s.fx.frame(s.actor.g.position,s.actor.f,s,null,s.actor.g)
     }
   }
   return {read,step}
