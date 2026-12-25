@@ -11,12 +11,23 @@ export function nova(B,s){
     ring(p,r,.26*r,violet,k,.09)
     ring(p,r,.046*r,0xfffaff,k,.11)
     const n=36+tier*10,point=(a,h)=>polar(p,r*Math.cos(h),a,.1+r*Math.sin(h)*.84)
+    // 球殼輪廓接近視線切線時柔化。逐頂點計算，保留掠過的衝擊波紋。
+    const camera=B.camera?.()?.position
+    function shell(a,h,col,alpha){
+      const q=point(a,h)
+      const view=camera?B.V().subVectors(camera,q).normalize():B.eye
+      const cos=Math.cos(h)
+      const f=Math.min(1,Math.abs(cos*(view.x*Math.sin(a)+view.z*Math.cos(a))+view.y*Math.sin(h)/.84)/.49)
+      B.vertex(q,col,alpha*f*f*(3-2*f))
+    }
     for(let i=0;i<n;i++){
       const a=tau*i/n,b=tau*(i+1)/n
       for(const h of [0,.14,.42,.94,1.28]){
         const end=h===0?.14:h===.14?.42:h===.42?.94:h===.94?1.28:1.56
         const fade=h=>h===0?.58:h===.14?.28:h===.42?.10:h===.94?.055:h===1.28?.024:0
-        band(point(a,h),point(b,h),point(b,end),point(a,end),h===0?pale:violet,k*fade(h),violet,k*fade(end))
+        const lo=k*fade(h),hi=k*fade(end),col=h===0?pale:violet
+        shell(a,h,col,lo);shell(b,h,col,lo);shell(b,end,violet,hi)
+        shell(b,end,violet,hi);shell(a,end,violet,hi);shell(a,h,col,lo)
       }
     }
     // 每一道波有自己的相速、弧長、斜度和羽化過渡。

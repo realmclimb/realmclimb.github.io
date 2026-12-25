@@ -60,7 +60,7 @@ export function withStaff(base,T,scene,opt){
     }
   }
   const identity=new T.Quaternion()
-  const brush={eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
+  const brush={camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
   function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
