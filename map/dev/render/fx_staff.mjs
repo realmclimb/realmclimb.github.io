@@ -1,3 +1,4 @@
+import { twSunder, marksOf, markArmor, armorMarks } from './fx_tw_sunder.mjs'
 import { chainBolt } from './fx_st_chain.mjs'
 import { meteor } from './fx_st_meteor.mjs'
 import { lavaRock } from './fx_st_meteor.mjs'
@@ -5,8 +6,9 @@ import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { chainBolt, meteor, frostBloom, thunder, nova,}
+const spells = { twSunder, chainBolt, meteor, frostBloom, thunder, nova,}
 export function withStaff(base,T,scene,opt){
+  const marks=marksOf(scene)
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
   // 暫存向量只活一格。要留到下格的座標必須另存。
@@ -19,7 +21,11 @@ export function withStaff(base,T,scene,opt){
   const eye=V(), side=V(), dir=V(), light={at:V(),col:new T.Color(),far:4,k:0}
   const permanent=used
   let mesh,pos,rgba,count=0,prime=0
-  function init(){
+  function init(needRock=true){
+    if(needRock && !brush.rock){
+      brush.rock=lavaRock(T,tier)
+      scene.add(brush.rock)
+    }
     if(mesh)return
     const geo=new T.BufferGeometry()
     pos=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
@@ -29,7 +35,6 @@ export function withStaff(base,T,scene,opt){
     mesh.material.forceSinglePass=true
     mesh.name='staff-fx';mesh.renderOrder=19;mesh.frustumCulled=false
     scene.add(mesh)
-    brush.rock=lavaRock(T,tier);scene.add(brush.rock)
   }
   function vertex(p,c,a){
     if(count===capacity)return // 新招優先，極多目標時只裁掉最舊的尾霧
@@ -64,16 +69,17 @@ export function withStaff(base,T,scene,opt){
   }
   const identity=new T.Quaternion()
   const brush={camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
-  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=brush.rock.visible=false}
-  Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
+  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
+  Object.defineProperties(fx,{live:{get:()=>!!((!opt.remote && marks.size)||effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
+    primeTwin(){if(!mesh && !base.gone){init(false);prime=2}},
     primeStaff(){if(!base.gone){init();prime=2}},
     cue(name,c,d,p,yaw){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
       if(name==='start'){
-        init()
+        init(c.S?.wp!=='tw')
         effects.push({c,p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
       }
       const s=effects.find(x=>x.c===c)
@@ -96,7 +102,17 @@ export function withStaff(base,T,scene,opt){
       }
       return true
     },
-    staffContact(id,m){
+    staffContact(id,m,late=0){
+      if(id==='twSunder'){
+        const e=effects.find(q=>q.c.id===id)
+        if(!e)return
+        markArmor(marks,m,e.c.S.sunder.dur,late)
+        if(m.g && late<.39){
+          const at=m.g.position.clone().lerp(e.p,.42);at.y+=1.03
+          ;(e.breaks??=[]).push({at,t:e.age-late})
+        }
+        return
+      }
       const s=effects.find(e=>e.c.id===id && !e.struck)
       if(!s||id!=="frostBloom")return
       const x=m.X-600,z=550-m.Y
@@ -105,11 +121,12 @@ export function withStaff(base,T,scene,opt){
     },
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)
+      if(!opt.remote && marks.size)init(false)
       if(!mesh)return
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
-      brush.rock.visible=false
-      if(prime){brush.rock.visible=true;brush.rock.scale.setScalar(0);prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
+      if(brush.rock)brush.rock.visible=false
+      if(prime){if(brush.rock){brush.rock.visible=true;brush.rock.scale.setScalar(0)}prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
       for(let i=effects.length-1;i>=0;i--){
         const s=effects[i]
         if(s.age<0||s.first){
@@ -117,9 +134,14 @@ export function withStaff(base,T,scene,opt){
           else s.tip.copy(p).y+=1.5
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
+        if(s.paint===twSunder && (s.first||s.age<0)){
+          s.blades=blades
+          s.tips=blades?.map(b=>b.tip.clone())||[]
+        }
         if(!s.paint(brush,s,dt))effects.splice(i,1)
         s.first=false
       }
+      if(!opt.remote && marks.size)armorMarks(brush,marks,dt)
       mesh.visible=count>0
       mesh.geometry.setDrawRange(0,count)
       if(count)for(const a of [pos,rgba]){
@@ -132,7 +154,7 @@ export function withStaff(base,T,scene,opt){
       if(!effects.length)clear()
       base.interrupt()
     },
-    reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    reset(){if(!opt.remote)marks.clear();clear();base.reset()},
+    dispose(){if(!opt.remote)marks.clear();clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose()}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }

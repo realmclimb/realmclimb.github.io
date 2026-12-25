@@ -208,7 +208,9 @@ export function createCaster(host, data) {
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    const hand = host.hand(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    const hand = host.hand()
+    if(hand==='tw')fx.primeTwin()
+    if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
@@ -245,7 +247,7 @@ export function receiver(host, data, now = () => performance.now()) {
     old?.dispose()
     const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg, castMul: arg / 1000 })
     const c = { id, S, time, t: 0, over: false }
-    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, tier: host.grade(), who: r.peer })
+    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, tier: host.grade(), remote:true, who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
@@ -343,7 +345,7 @@ export function receiver(host, data, now = () => performance.now()) {
         while (rows && (!chain||marked) && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
           const [n, gen, grade] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
-          fx.staffContact?.(id,m)
+          fx.staffContact?.(id,m,Math.max(0,c.t-rows[index-1][3]/1000))
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade)
           if (chain) gap=(index===1?c.t:gap)+.05-1e-8
           if (id === 'gsSweep') gap = c.t + .03
