@@ -305,3 +305,34 @@ test('直射尖端沿箭軸收成一點，無方形截面', () => {
     f.dispose()
   }
 })
+
+for (const id of ['bowQuick','bowTriple','bowPierce','bowBind','bowHop','bowCharge']) {
+  test(id+' 遠端收據封住該箭，延遲起手扣除蓄力',()=>{
+    for(const early of [false,true]){
+      const fx=createBowFX(T,new T.Scene()), shots=[], shot=fx.shot
+      fx.shot=(k,q,p)=>{shots.push(q);shot(k,q,p)}
+      const held=id==='bowCharge'?1.2:0
+      const r=remoteBow(fx,{id,serial:1,k:1,origin:[0,0,0],pose:()=>pose,held})
+      const t=held+R.NEW[id].at
+      if(early&&!held)r.receipt(0,[0,1,2])
+      r.update(t+.03)
+      const q=shots[0]
+      assert.ok(Math.abs(q.d-.03*R.NEW[id].shape.speed)<1e-5)
+      if(held){
+        r.receipt(0,[0,1,1]);assert.equal(q.over,false)
+        r.receipt(1,[0,1,2])
+      }else if(!early)r.receipt(0,[0,1,2])
+      r.update(t+.2)
+      assert.equal(q.y,2);assert.equal(q.over,true)
+      if(id==='bowTriple')assert.ok(shots[1].d>2)
+      fx.dispose()
+    }
+  })
+}
+test('快射首箭落空，次箭遲到收據只裁次箭',()=>{
+  const shots=[],fx={start:()=>true,shot:(_,q)=>shots.push(q),hit(){},update(){}}
+  const r=remoteBow(fx,{id:'bowQuick',serial:1,k:1,origin:[0,0,0],pose:()=>pose})
+  r.update(.78);assert.ok(shots[1].d>9)
+  r.receipt(0,[0,1,2],{shot:1})
+  assert.equal(shots[1].d,2);assert.ok(shots[0].d>20)
+})

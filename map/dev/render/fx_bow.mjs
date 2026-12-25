@@ -642,7 +642,12 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           ][a.i]
         : style.color
     const w = width * (style.charge ? 0.48 + 0.52 * a.power : 1)
-    a.age += dt
+    a.age += trail.length ? dt : Math.min(dt, q.d / S.shape.speed)
+    // 收據比畫面晚到時，裁掉已畫過頭的尾跡。
+    if (q.over && trail.length && trail.at(-1).d > q.d) {
+      while (trail.length && trail.at(-1).d >= q.d) trail.pop()
+      a.done = 0
+    }
     if (!a.done) {
       if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
       const y = style.bind ? pose.tip[1] + (height(q.x, q.y) + 0.145 - pose.tip[1]) * sat(q.d / 3.65) : pose.tip[1]
@@ -853,6 +858,27 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         }
       },
     }
+  const releaseAt = c.S.hold ? Math.max(held,c.S.hold.min) : 0
+  const pending = []
+  function reconcile() {
+    for (const row of pending) {
+      if (row.done) continue
+      const q = W.shots[row.i]
+      if (!q) continue
+      if (row.stop) {
+        const d = Math.min(c.S.shape.range,Math.hypot(row.p[0]-me.X,row.p[2]-me.Y))
+        if (q.d < d && !q.over) continue
+        if (q.d >= d) {
+          q.d = d
+          q.x = row.p[0]
+          q.y = row.p[2]
+          q.over = true
+        }
+      }
+      row.done = true
+      fx.hit(serial,row.p,{elite:row.elite})
+    }
+  }
   let elapsed = 0,
     closed = false,
     last = -1
@@ -861,15 +887,18 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
       if (closed || !Number.isFinite(t) || t < elapsed || t > 10) return
       const dt = t - elapsed
       elapsed = t
-      if (c.S.hold && t >= held) {
-        c.held = held
+      // 第一次更新可能跨過整段蓄力，只有鬆弦後的時間屬於出箭。
+      if (c.S.hold && !c.loose && t >= releaseAt) {
+        c.held = releaseAt
         release(c)
       }
-      stepCast(c, dt, W)
+      const play = Math.max(0, t - Math.max(t-dt,releaseAt))
+      if (play > 0) stepCast(c, play, W)
       for (const q of W.shots) {
         stepShot(q, q.first ?? dt, W)
         q.first = null
       }
+      reconcile()
       fx.update(dt, pose())
     },
     receipt(index, p, extra) {
@@ -882,8 +911,19 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         Math.hypot(p[0] - me.X, p[2] - me.Y) > (c.S.shape.range || c.S.shape.dist) + 7
       )
         return
+      if (c.S.shape.t !== 'shot') {
+        last = index
+        fx.hit(serial, p, { elite: extra?.elite === true })
+        return
+      }
+      const i = extra?.shot ?? (c.S.n > 1 ? index : 0)
+      if (!Number.isInteger(i) || i < 0 || i >= (c.S.n || 1)) return
+      const pierce = c.S.hold && releaseAt < c.S.hold.full ? 0 : c.S.shape.pierce
+      const used = pending.filter(row => row.i === i).length
+      if (used > pierce) return
       last = index
-      fx.hit(serial, p, { elite: extra?.elite === true })
+      pending.push({i,p:p.slice(),stop:used===pierce,elite:extra?.elite===true})
+      reconcile()
     },
     interrupt() {
       closed = true
