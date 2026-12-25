@@ -2002,7 +2002,7 @@ function buildLilies(){const R=REG.find(r=>r.n==='貝洛池');if(!R)return;const
  // 倒影版會在 noised 和 main 之間插入僅供水面片段用的函式。浮葉頂點只讀原版。
  const shader=waterBase;
  const noise=shader.slice(shader.indexOf('vec2 hash2('),shader.indexOf('void main()',shader.indexOf('vec3 noised(')));
- Promise.all([import('./dev/render/lily.mjs'),loadJSON('m/Lily.json')]).then(([mod,data])=>{
+ const pads=()=>Promise.all([import('./dev/render/lily.mjs'),loadJSON('m/Lily.json')]).then(([mod,data])=>{
   LILY=mod.pads(THREE,scene,L,data,waterAt,WU.uT,noise,waters)
  }).catch(err=>{
   console.warn('浮葉模型未載入，保留平面',err.message);
@@ -2014,6 +2014,7 @@ function buildLilies(){const R=REG.find(r=>r.n==='貝洛池');if(!R)return;const
    L.forEach(([x,y,size,a],i)=>{o.position.copy(E(x,y,waterAt(x,y)+.03));o.rotation.set(0,a,0);o.scale.set(size,1,size);o.updateMatrix();im.setMatrixAt(i,o.matrix)});
    im.instanceMatrix.needsUpdate=true}
  })
+ if(entryWest())afterReveal.then(pads);else pads()
 }
 // 12-22 廣場鋪面：原本一整片淺色石灰岩，白天過亮又看不出是石板。改成一圈一圈的扇形石板，每塊深淺不同、縫線收暗；遠看自動併成平均色，不會閃。
 const plazaDamp={value:0};   // 廣場石板的濕度，和街面一起變濕、積水、變乾
@@ -2116,6 +2117,8 @@ async function loadPlazaRing(){
  if(!plazaBase)return;
  try{
   const {inner,rim,cx,cy}=plazaBase;
+  // 最大可見距離 36 米，加上圓盤半徑 13 米和鏡頭／移動餘裕。
+  if(Math.hypot(P.X-cx,P.Y-cy)>70)await afterReveal;
   const gl=await loadGLB('m/PlazaRing.json');
   const meshes=['Paving','Border','Grains','Weeds'].map(kind=>{
    const g=gl.scene.getObjectByName(kind).geometry,p=g.attributes.position;
@@ -2948,9 +2951,20 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
  for(const e of COVER){const k=Math.floor(e.x/CVS)*1000+Math.floor(e.y/CVS);let a=CVG.get(k);if(!a)CVG.set(k,a=[]);a.push(e)}
  console.log('cover',COVER.length,Math.round(performance.now()-t0)+'ms')}
 function loadCover(){return Promise.all([loadCoverKind('sb','SB',false),loadCoverKind('ht','HT',true),loadCoverKind('fe','FE',false)])}
-async function loadCoverKind(T,K,base){try{const[c,n,m,f]=await Promise.all([K+'c',K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),C=s1Geo(c,N.X),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);[C,N,M2,F].forEach(o=>{cvMat(o.m,base,T==='sb'&&(o===C||o===N));detailAPI?.dissolve(o.m,true)});const NT=COVER.filter(e=>e.t===T).length;
+async function loadCoverKind(T,K,base){try{
+ // 低檔最細層的顯示距離是零。其他三層照常安裝，保留同一個近模座標基準。
+ const later=QN==='low'&&Q.cv[0]===0&&!firstTrip;
+ const [c,n,m,f]=await Promise.all([later?null:mdl(K+'c'),mdl(K+'n'),mdl(K),mdl(K+'f')]);
+ const N=s1Geo(n),C=c&&s1Geo(c,N.X),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);
+ ;[C,N,M2,F].filter(Boolean).forEach(o=>{cvMat(o.m,base,T==='sb'&&(o===C||o===N));detailAPI?.dissolve(o.m,true)});const NT=COVER.filter(e=>e.t===T).length;
  const cap={c:750,n:1800,m:3000,f:7000},mk=(o,L,sh)=>{const k=Math.min(cap[L],NT)||1;const im=detailAPI?detailAPI.plantMesh(THREE,o,k):new THREE.InstancedMesh(o.g,o.m,k);im.userData.cap=k;im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(k*3),3);im.count=0;im.castShadow=sh;im.receiveShadow=true;im.frustumCulled=false;scene.add(im);return im};
- cvM[T]={c:mk(C,'c',true),n:mk(N,'n',!!Q.cvSh),m:mk(M2,'m',false),f:mk(F,'f',false)};plantBase[K]={X:N.X,type:T,mk};attachPlant(K);lastCover=null;console.log('cover ok',T)}catch(e){console.log('cover fail',T,e&&e.message)}}
+ cvM[T]={c:C&&mk(C,'c',true),n:mk(N,'n',!!Q.cvSh),m:mk(M2,'m',false),f:mk(F,'f',false)};
+ if(later)afterReveal.then(async()=>{
+  const near=s1Geo(await mdl(K+'c'),N.X);
+  cvMat(near.m,base,T==='sb');detailAPI?.dissolve(near.m,true);
+  cvM[T].c=mk(near,'c',true);lastCover=null
+ }).catch(e=>console.warn('補載近葉失敗',K,e.message));
+ plantBase[K]={X:N.X,type:T,mk};attachPlant(K);lastCover=null;console.log('cover ok',T)}catch(e){console.log('cover fail',T,e&&e.message)}}
 const CVK=['sb','ht','fe'],CVC={sb:{c:0,n:0,m:0,f:0},ht:{c:0,n:0,m:0,f:0},fe:{c:0,n:0,m:0,f:0}};   // 12-15 兩種地被（灌木叢、石楠）；計數物件重複使用
 // 每次只選一層或相鄰兩層，交界共享相同的實例距離。遠端網格與看板由原有材質銜接。
 let coverProj=0;const plantFrustum=new THREE.Frustum(),plantVP=new THREE.Matrix4(),plantBall=new THREE.Sphere(),plantDir=new THREE.Vector3();
@@ -3051,7 +3065,7 @@ function sbCrowd(x,y){
 }
 function updCover(){if(!cvM.sb&&!cvM.ht&&!cvM.fe)return;CVP.value.set(P.X-600,550-P.Y,P.y);
  const CX=camera.position.x+600,CY=550-camera.position.z,CZ=camera.position.y;if(lastCover&&Math.hypot(CX-lastCover[0],CY-lastCover[1],CZ-lastCover[2])<(QN==='low'?3:.15)&&(QN==='low'||camDir.dot(plantDir)>.9998&&coverProj===camera.projectionMatrix.elements[0]))return;coverProj=camera.projectionMatrix.elements[0];plantDir.copy(camDir);lastCover=coverEye;coverEye[0]=CX;coverEye[1]=CY;coverEye[2]=CZ;
- for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=true;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);bushGate(CX,CY,CZ,d0,d1);const dh=bushCut[0],dc=bushCut[1];
+ for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;if(S.c)S.c.castShadow=true;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);bushGate(CX,CY,CZ,d0,d1);const dh=bushCut[0],dc=bushCut[1];
  const crowd=sbCrowd(CX,CY),lowSB=QN==='low',nearSB=cvM.sb?.h?dc:d1;
  const sb1=lowSB?nearSB*(1-.05*crowd):QN==='mid'?Math.min(nearSB,11-4*crowd):nearSB;
  const sb2=d2*(1-(lowSB ? .35 : .07)*crowd);
@@ -14972,7 +14986,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  mdl(Q.hq?'DT1':'DT1f').catch(()=>{});
  // 創角在固定出生點。只用已合包的近景，先讓六路佇列趁建圖時下載。
  // 這是預抓提示，不參與 LOD 或擺設判定。讀檔仍依實際座標排序。
- if(CCMODE&&entryModels&&models&&P.X===HOME0[0]&&P.Y===HOME0[1]){
+ if(entryModels&&models&&P.X===HOME0[0]&&P.Y===HOME0[1]){
   for(const n of ENTRY_NEAR)if(models.entryText(entryModels,'m/'+n+'.json'))mdl(n).catch(()=>{})
  }
  mdl('MTN').catch(()=>{});
@@ -15011,7 +15025,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  weatherFX?.setup(COLS,WALK,mcolAt);
  // 新角面向西門外。只等出生點的近景，郵路建物與人物仍須在進場前裝妥。
  // 描述包失效、未預取時沿用完整等待，不臨時發出額外請求。
- const early=firstTrip&&ENTRY_NEAR.every(n=>MREG[n])
+ const early=(firstTrip||entryWest())&&ENTRY_NEAR.every(n=>MREG[n])
  if(early)await Promise.allSettled([previewBridge,...ENTRY_NEAR.map(n=>MREG[n])])
  // 背景第二批要等解鎖才開跑，沿用同一份首批結果。
  const scenery=early?()=>buildings.then(next=>next()):await buildings;
@@ -15127,8 +15141,8 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  if(mail)resumeTrip=background
  else if(entryWest())afterReveal.then(background)
  else background()
- let mailDone=!mail
- const routeReady=mail&&Promise.all([mail,buildings])
+ let mailDone=!mail&&!early
+ const routeReady=(mail||early)?Promise.all([mail,buildings]):null
  routeReady?.then(()=>{mailDone=true})
  const prepared=()=>mailDone&&fortDone&&(plantsDone||!firstTrip&&!Q.hq)&&!probing()&&texturesDone&&hqLoad.done===hqLoad.total
  const initialTier=QN
