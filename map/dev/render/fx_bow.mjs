@@ -2,6 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowHop: { color: [0.053, 0.96, 0.35], width: 0.118, length: 3.6, hop: true },
   bowEagle: { color: [1, 0.52, 0.013], length: 3.9, width: 0.18, eagle: true },
   bowRain: { color: [1, 0.62, 0.054], rain: true },
   bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
@@ -104,7 +105,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   const pen = brush(T, scene),
     { line, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
-  let rain = null
+  let launch = null,
+    rain = null
   let id,
     style,
     S,
@@ -116,6 +118,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     count = 0,
     age = 0
   function clear() {
+    launch = null
     rain = null
     active = false
     shots = []
@@ -124,13 +127,14 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     age = 0
     pen.flush()
   }
-  function start(name, key) {
+  function start(name, key, base) {
     if (disposed || !Object.hasOwn(styles, name) || !Number.isSafeInteger(key) || key <= serial) return false
     clear()
     serial = key
     id = name
     S = NEW[id]
     style = styles[id]
+    if (style.hop && point(base)) launch = base.slice()
     active = true
     return true
   }
@@ -205,6 +209,34 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           0.6,
         )
       }
+    }
+  }
+  function wind(o) {
+    const u = age / 0.59,
+      fade = sat((1 - u) * 1.7)
+    for (let j = 0; j < 3; j++) {
+      const at = (t) => {
+        const a = j * 2.094 + t * 2.86 - u * 7,
+          r = (0.32 + 0.83 * u) * (1 - 0.24 * t)
+        return plus(o, r * Math.cos(a), 0.08 + u * (0.41 + 0.62 * t), r * Math.sin(a))
+      }
+      for (let i = 0; i < 14; i++)
+        line(
+          at(i / 14),
+          at((i + 1) / 14),
+          0.006 + 0.081 * Math.sin((i * pi) / 14),
+          style.color,
+          fade,
+          0.008 + 0.081 * Math.sin(((i + 1) * pi) / 14),
+        )
+    }
+    for (let i = 0; i < 5 + level * 3; i++) {
+      const a = i * 2.4 - u * 4,
+        r = (0.37 + 0.94 * u) * (1 - 0.12 * (i % 3)),
+        b = 0.13 * Math.cos(i + 19 * u)
+      const p = plus(o, Math.cos(a) * r, 0.11 + u * (1 - u) * (2 + (i % 4)), Math.sin(a) * r)
+      line(p, plus(p, b, 0.094, -0.094), 0.075, i % 2 ? [0.52, 0.98, 0.067] : [0.016, 0.43, 0.1], fade, 0.001)
+      line(p, plus(p, -b, -0.06, 0.05), 0.071, style.color, fade, 0.001)
     }
   }
   function mark(key, z, pose) {
@@ -379,6 +411,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function update(dt, pose) {
     if (!active || !Number.isFinite(dt) || dt < 0) return
     age += dt
+    if (style.hop && age < 0.59) {
+      if (!launch && point(pose?.base)) launch = pose.base.slice()
+      if (launch) wind(launch)
+    }
     if (rain) shower()
     if (style.eagle && !count && point(pose?.tip) && age < 2.5) {
       const u = sat(age / S.at)
@@ -405,6 +441,19 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     effects = effects.filter((e) => {
       e.t += dt
       burst(e.p, e.t, style.impact || style.color)
+      if (style.hop && e.t < 0.28)
+        for (let j = 0; j < 7; j++) {
+          const a = j * 2.4,
+            r = Math.sqrt(e.t)
+          line(
+            plus(e.p, r * Math.cos(a), r * Math.sin(a), -r),
+            plus(e.p, 1.29 * r * Math.cos(a), 1.29 * r * Math.sin(a), -r * 0.7),
+            0.073,
+            style.color,
+            1 - e.t / 0.28,
+            0.001,
+          )
+        }
       if (style.eagle && e.t < 0.28) {
         for (let j = 0; j < 12; j++) {
           const t = e.t / 0.28,
@@ -467,7 +516,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
     !Number.isFinite(held) ||
     held < 0 ||
     held > 3 ||
-    !fx.start(id, serial)
+    !fx.start(id, serial, pose()?.base)
   )
     return
   const me = { X: origin[0], Y: origin[1], head: origin[2] }

@@ -211,3 +211,14 @@ test('鷹翼在飛箭兩側有弧度，沿 30 m 飛行，不越 1.1 m 判定半�
   }
   f.dispose()
 })
+test('後躍蹬地風旋留在起點，落地後不再生', () => {
+  const f = createBowFX(T, new T.Scene())
+  f.start('bowHop', 1, [0, 0, 0])
+  f.update(0.2, { base: [0, 0, -4] })
+  const g = f.mesh.geometry,
+    v = g.attributes.position
+  for (let i = 0; i < (g.drawRange.count / 6) * 4; i++) assert.ok(Math.abs(v.getZ(i)) < 1.6)
+  f.update(0.4, pose)
+  assert.ok(!f.mesh.visible)
+  f.dispose()
+})

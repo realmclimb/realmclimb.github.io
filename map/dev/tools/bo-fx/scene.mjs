@@ -39,10 +39,10 @@ export async function render({ key, frames, n: counts, poses, shots }) {
     g.setAttribute('color', new T.BufferAttribute(new Float32Array(bytes, n * 12, n * 3), 3))
     g.setIndex(new T.BufferAttribute(new Uint32Array(bytes, n * 24), 1))
     const me = { X: 0, Y: 0, head: 0 },
-      m = { X: 0, Y: 5, cb: { hp: 1, body: 0.4 } }
+      m = { X: 0, Y: key === 'hop' ? 0 : 5, cb: { hp: 1, body: 0.4 } }
     const fx = createBowFX(T, scene, { tier: 4 }),
       c = R.startCast(id, { me, d: {}, cast: 1, target: m })
-    fx.start(id, 1)
+    fx.start(id, 1, [0, 0, 0])
     const pose = (t) => {
       const p = poses[Math.min(poses.length - 1, Math.round(t * 120))],
         world = ([x, y, z]) => [x, y, z + me.Y]
@@ -93,6 +93,10 @@ export async function render({ key, frames, n: counts, poses, shots }) {
       cam.fov = side ? 44 : 52
       cam.updateProjectionMatrix()
       cam.lookAt(0, 0.91, z + (side ? 2.1 : 1.45))
+      if (key === 'hop' && j === 0) {
+        cam.position.set(...(side ? [4.45, 1.32, z + 1.17] : [2.15, 3.48, z - 3.0]))
+        cam.lookAt(0, 0.91, z + 1.17)
+      }
       if (key === 'rain' && j > 0) cam.lookAt(0, 0.55, side ? 5 : 3.8)
       renderer.render(scene, cam)
       images[3 * row + j] = renderer.domElement.toDataURL()
