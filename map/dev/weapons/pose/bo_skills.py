@@ -99,7 +99,7 @@ def build(a,plan):
     for i in range(times[-1]+1):
         j=max(0,np.searchsorted(times,i)-1)
         u=(i-times[j])/(times[j+1]-times[j])
-        w=interp(a,[poses[k] for k in keys[j:j+2]],u if 17<=i<=33 else u*u*(3-2*u))
+        w=interp(a,[poses[k] for k in keys[j:j+2]],u if plan is PLANS['BO_QUICK'] and 17<=i<=33 else u*u*(3-2*u))
         if plan is PLANS['BO_TRIPLE']:
             angle=np.interp(i,[0,10,17,19,22,24,28,30,42],[0,10,13,16,13,16,13,18,0])
             E.bend(a,w,'Spine2',E.rz(angle))
@@ -125,6 +125,16 @@ def build(a,plan):
                 if i<=last:
                     E.leg(a,w,side,foot[:3,3]+tuck,w[n+'Leg'][:3,3]-w[n+'UpLeg'][:3,3],
                           E.tip(10*hop)@foot[:3,:3])
+        if plan is PLANS['BO_CHARGE']:
+            # 蓄力只動腰以上。滿弦循環和放箭段由同一格出入。
+            pitch,shift=curve(i,[(0,[0,0]),(15,[-17,-5]),(35,[-8,3]),(62,[-2,0]),
+                                 (72,[2,0]),(76,[2,0]),(80,[9,0]),(96,[0,0])])
+            E.bend(a,w,'Spine',E.ry(shift)@E.tip(pitch))
+            r=float(curve(i,[(0,0),(76,0),(80,1),(90,0),(96,0)]))
+            E.bend(a,w,'RightShoulder',E.ry(-34*r))
+            E.bend(a,w,'RightArm',E.ry(-21*r))
+            E.bend(a,w,'LeftArm',E.tip(-6*r))
+            E.bend(a,w,'Spine1',E.tip(float(curve(i,[(0,0),(76,0),(79,3),(87,0),(96,0)]))))
         F.append(w)
     return F
 
@@ -137,6 +147,12 @@ def export(src,name,path):
     parts=json.loads((HERE.parents[2]/'c/skill020.json').read_text())['parts']
     plan=PLANS[name]
     j=dict(fps=60,parts=parts,clips={name:{s:pack(setup(src,s),plan,parts) for s in 'mf'}},motion={k:v for k,v in plan.items() if k!='poses'})
+    if 'segments' in plan:
+        # 三段使用同一份骨架；按住時的定格可從任意一輪切入 release。
+        j['segments']={}
+        for key,(start,end) in plan['segments'].items():
+            j['segments'][key]={s:dict(dur=(end-start)/60,hips=c['hips'][start*3:end*3+3],
+                rot=[q[start*4:end*4+4] for q in c['rot']]) for s,c in j['clips'][name].items()}
     Path(path).write_text(json.dumps(j,separators=(',',':'))+'\n')
 
 PLANS['BO_QUICK']=dict(dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
@@ -150,6 +166,10 @@ PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
 
 PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],landing=[21/60,23/60],poses=[
  (0,'idle'),(8,'nock'),(12,'short'),(18,'full'),(21,'full'),(27,'short'),(36,'idle')])
+
+PLANS['BO_CHARGE']=dict(dur=1.60,shots=[1.26],nock=[[0,1.26]],holdMax=3,draw=[.25,1.2],
+    segments={'raise':[0,72],'hold':[72,75],'release':[72,96]},upperRoot='Spine',
+    poses=[(0,'idle'),(15,'nock'),(35,'short'),(72,'full'),(76,'full'),(80,'short'),(96,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
