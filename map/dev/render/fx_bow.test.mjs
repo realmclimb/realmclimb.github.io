@@ -362,3 +362,21 @@ test('區域放出後中斷新招只停新招，換武器全清',()=>{
   assert.equal(scene.getObjectByName('BO_BIND_LINKS').count,0)
   assert.ok(!f.mesh.visible);f.dispose()
 })
+
+test('後躍以放箭當格實際位置發射，牆邊少退，收據從同一點量',()=>{
+  for(const stop of [-5,-1.75,0]){
+    let q,y=0
+    const r=remoteBow({start:()=>true,shot:(_,s)=>{q=s},update(){},hit(){}},{
+      id:'bowHop',serial:1,k:1,origin:[0,0,0],pose:()=>({...pose,base:[0,0,y]})
+    })
+    r.update(.1)
+    y=stop
+    r.update(.3)
+    assert.equal(q.y,stop)
+    r.receipt(0,[0,1,stop+2])
+    r.update(.36)
+    assert.equal(q.d,2)
+    assert.equal(q.y,stop+2)
+    assert.ok(q.over)
+  }
+})

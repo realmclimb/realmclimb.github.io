@@ -893,7 +893,13 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         if (name === 'mark') fx.mark(serial, point(spot) ? { x: spot[0], y: spot[2] } : { x: q.x, y: q.y }, pose())
         if (name === 'shot') {
           q.first = Math.max(0, src.t - src.time.at - q.hit.i * src.time.gap)
-          fx.shot(serial, q, pose())
+          const at = pose()
+          // 後躍可能被牆截住。從鬆弦時的位置量飛行和命中距離。
+          if (id === 'bowHop' && point(at?.base)) {
+            me.X = q.x = at.base[0]
+            me.Y = q.y = at.base[2]
+          }
+          fx.shot(serial, q, at)
         }
       },
     }
