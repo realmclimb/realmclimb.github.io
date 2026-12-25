@@ -313,6 +313,30 @@ test('遠端角色：兩筆封包之間不切過牆角（陷入不超過 8 公�
   }
   assert.ok(n > 5000); assert.deepEqual(fail, [], `${cut} 格`)
 })
+// 12-25 Astra P2：兩筆封包高低不同（台階、門廊、跳上跳下）時，要照畫出來的高度查，不能只用較高那一階判斷成沒碰到。清單是全圖高低差段掃出來的
+test('遠端角色：台階、門廊、跳上跳下的兩筆封包之間不穿牆（8.2 公分內），不衝刺', { skip, timeout: 300000 }, async () => {
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), w = await open({ map, models: path.join(map, 'm') }), fail = []
+  const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))), NS = +src.match(/\bNS *= *(\d+)/)[1]
+  for (const s of [[566.76,294.62,6.18,565.95,294.04,6.56],[933.38,1006.44,11.27,932.63,1006.88,10.52],[932.97,1006.68,11.28,932.75,1006.81,9.66],[932.95,1006.56,11.28,932.75,1006.81,10.2],[933.01,1006.64,11.28,932.61,1006.9,9.85],[933.35,1006.72,11.32,932.78,1006.89,10.56],[933.76,1006.65,11.19,932.83,1007.04,10.59],[933.34,1006.76,11.33,932.77,1006.91,10.57],[933.37,1006.73,11.32,932.82,1006.97,10.56],[933.64,1006.61,11.22,932.74,1007.07,10.61],[932.99,1006.61,11.28,932.76,1006.83,10.48],[813.37,859.86,8.31,813.75,859.53,7.42],[932.99,1006.69,11.28,932.58,1007,9.85],[816.42,848.15,8.31,816.5,848.65,7.42],[642.12,224.6,-0.83,641.42,224.25,-1.04],[641.8,224.57,-0.89,642.52,224.35,-1.07],[933.33,1006.75,11.33,932.92,1007.19,10.57],[933.52,1006.69,11.26,932.53,1006.93,10.6],[921.23,410.77,12.94,921.94,410.06,13.12],[934.33,1007.11,11.09,933.9,1007.92,9.32],[933.34,1006.74,11.33,932.66,1007.49,9.98],[932.76,1006.96,10.88,932.91,1007.9,9.21],[672.18,265.98,-0.8,672.58,265.3,-0.48],[684.73,651.1,4.09,683.83,651.53,4.92],[685.02,650.95,3.78,684.13,651.39,4.66],[684.87,650.75,3.78,684.16,651.38,4.64],[453.44,882.97,14.87,453.63,883.54,15.15],[551,218.5,6.18,550.88,217.51,6.34],[550.43,215.53,6.14,550.24,216.5,6.34],[691.08,518.24,4.44,690.79,519.15,3.51],[636.78,239.64,2.05,636.23,240.3,1.46],[636.75,239.69,2.05,636.14,240.4,1.46],[527.39,198.32,6.38,526.64,198.12,7.33],[514.58,304.55,6.09,513.72,304.56,6.48],[512.6,285.82,6.16,512.92,286.31,6.59]]) {
+    const a = s.slice(0, 3), b = s.slice(3), near = new Near(await collect(w, { box: [a[0] - 4, a[1] - 4, a[0] + 4, a[1] + 4] }))
+    for (const lag of [150, 80, 250]) {
+      const { push, interp } = new Function('NS', 'INTERP_MS', 'H', part('function push(r', '/* 內插：') + part('let pathAt', 'function playAnim') + 'return{push,interp}')(NS, lag, { remotePath: w.remotePath }), r = { hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) }; push(r, ...a, 0, 0); push(r, ...b, 0, 100); let last = null
+      for (let i = 0; i <= 24; i++) { interp(r, lag + i * 100 / 24); const p = (.35 - near.dist(r.x, r.y, r.h, .35, .62, 1.7)) * 100, v = last ? Math.hypot(r.x - last[0], r.y - last[1]) * 240 : 0; last = [r.x, r.y]; if (p > 8.2 || v > 15.5) { fail.push(`${a} → ${b} 延遲 ${lag} 第 ${i} 格 陷入 ${p.toFixed(1)}、每秒 ${v.toFixed(1)} 公尺`); break } }
+    }
+  }
+  assert.deepEqual(fail, [])
+})
+test('遠端角色：四十人同時擠同一根柱子，補算讓路有每格上限，沒輪到的先走直線、下一格補', { skip, timeout: 120000 }, async () => {
+  const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))), NS = +src.match(/\bNS *= *(\d+)/)[1]
+  let clock = 0, made = 0; const H = { remotePath: (ax, ay, ah, bx, by, bh) => { clock += .3; made++; return [ax, ay, ah, 0, ax, by, ah, 1, bx, by, bh, 2] } }   // 假時鐘：每條 0.3 毫秒
+  const { push, interp, cap } = new Function('NS', 'INTERP_MS', 'H', 'performance', part('function push(r', '/* 內插：') + part('let pathAt', 'function playAnim') + 'return{push,interp,cap:PATH_MAX}')(NS, 150, H, { now: () => clock })
+  const R = Array.from({ length: 40 }, () => ({ hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) })); for (const r of R) { push(r, 0, 0, 0, 0, 0); push(r, 1, 1, 0, 0, 100) }
+  let first = 0, was = R.map(() => null); for (let t = 150; t <= 249; t += 1000 / 60) {
+    const c = clock; for (const [i, r] of R.entries()) { interp(r, t); if (was[i]) assert.ok(Math.hypot(r.x - was[i][0], r.y - was[i][1]) < .5, '補算時橫跳'); was[i] = [r.x, r.y] }
+    assert.ok(clock - c <= cap + .3 + 1e-9, `一格花了 ${(clock - c).toFixed(1)} 毫秒`); if (t === 150) first = made
+  }
+  assert.ok(first < 40 && made > first, `第一格算 ${first} 條，共 ${made} 條`); for (const r of R) { interp(r, 1e6); assert.deepEqual([r.x, r.y], [1, 1]) }
+})
 // 12-25 CC1：地圖東緣，跳起來擦到石頭後被推過外圍山的擋線，四面都走不動
 test('地圖邊緣：不會被推到擋線外面卡死', { skip, timeout: 300000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P; w.WALKERS.length = 0

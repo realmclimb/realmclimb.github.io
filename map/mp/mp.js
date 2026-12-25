@@ -812,8 +812,15 @@ function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th
 const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
 let pathAt = -1, pathMs = 0;
+const PATH_MAX = 1;   /* 一格最多花這麼多毫秒算讓路；用完的人先走直線，下一格補算 */
 function pathOf(r, i, j) { if (r.vis === false || !H?.remotePath) return null; const t = performance.now(), p = H.remotePath(r.tx[i], r.ty[i], r.th[i], r.tx[j], r.ty[j], r.th[j]); pathMs += performance.now() - t; return p; }
-function pathFor(r, i, j) { if (r.pt0 === r.tm[i] && r.pt1 === r.tm[j]) return; r.pt0 = r.tm[i]; r.pt1 = r.tm[j]; r.path = r.nt0 === r.pt0 && r.nt1 === r.pt1 ? r.next : pathOf(r, i, j); }
+function pathFor(r, i, j) {
+  if (r.pt0 === r.tm[i] && r.pt1 === r.tm[j]) return false;
+  const late = r.wait === r.tm[i], ready = r.nt0 === r.tm[i] && r.nt1 === r.tm[j];
+  if (!ready && pathMs >= PATH_MAX) { r.wait = r.tm[i]; r.path = null; return false; }
+  r.pt0 = r.tm[i]; r.pt1 = r.tm[j]; r.path = ready ? r.next : pathOf(r, i, j); r.ease = null;
+  return late && !!r.path;   /* 晚了才補上的：從現在的位置慢慢併過去，不橫跳 */
+}
 function interp(r, now) {
   if (!r.ns) return;
   if (pathAt !== now) { pathAt = now; pathMs = 0; }
@@ -826,8 +833,8 @@ function interp(r, now) {
       if (newer < 0) { r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
       const u = (rt - r.tm[i]) / Math.max(1, r.tm[newer] - r.tm[i]);
       /* 直線會切過牆角、柱子時，沿讓開的折線走。每一對封包只算一次，頭尾仍是封包位置 */
-      pathFor(r, i, newer);
-      if (r.path) { const p = r.path, at = u * p[p.length - 1]; let k = 4; while (k < p.length - 4 && p[k + 3] < at) k += 4; const v = (at - p[k - 1]) / Math.max(1e-6, p[k + 3] - p[k - 1]); r.x = p[k - 4] + (p[k] - p[k - 4]) * v; r.y = p[k - 3] + (p[k + 1] - p[k - 3]) * v; r.h = p[k - 2] + (p[k + 2] - p[k - 2]) * v; r.f = angLerp(r.tf[i], r.tf[newer], u); return; }
+      const late = pathFor(r, i, newer), X0 = r.x, Y0 = r.y;
+      if (r.path) { const p = r.path, at = u * p[p.length - 1]; let k = 4; while (k < p.length - 4 && p[k + 3] < at) k += 4; const v = (at - p[k - 1]) / Math.max(1e-6, p[k + 3] - p[k - 1]); r.x = p[k - 4] + (p[k] - p[k - 4]) * v; r.y = p[k - 3] + (p[k + 1] - p[k - 3]) * v; r.h = p[k - 2] + (p[k + 2] - p[k - 2]) * v; if (late) r.ease = [X0 - r.x, Y0 - r.y, u]; if (r.ease) { const q = r.ease, e = (1 - u) / Math.max(1e-6, 1 - q[2]); r.x += q[0] * e; r.y += q[1] * e; } r.f = angLerp(r.tf[i], r.tf[newer], u); return; }
       r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; r.f = angLerp(r.tf[i], r.tf[newer], u); return;
     }
     newer = i;
