@@ -1,5 +1,6 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+import { staffSlow } from './staff_slow.mjs'
 import { withStaff } from '../render/fx_staff.mjs'
 import { withWave } from "../render/fx_gs_wave.mjs"
 import { withLunge } from "../render/fx_gs_lunge.mjs"
@@ -184,7 +185,7 @@ export function createCaster(host, data) {
     const name = clip(id); if (!name) return false
     const rolling=CB.dodge?.kind==="roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
-    P.head = host.aim(S.blink?.range || S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    P.head = host.aim(S.blink?.range || S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier),id); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     if(rolling)rollEntry(c,host.acts().Dodge_Forward)
@@ -235,7 +236,7 @@ export function createCaster(host, data) {
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
-  return { ready, cast, step, late() { late(); flush() }, clip, contact,
+  return { slow:staffSlow, ready, cast, step, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
@@ -317,7 +318,7 @@ export function receiver(host, data, now = () => performance.now()) {
       pose(rt) {
         const t = (rt - at) / 1000
         this.released = false
-        if (cut || t > (id==='iceSpear'?expiry:time.cast) + (S.slow?.dur || 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
+        if (cut || t > (S.slow ? expiry + S.slow.dur : time.cast + 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
         if (t < 0) return true
         c.t = t
         if (!started) {

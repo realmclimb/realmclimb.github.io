@@ -23,7 +23,7 @@
 |claude/tw-sunder、tw-sunder-fx|否|CC1 修動作，0d8ba054 特效二審過，等動作|
 |tw-whirl-fx|否|643fc0b1 待動作對位及兩輪審查|
 |st-skills、st-fx、st-repeat|六招演出，含 e69e9630、a90e20e1|036f2857 補圖二審過|
-|st-cast20|否|b5210e27 主程過，待第十一串複驗晚包|
+|st-cast20|b5210e27|已整合，含第 73 格晚包與非首領減速|
 |bo-skills、bo-fx|僅核可的部分片段|52816999、50cd659c 隨施放分支驗收|
 |bo-cast20|否|680253a5 快射與三重箭打斷修正，待主程及第十一串複驗|
 |cast-try|否|89ca4f4b 僅試合併，弓杖修訂後需重驗|

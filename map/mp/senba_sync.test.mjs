@@ -843,3 +843,74 @@ for (const inside of ['a', 'b'])
     tick(6)
     assert.ok(a.MOBS[0].cb.hp < mid)
   })
+
+import { staffSlow } from '../dev/game/staff_slow.mjs'
+test('法杖減速跟著主控已確認的逐擊序號，換手不續期，重生不帶回',t=>{
+  globalThis.RC_SK020=true
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.RC_SK020;delete globalThis.__cast20})
+  const {a,b,tick,hp}=pair(t,[[500]])
+  const strike=(id)=>b.MOBS[0].net.hit(10,1,0,0,1,0,false,0,1,0,0,15,id)
+  const speed=p=>staffSlow.speed(p.MOBS[0])
+  strike('iceSpear')
+  assert.equal(speed(b),1)
+  tick(4)
+  assert.deepEqual([speed(a),speed(b)],[.7,.7])
+  strike('frostBloom')
+  tick(4)
+  assert.deepEqual([speed(a),speed(b)],[.5,.5])
+  assert.deepEqual(hp(),[[480],[480]])
+  a.hide(true);tick(6)
+  assert.equal(b.sync.host,'b')
+  assert.equal(speed(b),.5)
+  tick(22);assert.equal(speed(b),.5)
+  tick(8);assert.equal(speed(b),1)
+  strike('iceSpear')
+  assert.equal(speed(b),.7)
+  b.MOBS[0].net.respawn()
+  assert.equal(speed(b),1)
+})
+
+test('法杖重複、交疊、菁英、首領和移動距離，時間不減速',t=>{
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const setup=(elite=false)=>({X:0,Y:0,cb:{st:'chase',elite,cd:10}})
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.__cast20})
+  const step=Function('cbMob','mobFree','bodyFix',block('function cbMobBody(', '// 12-14 Codex #4')+';return cbMobBody')(
+    (m,dt)=>{const c=m.cb;c.slowX=m.X;c.slowY=m.Y;m.X+=dt*4;c.cd-=dt;return true},()=>true,nop)
+  const a=setup(),b=setup(true)
+  for(const m of [a,b]){
+    staffSlow.hit(m,'iceSpear','a',1)
+    step(m,.25)
+    assert.equal(m.X,.7);assert.equal(m.cb.cd,9.75)
+  }
+  now=1000
+  staffSlow.hit(a,'iceSpear','a',1)
+  staffSlow.hit(b,'frostBloom','b',1)
+  now=1600
+  assert.equal(staffSlow.speed(b),.5)
+  assert.equal(staffSlow.speed(a),.7)
+  now=3000
+  for(const m of [a,b])assert.equal(staffSlow.speed(m),1)
+  for(const m of [{...setup(),sp:'lynx'},{...setup(),marsh:true},{...setup(),boss:true}]){
+    staffSlow.hit(m,'frostBloom','a',1)
+    assert.equal(staffSlow.speed(m),1)
+  }
+})
+
+test('冰槍經正式 skillHit 入帳，原主控立即離開仍帶減速，舊代重送無效',t=>{
+  globalThis.RC_SK020=true
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.RC_SK020;delete globalThis.__cast20})
+  const {a,b,client,tick}=pair(t,[[500]])
+  const c=client('c',true);tick(35)
+  a.game.skillHit(a.MOBS[0],10,{kind:'missile',slow:{id:'iceSpear',cast:1}})
+  assert.equal(staffSlow.speed(a.MOBS[0]),.7)
+  a.hide(true);tick(5)
+  assert.equal(b.sync.host,'b')
+  for(const p of [b,c])assert.equal(staffSlow.speed(p.MOBS[0]),.7)
+  const m=b.MOBS[0], row=staffSlow.pack(m)
+  m.net.respawn();staffSlow.adopt(m,row)
+  assert.equal(staffSlow.speed(m),1)
+})

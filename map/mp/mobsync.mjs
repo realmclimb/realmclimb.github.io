@@ -26,6 +26,7 @@ const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp ===
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
 export function createMobSync(room, world) {
+  const slow = () => globalThis.RC_SK020 && globalThis.__cast20?.slow
   const version = world.statsV2 ? MOB_VERSION + 2 : MOB_VERSION
   const fx = createMobView(world)
   const { MOBS, P, CB } = world,
@@ -94,7 +95,7 @@ export function createMobSync(room, world) {
     if (now - lastTick >= 900 && now - beat > 900) room.presence({ b72: heartbeat(now) })
   }
   function syncDamage() {
-    const blades = {}
+    const blades = {}, chill = {}
     const rows = []
     for (const m of mobs) {
       if (!m) continue
@@ -103,9 +104,14 @@ export function createMobSync(room, world) {
       const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
       const n = m.net
       if (n.outgoing && !n.follow && performance.now() - n.outgoing.at > HEARTBEAT_TIMEOUT) acknowledge(n, me)
+      if(n.outgoing && slow()){
+        const q=n.outgoing
+        for(let i=0;i<Math.min(64,q.hits.length);i++)if(q.hits[i].chill)
+          (chill[n.id]??=[]).push([n.gen,q.seq+i+1,q.hits[i].chill])
+      }
       if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary, blades))
     }
-    return { d72: rows, dBlade72: Object.keys(blades).length ? blades : null }
+    return { ...(slow()?{chill20:Object.keys(chill).length?chill:null}:{}), d72: rows, dBlade72: Object.keys(blades).length ? blades : null }
   }
   // 背景分頁的動畫會暫停。立即讓出資格，回前景後沿用接手者的帳本。
   doc?.addEventListener('visibilitychange', () => {
@@ -190,6 +196,7 @@ export function createMobSync(room, world) {
   }
   function respawn(gen = this.gen + 1) {
     settle(this)
+    delete mobs[this.id].cb.skillFx
     this.gen = gen
     this.book.clear()
     this.accepted?.clear()
@@ -293,12 +300,16 @@ export function createMobSync(room, world) {
     if (crit) critMask |= 1
     bladeMask += blade
   }
-  function hit(d, grade, stag, push, dx, dy, crit, blade = 0, force, P, T, forced) {
+  function hit(d, grade, stag, push, dx, dy, crit, blade = 0, force, P, T, forced, spell) {
     const vx = round(push * dx), vy = round(push * dy)
     if (!valid(blade, 4)) blade = 0
     if (this.accepted && force !== undefined) {
       const row = [d, forced, force, P, T, stag, vx, vy, grade, +crit]
       const strike = queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0), blade)
+      if(slow() && (spell==='iceSpear'||spell==='frostBloom')){
+        strike.chill=spell
+        if(!this.follow)slow().hit(mobs[this.id],spell,me,this.accepted.get(me))
+      }
       if (this.follow) return true
       pendingK.push({ id: this.id, gen: this.gen, strike })
       if (pendingK.length > 16) pendingK.shift()
@@ -426,14 +437,20 @@ export function createMobSync(room, world) {
       world.mobDie(m)
     } else if (crane) sharedPoise(world, m, 0, 0, 0, fraction)
   }
-  function ledger(who, { d72: rows, dBlade72 }) {
+  function ledger(who, { d72: rows, dBlade72, chill20 }) {
     if (!Array.isArray(rows)) return
     for (const r of rows.slice(0, 64)) {
       if (!Array.isArray(r) || !valid(r[0], 199) || !valid(r[2], 1e6)) continue
       const m = mobs[r[0]]
       if (!m || m.net.gen !== r[1] || m.cb.st === 'dead') continue
       if (senba && r.length === 5) {
-        settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]])
+        const cold=slow() && chill20?.[r[0]]
+        // 沿用已確認的傷害序號。光效、舊代、重送、無傷害的附加資料均不能減速。
+        const attach=Array.isArray(cold)&&cold.length<=64
+        settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]],attach?seq=>{
+          const q=cold.find(a=>Array.isArray(a)&&a[0]===m.net.gen&&a[1]===seq)
+          if(q)slow().hit(m,q[2],who,seq)
+        }:null)
         continue
       }
       const old = (m.net.book.get(who) || 0) - (m.net.senba.get(who) || 0)
@@ -491,7 +508,7 @@ export function createMobSync(room, world) {
     if (senba) row.push(packPoise(c))
     return row
   }
-  function apply(r) {
+  function apply(r, chilled) {
     if (
       !Array.isArray(r) ||
       r.length !== (senba ? 27 : 26) ||
@@ -642,6 +659,7 @@ export function createMobSync(room, world) {
     c.st = st
     c.t = r[7]
     if (senba) restorePoise(m, r[26])
+    if(slow())slow().adopt(m,chilled?.[n.id])
     c.sink = st === 'dead' ? Math.min(1.2, Math.max(0, (c.t - 3.5) * 0.5)) : 0
     if (st === 'dead') { const k = n.credit(); if (k === 1) world.reward(m); else if (k === 2) world.share?.(m) }
   }
@@ -777,14 +795,14 @@ export function createMobSync(room, world) {
         lastFrame = pr.w72
         for (const r of lastFrame) {
           if (r?.[0] === 'senba') senba?.adopt(r)
-          else apply(r)
+          else apply(r,pr.chilled20)
         }
       }
     }
     const requests = senba?.requests(now) ?? null
     flushHostHits()
     const dmg = syncDamage(),
-      rows = []
+      rows = [], chilled = {}
     if (host === me) {
       for (const p of yielded) ledger(p.peer, p.presence)
       ledger(me, dmg)
@@ -795,7 +813,11 @@ export function createMobSync(room, world) {
         for (let i = 1; i < players.length; i++) senba.settle(players[i].id, players[i].pr.sc72)
       }
       if (players.length > 1) {
-        for (const m of mobs) if (m) rows.push(pack(m))
+        for (const m of mobs) if (m) {
+          rows.push(pack(m))
+          const status=slow() && slow().pack(m)
+          if(status)chilled[m.net.id]=status
+        }
         senba?.pack(rows)
       }
     }
@@ -805,6 +827,7 @@ export function createMobSync(room, world) {
       mobFrame: senba && rows.length ? ++frameNo : null,
       b72: heartbeat(now),
       w72: host === me ? rows : null,
+      ...(slow()?{chilled20:Object.keys(chilled).length?chilled:null}:{}),
       ...dmg,
       sc72: requests,
       e72: events,
