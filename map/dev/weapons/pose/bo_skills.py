@@ -219,7 +219,7 @@ PLANS['BO_CHARGE']=dict(dur=1.60,shots=[1.26],nock=[[0,1.26]],holdMax=3,draw=[.2
     segments={'raise':[0,72],'hold':[72,75],'release':[72,96]},upperRoot='Spine',
     poses=[(0,'idle'),(15,'nock'),(35,'short'),(72,'full'),(76,'full'),(80,'short'),(96,'idle')])
 
-PLANS['BO_BIND']=dict(sole=True,dur=.75,shots=[.38],nock=[[0,.38]],poses=[
+PLANS['BO_BIND']=dict(lower=.002,sole=True,dur=.75,shots=[.38],nock=[[0,.38]],poses=[
  (0,'idle'),(10,'nock'),(16,'short'),(22,'full'),(25,'full'),(30,'short'),(45,'idle')])
 
 PLANS['BO_RAIN']=dict(sole=True,dur=.95,shots=[.45],nock=[[0,.45]],poses=[
