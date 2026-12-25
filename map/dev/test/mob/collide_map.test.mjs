@@ -268,5 +268,15 @@ test('傳送、重生、上下繩、對話、上船、劇情移動、切換地�
   assert.match(body('TALKC.t=talkTarget()', '\n'), /heroReset\(\)/, '開始對話')
   assert.match(page, /else\{teleport\(GROW\.home\[0\],GROW\.home\[1\]\)/, '重生'); assert.match(page, /teleport\(LP\[0\],LP\[1\]\)/, '切換地點'); assert.match(page, /teleport:\(X,Y\)=>teleport\(X,Y\)/, '劇情')
   const story = readFileSync(path.join(map, 'dev/game/hidden_game.mjs'), 'utf8'); assert.match(story, /ctx\.teleport\(T\.ferry_far/, '上船')
-  assert.equal((page.match(/P\.X=(?!=)/g) || []).length, 13, '多了一處直接改玩家位置：確認要不要清腳印')
+  assert.equal((page.match(/P\.X=(?!=)/g) || []).length, 14, '多了一處直接改玩家位置：確認要不要清腳印')
+})
+// 12-25 統籌：按住前進 4 秒，累計往回走超過 0.3 公尺就不合格（量法在 dev/tools/collide/back.mjs，accept.mjs 也用同一支）
+test('按住前進不自己往回走：28 處實走地點，每處累計倒退不超過 0.3 公尺', { skip, timeout: 600000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { scan, spots } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
+  const r = scan(w, spots()); assert.ok(r.n >= 100); assert.deepEqual(r.bad, [])
+})
+// 歷次清單還有 42 筆沒達標（b9aa7eb0 是 559 筆），多半要退半公尺以上才站得穩。這裡只鎖住不准變多、變嚴重；修好幾筆就把數字調小
+test('按住前進不自己往回走：歷次不合格清單只准變少（尚未達標，不是通過）', { skip, timeout: 600000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { scan, past } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
+  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.ok(r.bad.length <= 42 && (r.bad[0]?.back || 0) <= 1.7, `${r.bad.length} 筆，最多 ${r.bad[0]?.back}`)
 })
