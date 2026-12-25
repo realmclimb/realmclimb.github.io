@@ -228,7 +228,7 @@ function orbGot(a,b){if(a||b)toast('獲得'+(a?'天賦球 ×1':'')+(a&&b?'、':'
 let SEN=null,SW=null,CRANE=null;
 function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
  SW={lock:null,enemies:()=>cbEnemies().filter(m=>!townShield(m)),alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
-  damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
+  damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{rca("arrow/fly",.52);const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
   submit:(seq,k,d)=>townBlock(k.m)||window.__mobSync?.crane?.(seq,k,d),
   hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)if(!v.net)v2SenbaHit(v,d,true);v2SenbaRing(m.X,m.Y)},
   poise:(m,f)=>{const c=m.cb;if(townShield(m)||m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
@@ -251,17 +251,17 @@ function v2Learn(k){if(!canLearnOrb(k))return false;
 function v2LearnFix(){const L=GROW.lrn,I=window.__inv?.INV;if(!L||!I||!GROW.core||GROW.bad||window.RCMP?.writable===false)return false;
  if(I.hasReceipt?.(L.r)){if(!GROW.sk.includes(L.id))GROW.sk.push(L.id)}   // 球已扣：補完學習
  GROW.lrn=null;growSave('learn');if(!skw.hidden)skwRender();hbRender();return true}   // 沒扣：回復成沒學（球還在）
-function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')||sfx('perfect',.5)}}
+function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')}}
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
 function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead'||townBlock(m))return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
  if(c.hp<=0){v2Poise(m,0,'kill');mobDie(m,Math.atan2(m.X-P.X,m.Y-P.Y));return}v2Poise(m,0,'hit')}
 // 共享野獸只在收到主控確認後顯示傷害。私有夜鉤猞仍由施放端判定波及。
-function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)}
+function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);rca('heroSlam',.6)}
 function v2SenbaBurst(x,y){const C=SV2.V2.senba;v2SenbaRing(x,y);
  for(const v of cbEnemies())if(!v.net&&Math.hypot(v.X-x,v.Y-y)<=C.burstR)v2SenbaHit(v,C.burstDmg,true)}
 function markPlate(m){CB.plateHit=m;CB.plateGen=m.net?.gen||0;CB.plateT=3}
 function v2SenbaFx(m,d,big){const c=m.cb;markPlate(m);CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
- const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);}
+ const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)rca('hit/magic',.45);}
 // 每幀：規則推進＋暫代紙片（12 張共用一組，第一次施放才建立）
 function v2SenbaStep(dt){if(!SEN)return;
  if(!CRANE){CRANE=[];const cv=document.createElement('canvas');cv.width=cv.height=32;const g=cv.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'rgba(255,250,225,1)');r.addColorStop(.35,'rgba(255,236,170,.75)');r.addColorStop(1,'rgba(255,220,140,0)');g.fillStyle=r;g.fillRect(0,0,32,32);g.fillStyle='#fffbe8';g.beginPath();g.moveTo(16,8);g.lineTo(24,16);g.lineTo(16,24);g.lineTo(8,16);g.fill();
@@ -4421,7 +4421,7 @@ function skillHit(m,dmg,o){if(townBlock(m,o.town))return;const c=m.cb;const coun
  const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
- const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound,o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
+ const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound||o.contactSound?.(),o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
  if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
  const hp=hitPoint(m,dx,dy),grade=res==='armor'?0:crit||res==='brk'?3:o.strong?2:1;
  if(o.slow&&!m.net?.accepted&&c.hp>0)globalThis.__cast20?.slow?.hit(m,o.slow.id,'solo',o.slow.cast);
@@ -4976,10 +4976,10 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{slow:S.slow?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{contactSound:()=>ST.audio?.("contact",h),slow:S.slow?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
-   hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
+   hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,recording:(key,v,r)=>rca(key,v,r),stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
    height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
    night:()=>DAYN?.L?Math.min(1,DAYN.L.night)*(DAYN.weight??1):0,   // 0 白天～1 深夜。出招那一刻夜間光照還沒套上，light() 讀到的永遠是白天
    light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);

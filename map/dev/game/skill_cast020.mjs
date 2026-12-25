@@ -1,3 +1,4 @@
+import {skillAudio} from './skill_sound020.mjs'
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import { staffSlow } from './staff_slow.mjs'
@@ -85,7 +86,8 @@ function rollEntry(c, action) {
 }
 export function createCaster(host, data) {
   const { T, P, CB } = host
-  const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
+  const audio=host.recording && skillAudio(host.recording)
+  const sound = audio ? undefined : (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
   const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
@@ -144,8 +146,10 @@ export function createCaster(host, data) {
     place:(x,y)=>host.place?.(x,y)||false,
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir,pass)=>host.move?.(ds,dir,pass),
     cue(name, c, d) {
+      if(name!=='blink')audio?.(name,c,d)
       if(name==='blink'){
         if(P.X===d[0] && P.Y===d[1])return
+        audio?.(name,c,d)
         d={x:P.X,y:P.Y}
         if(out)host.visual(c.id,c.cast,3,[Math.round(P.X*100),Math.round(P.Y*100)])
       }
@@ -232,6 +236,7 @@ export function createCaster(host, data) {
     P.head = host.aim(S.blink?.range || S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier),id); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
+    audio?.("cast",c)
     if(rolling)rollEntry(c,host.acts().Dodge_Forward)
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
     const speed=Math.round(c.time.k*1000)
@@ -297,7 +302,7 @@ export function createCaster(host, data) {
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
-  return { slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
+  return { audio, slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
