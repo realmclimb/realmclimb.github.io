@@ -183,3 +183,31 @@ test('箭雨 4m、六波與最後一波消退', () => {
   assert.ok(!f.mesh.visible)
   f.dispose()
 })
+test('鷹翼在飛箭兩側有弧度，沿 30 m 飛行，不越 1.1 m 判定半徑', () => {
+  const f = createBowFX(T, new T.Scene(), { tier: 4 }),
+    id = 'bowEagle',
+    q = { id, hit: { i: 0 }, d: 0, x: 0, y: 0, dir: 0 }
+  f.start(id, 1)
+  f.shot(1, q, pose)
+  for (let j = 1; j <= 45; j++) {
+    q.d = q.y = (j * 2) / 3
+    f.update(1 / 60, pose)
+    const g = f.mesh.geometry,
+      v = g.attributes.position
+    let left = 0,
+      right = 0,
+      depth = new Set()
+    for (let i = 0; i < (g.drawRange.count / 6) * 4; i++) {
+      const x = v.getX(i)
+      if (Math.abs(x) > 0.5) {
+        depth.add(v.getZ(i))
+        assert.ok(Math.hypot(x, v.getY(i) - 1) <= 1.1)
+      }
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      assert.ok(Math.abs(x) <= 1.1)
+    }
+    if (j > 3) assert.ok(left < -0.8 && right > 0.8 && depth.size > 8)
+  }
+  f.dispose()
+})

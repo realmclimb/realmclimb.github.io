@@ -2,6 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowEagle: { color: [1, 0.52, 0.013], length: 3.9, width: 0.18, eagle: true },
   bowRain: { color: [1, 0.62, 0.054], rain: true },
   bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
   bowCharge: { color: [1, 0.41, 0.012], length: 3.4, width: 0.145, charge: true },
@@ -150,6 +151,61 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function hit(key, p, extra = {}) {
     if (!active || key !== serial || !point(p) || effects.length >= 16) return
     effects.push({ p, t: 0, extra, life: S.root ? (extra.elite ? S.root.elite : S.root.dur) : 0.28 })
+  }
+  // 以箭尖為局部原點。翼骨沿前後方向折回，兩層飛羽各沿三次曲線起伏。
+  function eagle(p, dir, u, beat, alpha) {
+    const x = Math.cos(dir),
+      z = Math.sin(dir),
+      gold = style.color,
+      hot = [1, 0.86, 0.34],
+      amber = [1, 0.19, 0.008]
+    const at = (a, h, b) => {
+      const scale = Math.max(1, Math.hypot(a, h) / 1.035)
+      a /= scale
+      h /= scale
+      return plus(p, (a * x + b * z) * u, h * u, (b * x - a * z) * u)
+    }
+    const ray = (a, b, w, c = gold, f = 1, end = 0.001) => line(a, b, w * u, c, alpha * f, end * u)
+    const spine = at(0, 0.075, -0.42),
+      tail = at(0, -0.09, -0.91)
+    ray(tail, spine, 0.091, amber, 1, 0.2)
+    ray(spine, p, 0.146, hot, 1, 0.047)
+    ray(at(0, 0.095, -0.19), p, 0.105, hot)
+    for (let i = -2; i <= 2; i++)
+      ray(tail, at(i * 0.096, -0.14 - 0.044 * Math.abs(i), -1.51 + 0.084 * Math.abs(i)), 0.062, gold)
+    for (const s of [-1, 1]) {
+      const root = at(s * 0.1, 0.055, -0.36),
+        elbow = at(s * 0.43, 0.22 + beat * 0.09, -0.19)
+      const wrist = at(s * 0.74, 0.32 + beat * 0.2, -0.33)
+      ray(root, elbow, 0.17, gold, 1, 0.097)
+      ray(elbow, wrist, 0.104, hot, 1, 0.063)
+      const n = 6 + level
+      for (let j = 0; j < n; j++) {
+        const t = j / (n - 1),
+          q = t < 0.55 ? mix(root, elbow, t / 0.55) : mix(elbow, wrist, (t - 0.55) / 0.45)
+        const outer = t * t
+        const tip = at(
+          s * (0.27 + 0.72 * t),
+          -0.09 + 0.58 * outer + beat * 0.34 * t,
+          -1.01 + 0.28 * outer - 0.15 * Math.sin(pi * t),
+        )
+        const middle = plus(mix(q, tip, 0.5), 0.065 * x * s * u, 0.125 * u, -0.065 * z * s * u)
+        ray(q, middle, 0.057, amber, 0.94, 0.116)
+        ray(middle, tip, 0.116, gold)
+        ray(q, tip, 0.035, hot, 1)
+        if (level >= 1) ray(q, mix(middle, tip, 0.34), 0.071, hot, 0.85)
+      }
+      for (let i = 0; i < 2 + level; i++) {
+        const t = i / (2 + level)
+        ray(
+          at(s * (0.88 - 0.37 * t), 0.35 - 0.34 * t + beat * 0.29, -0.78),
+          at(s * (0.99 - 0.25 * t), 0.35 - 0.43 * t + beat * 0.29, -1.32 - 0.44 * t),
+          0.028,
+          gold,
+          0.6,
+        )
+      }
+    }
   }
   function mark(key, z, pose) {
     if (!active || serial !== key || rain || !style.rain || !point(pose?.tip) || !point([z?.x, 0, z?.y])) return
@@ -311,6 +367,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
       }
     }
+    if (style.eagle) eagle(front.p, q.dir, 0.7 + 0.3 * sat(front.d / 1.6), Math.sin(a.age * 25 + 0.45), fade)
     if (!a.done) arrow(front.p, v, col, w, fade)
     if (a.age < 0.12 && point(pose.string) && pose.ends?.length === 2 && pose.ends.every(point)) {
       const u = a.age / 0.12
@@ -323,6 +380,14 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (!active || !Number.isFinite(dt) || dt < 0) return
     age += dt
     if (rain) shower()
+    if (style.eagle && !count && point(pose?.tip) && age < 2.5) {
+      const u = sat(age / S.at)
+      const p = pose.tip,
+        d = pose.string
+      focus(p, u, style.color)
+      if (point(d) && u > 0.23)
+        eagle(plus(p, 0, 0.05, 0.15), Math.atan2(p[0] - d[0], p[2] - d[2]), 0.66 * u, 0.84, u)
+    }
     if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
       const u = sat(age / S.hold.full)
       focus(pose.tip, 0.12 + 0.88 * u, style.color)
@@ -340,6 +405,21 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     effects = effects.filter((e) => {
       e.t += dt
       burst(e.p, e.t, style.impact || style.color)
+      if (style.eagle && e.t < 0.28) {
+        for (let j = 0; j < 12; j++) {
+          const t = e.t / 0.28,
+            a = j * 2.4,
+            r = Math.sqrt(t)
+          line(
+            e.p,
+            plus(e.p, Math.sin(a) * r, Math.cos(a) * r, -r * (0.38 + (j % 3) * 0.31)),
+            0.11,
+            style.color,
+            1 - t,
+            0.001,
+          )
+        }
+      }
       if (style.charge && e.t < 0.28) {
         const r = 0.61 * Math.sqrt(e.t / 0.28)
         for (let i = 0; i < 24; i++) {
