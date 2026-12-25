@@ -115,3 +115,19 @@ test('新技能窗沿用實際裝備，兩套快捷列各寫自己的技能，�
   assert.equal(JSON.parse(data.get('rc_hotbar2_test'))[0].id, 'twCross')
   assert.ok(active.every(q => q === null))
 })
+
+test('獨特不分組、不顯示取得方式，五種武器看同一招', async t => {
+  const {SENBA_ID:id,SENBA_SKILL:skill}=await import('./senba.mjs')
+  const before=globalThis.document
+  globalThis.document={getElementById:()=>true}
+  t.after(()=>{if(before)globalThis.document=before;else delete globalThis.document})
+  const root={classList:{add(){}},addEventListener(){},querySelector:()=>({})}
+  for(const hand of ['sw','gs','tw','st','bo']){
+    const extra=[{id,name:skill.name,desc:skill.desc,unique:true,tier:0,state:'locked',conds:[],tags:[],stats:[],action:{kind:'max',text:'需要專屬獨特天賦球'}}]
+    W.createSkillWindow(root,{state:()=>({hand,extra,g:{orb:9}})}).open(id)
+    assert.match(root.innerHTML,/data-tab="4">獨特/)
+    assert.match(root.innerHTML,/需要專屬獨特天賦球/)
+    assert.match(root.innerHTML,/獨特技能。12 隻紙鶴/)
+    assert.doesNotMatch(root.innerHTML,/全服唯一|任務|稀有|基礎|等級|data-learn|data-sub/)
+  }
+})

@@ -25,7 +25,7 @@ export const SENBA_SKILL = {
   clip: 'Spellcast_Raise', fb: 'Spellcast_Raise', // 暫代：沿用治癒之光的舉手施法，待 Meshy 正式施放動作
   senba: 1, noTier: 1, orbItem: SENBA_ORB,
   desc:
-    '全服唯一。' + C.cranes + ' 隻紙鶴環繞 ' + C.dur + ' 秒，每 ' + C.every + ' 秒飛向 ' + C.range + ' m 內一個敵人（鎖定目標優先），' +
+    '獨特技能。' + C.cranes + ' 隻紙鶴環繞 ' + C.dur + ' 秒，每 ' + C.every + ' 秒飛向 ' + C.range + ' m 內一個敵人（鎖定目標優先），' +
     '必中、無視 ' + C.ignoreDef * 100 + '% 防禦，每隻 ' + C.dmg + '×（1＋力量或智力較高者×' + +(V2.per.str * 100).toFixed(2) + '%）。同一隻被打中 ' + C.burstEvery +
     ' 隻就爆裂：' + C.burstR + ' m 內 ' + C.burstDmg + ' 傷害、僵直條 +' + C.burstPoise * 100 + '%（最多 ' + C.burstMax + ' 次）。' +
     '環繞期間受到的傷害 −' + C.guard * 100 + '%。不能升階。',

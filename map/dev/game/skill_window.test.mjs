@@ -26,10 +26,10 @@ function windowFor(search='', save=()=>true) {
   const win = {RCMP:{writable:true}}
   return {...run(g,levels,{search},win,save,()=>{}),g,win}
 }
-test('四個分頁，劍技登記千羽，依學習狀態顯示，維持 v0.15 等級',()=>{
+test('五個分頁，獨特登記千羽，依學習狀態顯示，維持 v0.15 等級',()=>{
   const s = windowFor()
   assert.deepEqual(s.SK_UNLOCK,unlock)
-  assert.deepEqual(s.SKW_TABS.map(t=>t[0]),['劍技','弓術','魔法','輔助'])
+  assert.deepEqual(s.SKW_TABS.map(t=>t[0]),['劍技','弓術','魔法','輔助','獨特'])
   assert.deepEqual(s.SKW_TABS.flatMap(t=>t[1]||[]).sort(),Object.keys(unlock).sort())
   assert.deepEqual(s.SKW_TABS[1][1],[])
   for(const [k,lv] of Object.entries(levels))assert.equal(s.skillRequirement(k).lv,lv)
@@ -75,7 +75,7 @@ test('新角 Lv.1 直接學重斬，穿戴無法跳級或免球',()=>{
   assert.equal(s.learnSkill('dash'),false)
 })
 
-test('未學會時所有分頁和殘留快捷格都不露出隱藏技能，學會後劍技和原快捷格可用', async () => {
+test('千羽只在獨特顯示，殘留快捷格學會後才可用', async () => {
   const { SENBA_ID: id, SENBA_SKILL } = await import('./senba.mjs')
   for (const search of ['', '?skw=v2']) {
     const skw = { hidden:false, querySelector:()=>({}), querySelectorAll:()=>[] }
@@ -94,12 +94,14 @@ test('未學會時所有分頁和殘留快捷格都不露出隱藏技能，學�
     ].join('\n'))(...Object.values(env))
     const tabs = () => ui.tabs.map((_,i)=>ui.render(i))
     assert.match(ui.render(0), /重斬/)
-    assert.doesNotMatch(tabs().join('')+ui.slot(), /千羽|唯一|測試密技|thousand_cranes|專屬天賦球|道具/)
+    assert.doesNotMatch(tabs().slice(0,4).join('')+ui.slot(), /千羽|唯一|測試密技|thousand_cranes|專屬天賦球|道具/)
+    assert.match(ui.render(4),/需要專屬獨特天賦球/)
+    assert.doesNotMatch(ui.render(4),/Lv\.|每升|任務|唯一|對應天賦球/)
     assert.match(ui.slot(), /sk empty/)
     assert.equal(HB[0].id,id)
     GROW.sk.push(id)
-    assert.match(ui.render(0), /row got.*千羽迴信.*快捷列下排第 1 格/)
-    assert.doesNotMatch(tabs().slice(1).join(''), /千羽迴信/)
+    assert.match(ui.render(4), /row got.*千羽迴信.*快捷列下排第 1 格/)
+    assert.doesNotMatch(tabs().slice(0,4).join(''), /千羽迴信/)
     assert.match(ui.slot(), /data-k="thousand_cranes" title="千羽迴信"/)
   }
 })

@@ -189,7 +189,7 @@ export function createHidden(data, { ownsPermanent = null, key = 'rc_hidden', st
   function rolled(id, res = {}, path = 'explore') {
     const r = res.result
     if (r === 'not_night') {
-      emit('say', { quest: id, lines: ['燈閃了三下，可是天太亮了，看不清楚有沒有回應。'] })
+      emit('say', { quest: id, lines: ['燈閃了三下。白天太亮了，什麼也看不清楚，晚上再來看看吧。'] })
       return false
     }
     // v6：登記後重送仍是 not_bound（伺服器不一致）當作連線錯誤
@@ -450,7 +450,7 @@ export function createHidden(data, { ownsPermanent = null, key = 'rc_hidden', st
     presses.push(t)
     if (presses.length < 3) return { lines: [], press: presses.length }
     presses = []
-    if (!isNight(t)) return { lines: ['燈閃了三下，可是天太亮了，看不清楚有沒有回應。'], flash: true }
+    if (!isNight(t)) return { lines: ['燈閃了三下。白天太亮了，什麼也看不清楚，晚上再來看看吧。'], flash: true }
     // reply：對岸回光（只有確定開始時才有；要擲的等伺服器結果再決定演出）
     if (s.eighth.armed === today()) {
       start(id)

@@ -15,7 +15,7 @@ body[data-ui] #skWin.v20 { background:linear-gradient(125deg,#13243af2,#0d1522f5
 #skWin.v20 .orb.rare i { border-radius:3px; transform:rotate(45deg) scale(.86); background:radial-gradient(circle at 34% 28%,#fff,#ffe19a 26%,#d28bff 62%,#5b2a9c); box-shadow:0 0 9px #ffcf7acc }
 
 /* 分頁：四個書籤 */
-#skWin.v20 .tb { flex:none; display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--line); background:#0a111c66 }
+#skWin.v20 .tb { flex:none; display:grid; grid-template-columns:repeat(5,1fr); border-bottom:1px solid var(--line); background:#0a111c66 }
 #skWin.v20 .tb button { position:relative; padding:10px 0; text-align:center; font:700 17px var(--pm-serif,serif); letter-spacing:.24em; text-indent:.24em; color:var(--ui-dim,#c6c2b8) }
 #skWin.v20 .tb button:hover { color:#fff }
 #skWin.v20 .tb [aria-selected=true] { color:var(--gold); background:radial-gradient(ellipse 60% 90% at 50% 100%,#ffd98a2b,transparent) }
@@ -60,7 +60,7 @@ body[data-ui] #skWin.v20 { background:linear-gradient(125deg,#13243af2,#0d1522f5
 #skWin.v20 .basic .one .nd:first-child::before { left:50% } #skWin.v20 .basic .one .nd:last-child::before { right:50% }
 #skWin.v20 .fr { position:relative; display:block; width:var(--n); height:var(--n); flex:none }
 #skWin.v20 .art { position:absolute; inset:0; display:block; border-radius:50%; background:#141c2a no-repeat }
-#skWin.v20 .art.a1 { background-image:url(../../ui/skills.png?v=9c6a1c542e); background-size:2700% 100% }
+#skWin.v20 .art.a1 { background-image:url(../../ui/skills.png?v=09800dd0fd); background-size:2700% 100% }
 #skWin.v20 .art.a2 { background-image:url(../../ui/skills020.jpg?v=aa809c9bf0); background-size:700% 300% }
 #skWin.v20 .nd .art { border:2px solid #7f9cbf; box-shadow:0 0 0 3px #0b1422,0 0 0 4px #7f9cbf66,0 6px 14px #0009; transition:transform .16s,box-shadow .16s; background-origin:border-box }
 #skWin.v20 .nd:hover .art { transform:scale(1.05) }

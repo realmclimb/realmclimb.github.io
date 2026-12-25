@@ -79,7 +79,7 @@ const orb = (kind, n) => `<span class="orb ${kind}"><i></i>${n}</span>`
 const pips = c => `<span class="pips">${Array.from({ length: c.max }, (_, i) => `<i class="${i < c.tier ? 'on' : ''}"></i>`).join('')}</span>`
 const STATE = { ready: '可以學了', sealed: '封印中' }
 function node(c, sel) {
-  const gap = c.conds.filter(q => !q.ok && q.k !== 'orb'), line = c.tier ? '' : c.state === 'ready' ? (c.live ? STATE.ready : '即將開放') : c.state === 'sealed' ? STATE.sealed : gap.length ? (gap[0].k === 'lv' ? 'Lv ' + gap[0].need : gap[0].name + ' ' + gap[0].need) : '缺天賦球'
+  const gap = c.conds.filter(q => !q.ok && q.k !== 'orb'), line = c.tier || c.unique ? '' : c.state === 'ready' ? (c.live ? STATE.ready : '即將開放') : c.state === 'sealed' ? STATE.sealed : gap.length ? (gap[0].k === 'lv' ? 'Lv ' + gap[0].need : gap[0].name + ' ' + gap[0].need) : '缺天賦球'
   return `<button type="button" class="nd ${c.state}${c.rare ? ' rare' : ''}${c.tier ? ' got' : ''}${sel ? ' sel' : ''}${c.need ? ' other' : ''}${c.on ? ' lit' : ''}" data-k="${c.id}" aria-pressed="${sel}" aria-label="${c.name}，${c.tier ? '第 ' + c.tier + ' 階' : line}">
 <span class="fr">${art(c.id)}${c.state === 'sealed' ? '<b class="seal"></b>' : ''}${c.on ? '<em class="on">開啟中</em>' : ''}</span><strong>${c.name}</strong>${c.tier ? pips(c) : `<small>${line}</small>`}</button>`
 }
@@ -96,7 +96,7 @@ function detail(c) {
   const bar = q => `<li class="${q.ok ? 'ok' : 'no'}${q.rare ? ' rare' : ''}"><span>${q.name}</span><i style="--p:${Math.min(1, q.have / q.need)}"></i><b>${Math.min(q.have, 999)}<small>／${q.need}</small></b><em>${q.ok ? '達成' : '差 ' + q.short}</em></li>`
   const A = c.action
   return `<div class="glow">${art(c.id)}</div>
-<div class="top"><span class="fr${c.rare ? ' rare' : ''}${c.state === 'sealed' ? ' sealed' : ''}">${art(c.id)}</span><div><p class="kind ${c.rare ? 'rare' : ''}">${c.rare ? '稀有技能' : '基礎技能'}${c.tier ? '・第 ' + ROMAN[c.tier] + ' 階' : ''}</p><h3>${c.name}</h3><p class="tags">${c.tags.map(t => `<span>${t}</span>`).join('')}</p></div></div>
+<div class="top"><span class="fr${c.rare ? ' rare' : ''}${c.state === 'sealed' ? ' sealed' : ''}">${art(c.id)}</span><div><p class="kind ${c.rare ? 'rare' : ''}">${c.unique ? '獨特技能' : c.rare ? '稀有技能' : '基礎技能'}${c.tier ? '・第 ' + ROMAN[c.tier] + ' 階' : ''}</p><h3>${c.name}</h3><p class="tags">${c.tags.map(t => `<span>${t}</span>`).join('')}</p></div></div>
 <p class="desc">${c.desc}</p>
 <dl class="nums">${c.stats.map(q => `<div class="${q.k}"><dt>${q.name}</dt><dd><b>${q.v}</b>${q.unit ? `<small>${q.unit}</small>` : ''}${q.next ? `<span class="up">${q.next}</span>` : ''}</dd>${q.sub ? `<dd class="sub">${q.sub}</dd>` : ''}</div>`).join('')}</dl>
 ${c.ladder?.length ? `<ol class="lad">${c.ladder.map(q => `<li class="${q.on ? 'on' : ''}"><b>${ROMAN[q.t]}</b><span>${q.v}</span><small>${q.cd} 秒</small></li>`).join('')}</ol>` : ''}
@@ -105,24 +105,26 @@ ${c.conds.length ? `<h4>${c.tier ? '升階需要' : '學習條件'}</h4><ul clas
 }
 
 /* host（呼叫端要給的）：
-   state() 見 card()，另外可帶 extra：不在表上、玩家已經擁有的招式卡片（還沒擁有的不要傳，畫面上就不會有任何痕跡）、bar：{ now 現在設定哪一套, to 另一套 }
+   state() 見 card()，另外可帶 extra：獨特頁籤的招式卡片、bar：{ now 現在設定哪一套, to 另一套 }
    learn(id) 學會或升一階｜drag(事件, id) 開始拖到快捷列｜put(id) 放上快捷列｜close() 關閉｜swapBar() 換設定另一套快捷列 */
 export function createSkillWindow(root, host) {
+  const tabs = [...R.TABS, {name:'獨特',subs:[]}]
+  const unique = tab => tab === R.TABS.length
   let tab = 0, sub = 0, pick = ''
   if (!document.getElementById('skw20css')) {
     const l = document.createElement('link')
     l.id = 'skw20css'
     l.rel = 'stylesheet'
-    l.href = new URL(assetPath('./skill_window.css?v=cfb912af53'), import.meta.url).href
+    l.href = new URL(assetPath('./skill_window.css?v=6def79ca80'), import.meta.url).href
     document.head.append(l)
   }
   root.classList.add('v20')
   function model() {
-    const s = host.state(), pages = R.pageOf(tab), groups = tab === 0 ? [pages[sub]] : pages, cards = {}
+    const s = host.state(), pages = unique(tab) ? [{basic:[],rare:[]}] : R.pageOf(tab), groups = tab === 0 ? [pages[sub]] : pages, cards = {}
     for (const q of groups) for (const id of [...q.basic, ...q.rare]) cards[id] = card(id, s)
-    const extra = tab === 0 ? s.extra || [] : []
+    const extra = unique(tab) ? s.extra || [] : []
     if (extra.length) {
-      groups[0] = { ...groups[0], rare: [...groups[0].rare, ...extra.map(c => c.id)] }
+      groups[0] = { ...groups[0], basic: extra.map(c => c.id) }
       for (const c of extra) cards[c.id] = c
     }
     return { s, pages, groups, cards }
@@ -133,11 +135,11 @@ export function createSkillWindow(root, host) {
     if (!cards[pick]) pick = firstPick(Object.values(cards))
     const keep = root.querySelector('.shelves')?.scrollTop || 0, hot = document.activeElement?.closest?.('#skWin [data-k],#skWin [data-tab],#skWin [data-sub]')
     const focus = hot && ['k', 'tab', 'sub'].map(k => (k in hot.dataset ? `[data-${k}="${hot.dataset[k]}"]` : '')).join('')
-    root.innerHTML = `<div class="hd"><strong>技能</strong>${orb('basic', '基礎天賦球 ' + s.g.orb)}<button type="button" class="x" data-x>關閉</button></div>
-<nav class="tb" role="tablist">${R.TABS.map((t, i) => `<button type="button" role="tab" aria-selected="${i === tab}" data-tab="${i}">${t.name}</button>`).join('')}</nav>
+    root.innerHTML = `<div class="hd"><strong>技能</strong>${unique(tab) ? '' : orb('basic', '基礎天賦球 ' + s.g.orb)}<button type="button" class="x" data-x>關閉</button></div>
+<nav class="tb" role="tablist">${tabs.map((t, i) => `<button type="button" role="tab" aria-selected="${i === tab}" data-tab="${i}">${t.name}</button>`).join('')}</nav>
 <div class="main"><section class="book">${tab === 0 ? `<nav class="sb">${pages.map((q, i) => { const all = [...q.basic, ...q.rare]; return `<button type="button" aria-pressed="${i === sub}" data-sub="${i}">${q.name}<small>${count(all)}／${all.length}</small></button>` }).join('')}</nav>` : ''}
-<div class="shelves"><div class="shelf basic"><h3><span>基礎</span></h3>${shelf(groups, cards, pick, false)}</div>
-<div class="shelf rare"><h3><span>稀有</span></h3>${shelf(groups, cards, pick, true)}</div></div>
+<div class="shelves">${unique(tab) ? shelf(groups, cards, pick, false) : `<div class="shelf basic"><h3><span>基礎</span></h3>${shelf(groups, cards, pick, false)}</div>
+<div class="shelf rare"><h3><span>稀有</span></h3>${shelf(groups, cards, pick, true)}</div>`}</div>
 ${s.bar ? `<div class="hand"><span>現在設定的是 <b>${s.bar.now}</b> 的快捷列</span><button type="button" data-hand>改設定${s.bar.to}</button></div>` : ''}</section>
 <aside class="card${cards[pick]?.rare ? ' rare' : ''}">${detail(cards[pick])}</aside></div>`
     root.querySelector('.shelves').scrollTop = keep
@@ -167,7 +169,8 @@ ${s.bar ? `<div class="hand"><span>現在設定的是 <b>${s.bar.now}</b> 的快
     // 打開時跳到手上武器那一格；指定招式就直接選它（任務教學用）
     open(id = '') {
       const s = host.state(), w = id ? R.subOf(id) : s.hand, at = R.TABS.map((t, i) => [i, t.subs.findIndex(q => q[0] === w)]).find(q => q[1] >= 0)
-      if (at) { tab = at[0]; sub = at[0] === 0 ? at[1] : 0 } else if (s.hand === 'st') tab = 2
+      if (s.extra?.some(c => c.id === id)) tab = R.TABS.length
+      else if (at) { tab = at[0]; sub = at[0] === 0 ? at[1] : 0 } else if (s.hand === 'st') tab = 2
       pick = id
       render()
     },

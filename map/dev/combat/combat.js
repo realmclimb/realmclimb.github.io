@@ -224,7 +224,7 @@ function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!
  GROW.orb+=r.basic;GROW.orbR=(GROW.orbR||0)+r.rare;if(!growSave('kill')){GROW.orb-=r.basic;GROW.orbR-=r.rare;return}
  orbGot(r.basic,r.rare)}
 function orbGot(a,b){if(a||b)toast('獲得'+(a?'天賦球 ×1':'')+(a&&b?'、':'')+(b?'稀有天賦球 ×1':''))}
-// ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作、圖示都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
+// ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
 let SEN=null,SW=null,CRANE=null;
 function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
  SW={lock:null,enemies:()=>cbEnemies().filter(m=>!townShield(m)),alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
@@ -4678,7 +4678,7 @@ const SKW2_PLAN=[
  [0,'烈焰斬','物理','近戰','火',9,{str:24,int:16},1,'火焰新月斬，留下燃燒的地面。'],[0,'雷光突刺','物理','近戰','雷',10,{agi:24,int:16},1,'雷屬性突刺，麻痺沿線敵人。']];
 const SKW2_ST={str:'力量',agi:'敏捷',acc:'命中',int:'智力',luk:'幸運',end:'耐力'};
 const skw2Tags=(t,r,el,rare)=>`<span class="sk2tags">${rare?'<i class="rare">稀有</i>':'<i class="basic">基礎</i>'}<i>${t}</i>${r?`<i>${r}</i>`:''}${el?`<i class="el el-${el}">${el}</i>`:''}</span>`;
-const SKW_TABS=[['劍技',['cleave','dash','pierce','flurry','kick','blade','quake','judge','reap','thousand_cranes']],['弓術',[]],['魔法',['fire','missile']],['輔助',['wall','heal','warcry','blink']]];
+const SKW_TABS=[['劍技',['cleave','dash','pierce','flurry','kick','blade','quake','judge','reap']],['弓術',[]],['魔法',['fire','missile']],['輔助',['wall','heal','warcry','blink']],['獨特',['thousand_cranes']]];
 function skillRequirement(k){
  const m=SKW2_META[k];
  return SKW2?m:{lv:SK_UNLOCK[k],req:{}};
@@ -4725,22 +4725,23 @@ function learnAndPlace(k){if(!learnSkill(k))return;rca('talent');   /* 12-17 T11
   if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在'+hbWhere(e)+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
   else toast('學會「'+SK[k].name+'」：快捷列已滿，把它拖到要替換的格子上')}
 function skwRender(){if(skw.hidden)return;
- const list=SKW_TABS[skwTab][1],stats=SKW2?growStats():null;
- const rows=list.filter(k=>SK[k]&&!undiscovered(k)).map(k=>{
+ const unique=skwTab===4,list=SKW_TABS[skwTab][1],stats=SKW2?growStats():null;
+ const rows=list.filter(k=>SK[k]&&(unique||!undiscovered(k))).map(k=>{
   const got=!skLocked(k),m=SKW2_META[k],req=skillRequirement(k),ok=skillEligible(req,stats);
   let action;
   if(got){
    const i=HB.findIndex(q=>q&&q.t==='sk'&&q.id===k);
    action=`<span class="st">${i>=0?'在'+hbWhere(i):SKW2?'已學會':'已學會・拖到快捷列'}</span>`;
-  }else if(window.__inv?.INV?.cosmeticDemo&&!SKW2)action='<span class="st lock">試穿期間不可學習</span>';
+  }else if(unique)action=window.__inv?.INV?.count(SK[k].orbItem)>0?`<button data-learn="${k}" ${canLearnOrb(k)?'':'disabled'}>學習（專屬獨特天賦球 ×1）</button>`:'<span class="st lock">需要專屬獨特天賦球</span>';
+  else if(window.__inv?.INV?.cosmeticDemo&&!SKW2)action='<span class="st lock">試穿期間不可學習</span>';
   else if(!ok)action='<span class="st lock">未達條件</span>';
   else if(SKW2)action=`<span class="st ok2">${m.rare?'有天賦球即可學':'條件已達'}</span>`;
   else action=`<button data-learn="${k}" ${GROW.orb>0&&GROW.core&&!skillReadOnly()?'':'disabled'}>學習（天賦球 ×1）</button>`;
   const dash=k==='dash'?'衝到目標面前，命中目標時必定暴擊，並打斷牠的預備動作。沒有目標時向前短衝 3 m。':'';
-  return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}${skw2Tags(m.t,m.r,m.el,m.rare)}</b><small>${dash}${skwDesc(k)}${WS?.lacks(k,handKind())?`<em class="lack">${WS.lacks(k,handKind())}</em>`:''}</small>${skillConditions(req,stats)}</div>${action}</div>`;
+  return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}${unique?'':skw2Tags(m.t,m.r,m.el,m.rare)}</b><small>${dash}${skwDesc(k)}${WS?.lacks(k,handKind())?`<em class="lack">${WS.lacks(k,handKind())}</em>`:''}</small>${unique?'':skillConditions(req,stats)}</div>${action}</div>`;
  }).join('')+(SKW2?SKW2_PLAN.filter(p=>p[0]===skwTab).map(([tab,name,t,r,el,lv,req,rare,desc])=>
   `<div class="row plan"><span class="sk2ph">${name[0]}</span><div class="tx"><b>${name}${skw2Tags(t,r,el,rare)}</b><small>${desc}</small>${skillConditions({lv,req,rare},stats)}</div><span class="st lock">提案中</span></div>`).join(''):'');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${LO?.other()?`<div class="hand"><span>快捷列跟著武器換，現在設定的是 <b>${handTag()}</b></span><button data-hand>改設定${LO.on?'主武器':'副武器'}・${WS.KINDS[LO.other()].name}</button></div>`:''}${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。已學會的技能可拖到快捷列，也可點選後再點格子。'}</p>`;
+ skw.innerHTML=`<div class="hd"><strong>技能</strong>${unique?'':`<span class="orb">天賦球 ×${GROW.orb}</span>`}<button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${LO?.other()?`<div class="hand"><span>快捷列跟著武器換，現在設定的是 <b>${handTag()}</b></span><button data-hand>改設定${LO.on?'主武器':'副武器'}・${WS.KINDS[LO.other()].name}</button></div>`:''}${SKW2&&!unique?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${unique?'':SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。已學會的技能可拖到快捷列，也可點選後再點格子。'}</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
  const hand=skw.querySelector('[data-hand]');if(hand)hand.onclick=swapEdit;
@@ -4854,10 +4855,10 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  function old(id,t){const S=R.tuned(id,t>1?tiered(SK[id],t):SK[id],GROW.lv),k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
   return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'。')}}
  // 不在表上的招式，已經擁有才出現
- const extra=()=>GROW.sk.filter(id=>!R.infoOf(id)&&SK[id]).map(id=>{const q=old(id,1);return{id,name:q.name,tier:1,max:1,rare:true,state:'got',need:'',live:true,conds:[],next:null,desc:q.desc,tags:['獨門'],slot:slot(id),on:false,
-  stats:[{k:'cd',name:'冷卻',v:String(q.cd),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:{kind:'max',text:'已學會'}}});
+ const extra=()=>[...(SK.thousand_cranes?['thousand_cranes']:[]),...GROW.sk.filter(id=>id!=='thousand_cranes'&&!R.infoOf(id)&&SK[id])].map(id=>{const q=old(id,1),got=!skLocked(id),has=!got&&window.__inv?.INV?.count(SK[id].orbItem)>0;return{id,name:q.name,unique:true,tier:+got,max:1,rare:false,state:got?'got':has?'ready':'locked',need:'',live:true,conds:[],next:null,desc:q.desc,tags:[],slot:slot(id),on:false,
+  stats:[{k:'cd',name:'冷卻',v:String(q.cd),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:got?{kind:'max',text:'已學會'}:has?{kind:canLearnOrb(id)?'go':'off',text:'學習（專屬獨特天賦球 ×1）'}:{kind:'max',text:'需要專屬獨特天賦球'}}});
  const SW=W.createSkillWindow(skw,{close:()=>skwToggle(false),drag:(ev,id)=>{ev.preventDefault();hbDragStart(ev,{t:'sk',id},-2)},put:id=>toast(put(id)),swapBar:()=>SW20.swapBar(),
-  learn(id){if(skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!live(id))return;const r=R.advance(grow(),growStats(),id,commit);
+  learn(id){if(skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!live(id))return;if(SK[id]?.orbItem)return learnAndPlace(id);const r=R.advance(grow(),growStats(),id,commit);
    if(r.failed)return toast('存檔失敗，請稍後再試（天賦球沒有扣）');if(!r.ok)return;rca('talent');toast(r.tier>1?'「'+(R.NEW[id]||SK[id]).name+'」升到第 '+r.tier+' 階':'學會「'+(R.NEW[id]||SK[id]).name+'」'+(SK[id]?'：'+put(id):''));hbRender()},
   state(){const L=swap(),on=L?.on||0;return{g:grow(),stats:growStats(),d:D,gear:GEAR,hand:L?L.kind():'sw',old,slot,live,on:EN.on?ENCH[EN.on].id:'',extra:extra(),readOnly:skillReadOnly()||!GROW.core,
    cooldown:(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut),bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});

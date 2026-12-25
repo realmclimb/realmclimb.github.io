@@ -613,7 +613,7 @@ body[data-ui] #skBar .sk.item.none { filter:none }
 body[data-ui]:has(#rcPanel.bag:not([hidden])) #skBar { z-index:82 }
 body:has(#skBar.on) #rcPanel.bag { max-height:calc(100vh - 66px - var(--skbar-top,150px)) }
 #hbGhost { position:fixed; z-index:83; width:46px; height:46px; margin:-23px 0 0 -23px; pointer-events:none; border-radius:8px; overflow:hidden; box-shadow:0 0 14px #f6c45a; opacity:.9 }
-#hbGhost .ic { position:absolute; inset:0; background:url(../../ui/skills.png?v=9c6a1c542e) no-repeat; background-size:2700% 100% }
+#hbGhost .ic { position:absolute; inset:0; background:url(../../ui/skills.png?v=09800dd0fd) no-repeat; background-size:2700% 100% }
 #hbGhost .ic.it { background:#151a24; display:flex; align-items:center; justify-content:center }
 #hbGhost .ic.it svg { width:80%; height:80% }
 /* 技能窗須讓出整排落點，且關閉鍵不能被任務卡遮住。 */
@@ -634,7 +634,7 @@ body:has(#skBar.on) #rcPanel.bag { max-height:calc(100vh - 66px - var(--skbar-to
 #skWin .row em.lack { margin-left:8px; font-style:normal; color:#ffcf9a }
 #skWin .body { overflow:auto; padding:4px 12px 6px; display:grid; gap:6px }
 #skWin .row { position:relative; display:grid; grid-template-columns:48px 1fr auto; align-items:center; gap:10px; padding:6px 8px; border-radius:9px; background:#ffffff0c; border:1px solid transparent }
-#skWin .row .ic { position:relative; display:block; width:48px; height:48px; border-radius:8px; background:url(../../ui/skills.png?v=9c6a1c542e) no-repeat; background-size:2700% 100% }
+#skWin .row .ic { position:relative; display:block; width:48px; height:48px; border-radius:8px; background:url(../../ui/skills.png?v=09800dd0fd) no-repeat; background-size:2700% 100% }
 #skWin .row .ic.it { background:#151a24; display:flex; align-items:center; justify-content:center }
 #skWin .row .ic.it svg { width:78%; height:78% }
 #skWin .row:not(.got) .ic { filter:grayscale(1) brightness(.55) }
