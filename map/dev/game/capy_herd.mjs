@@ -142,6 +142,7 @@ export function capyHerd(world, random = Math.random) {
     return Math.abs(angle(h - m.head)) < 0.001
   }
   function move(m, h, d, dt) {
+    if(m.cb.skillFx && m.cb.st==='roam')d*=globalThis.__cast20?.slow?.speed(m)??1
     const p = point(m, h, d)
     if (!clear(m, p.X, p.Y, m.head)) return false
     m.X = p.X

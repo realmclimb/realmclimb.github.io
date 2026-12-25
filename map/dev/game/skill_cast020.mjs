@@ -1,5 +1,6 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+import { staffSlow } from './staff_slow.mjs'
 import { withStaff } from '../render/fx_staff.mjs'
 import { withWave } from "../render/fx_gs_wave.mjs"
 import { withLunge } from "../render/fx_gs_lunge.mjs"
@@ -215,7 +216,7 @@ export function createCaster(host, data) {
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
-  return { ready, cast, step, late() { late(); flush() }, clip, contact,
+  return { slow:staffSlow, ready, cast, step, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }

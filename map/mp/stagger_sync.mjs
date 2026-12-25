@@ -86,7 +86,7 @@ export function directRow(n, me, ordinary, blades) {
 
 // 每擊帶未套破綻和必暴兩種最終取整傷害。天生暴擊、反擊等已在出手端擲一次。
 // 主控依收到這一刀前的狀態選值，隨後才處理推條、一般打斷和擊退。
-export function settleStrikes(m, who, row, world, damage, feedback, blades) {
+export function settleStrikes(m, who, row, world, damage, feedback, blades, accepted) {
   const n = m.net, c = m.cb, [, , base, seq, hits] = row
   if (!uint(seq) || !Array.isArray(hits) || hits.length > 64) return
   const fx = Array.isArray(blades) && blades[0] === n.gen && blades[1] === seq && blades.length === hits.length + 2
@@ -109,6 +109,7 @@ export function settleStrikes(m, who, row, world, damage, feedback, blades) {
     n.accepted.set(who, seq + i + 1)
     damage(m, who, d)
     if (c.hp > 0) {
+      accepted?.(seq+i+1)
       c.vx += vx
       c.vy += vy
       if (!sharedPoise(world, m, force, P, T) && !(c.pz?.stun > 0) &&
