@@ -4,7 +4,7 @@ def check(key,src,s,quick=False):
     A=actor(src,s)
     j=json.loads((src/(key.upper()+s+'.json')).read_text())
     get=reader(A,j,key.upper())
-    height=sole_fn(A);ref=height(floor(A))
+    height=sole_fn(A);ref=height(Actor(src,'st',s).W0)
     audit=Audit(A)
     A.grip['trial-sword']=A.grip['trial-staff']
     audit.gear={'trial-sword':p@l[:3,:3].T+l[:3,3] for p,c,t,b,l,k in A.model.rigid if k=='STA'}
@@ -38,7 +38,8 @@ def check(key,src,s,quick=False):
         if not quick:assert not bad and wrist<=19.5 and gap<=15 and slip<=6 and max(err)<=5 and low>=-5 and turn<=50
     if not quick:
         frames=[0,round(hit*.5),hit-3,hit,hit+3,round((hit+n)/2),n]
+        if key=='st_chain': frames=[0,12,18,23,25,30,38,51]
         cells=[picture(A,get(t),view=v,size=(309,334),dist=7.4,at=(0,1.05,.25),text=f'{s} {t}') for v in [(0,5),(81,8),(165,10)] for t in frames]
-        ras.grid(cells,7).save('dev/docs/skills020/'+key+'/'+s+'.jpg',quality=91)
+        ras.grid(cells,len(frames)).save('dev/docs/skills020/'+key+'/'+s+'.jpg',quality=91)
 if __name__=='__main__':
     check(sys.argv[1],Path(sys.argv[2]),sys.argv[3],len(sys.argv)>4)
