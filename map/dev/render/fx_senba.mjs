@@ -81,6 +81,13 @@ function gild(T,parent){
   const giant=[0,0,1024,640],open=[0,640,384,384],mail=[384,640,320,320],star=[704,640,320,320]
   function print(p,[u,v,w,h],size,a,k,dx=0,dy=0){
     const c=Math.cos(a),s=Math.sin(a)
+    if(day&&u===0&&v===640)for(let j=0;j<8;j++){
+      const t=j*Math.PI/4
+      for(const [x,y] of corners){
+        const X=x*size*.5,Y=y*size*.5*h/w
+        put(p,amber,day*k,-2-(u+.5+(w-1)*(1+x)*.5)/1024,-2-(v+.5+(h-1)*(1-y)*.5)/1024,dx+X*c-Y*s+.023*Math.cos(t),dy+X*s+Y*c+.023*Math.sin(t))
+      }
+    }
     for(const [x,y] of corners){
       const X=x*size*.5,Y=y*size*.5*h/w
       put(p,white,k,-2-(u+.5+(w-1)*(1+x)*.5)/1024,-2-(v+.5+(h-1)*(1-y)*.5)/1024,dx+X*c-Y*s,dy+X*s+Y*c)
@@ -93,7 +100,8 @@ function gild(T,parent){
     const a=off(p,x*w,y*w,z*w),d=off(p,-x*w,-y*w,-z*w),l=off(q,x*b,y*b,z*b),u=off(q,-x*b,-y*b,-z*b)
     put(a,c,k,0,-1);put(d,c,k,0,1);put(l,c,e,0,-1);put(d,c,k,0,1);put(u,c,e,0,1);put(l,c,e,0,-1)
   }
-  function edge(l,r){beam(l,r,.034,.017,ink,.96)}
+  const amber=new T.Color(0x733710)
+  function edge(l,r){beam(l,r,.034+.035*day,.017+.027*day,day>.5?amber:ink,.96)}
   function trail(path,k,fire){
     for(let m=fire?-1:0;m<=(fire?1:0);m++){
       for(let i=1;i<path.length;i++){
@@ -189,6 +197,11 @@ function gild(T,parent){
     if(b<0)return
     if(x<.5)for(const [u,v] of corners)put(p,sky,.46*(1-ease(x/.5)),-6,0,u*60,v*45)
     glow(off(ground,0,-.01,0),6,6,ash,.7*k,true)
+    if(day){
+      glow(ground,9,9,ash,.93*k*day,true)
+      glow(ground,6.7,6.7,amber,.73*f*day,true)
+      glow(ground,4.9,4.9,gold,.96*f*day,true)
+    }
     behind=true
     glow(ground,2.42,2.28,cream,f)
 
@@ -200,14 +213,19 @@ function gild(T,parent){
 
     for(let i=0;i<7;i++){
       const a=i*2.4,tip=polar(p,a,(1.07+.92*Math.abs(Math.sin(i)))*rise,rise*(i%5-.62))
+      if(day){
+        beam(ground,tip,.52,.11,amber,day*f,.23*f*day)
+        beam(ground,tip,.41,.07,gold,day*f,.17*f*day)
+      }
       beam(ground,tip,.28,.038,day>.5?ink:gold,f,0)
-      beam(ground,tip,.14,.016,white,f,.18*f)
+      beam(ground,tip,.14+.085*day,.016+.022*day,white,f,.18*f)
       glow(tip,.125,.22,gold,f*.94)
     }
     behind=false
-    glow(ground,2.24,2.28,white,k*.81,true)
+    glow(ground,2.24+day,2.28+day,white,k*.81,true)
     const radius=C.burstR*(1-(1-clamp(x/.48))**3)
-    const wave=1-ease((x-.34)/.28)
+    const end=q.t+C.fly>=C.dur-.61
+    const wave=end?1-ease((x-.34)/.63):1-ease((x-.34)/.28)
     if(wave&&radius>.24){
       halo(ground,radius,wave,x,1,.24)
       halo(ground,radius-.16,wave*.75,-x,1,.085)
@@ -222,7 +240,14 @@ function gild(T,parent){
       const dy=1.6+.54*(i%3)+x*(2.1+i%4-4.5*x)
       print(ground,i%3?mail:giant,(i%3?.55:.81)*u,.45*Math.sin(a*3),k,dx,dy)
     }
-    print(off(ground,0,1.83+.85*h,0),giant,3.28*rise,0,1-ease((x-.45)/.6))
+    const lift=end?ease((x-.36)/.6):0
+    print(off(ground,0,1.83+.85*h+lift*1.18,0),giant,3.28*rise*(1-.35*lift),0,end?1-ease(lift/.83):1-ease((x-.45)/.6))
+    if(lift)for(let i=0;i<24;i++){
+      const a=i*2.4,r=.09+lift*.34
+      const page=polar(ground,a,(.32+1.51*lift)*Math.sin(i*7),2.58+lift*(.65+.43*(i%5)))
+      const alpha=Math.sin(lift*Math.PI)
+      print(page,mail,r,a+lift*3.6,alpha,Math.cos(a)*(.87+lift),0)
+    }
   }
   function marks(s,C){
     for(const k of s.cranes){
@@ -270,7 +295,7 @@ function gild(T,parent){
     if(n)for(const a of [pos,col,style]){a.updateRange.count=n*a.itemSize;a.needsUpdate=true}
     n=0
   }
-  return {edge,rite,glow,trail,gather,marks,finish,sun,gold,dispose(){g.dispose();mat.dispose();if(atlas&&!--users){atlas.dispose();atlas=null}}}
+  return {edge,rite,strike,glow,trail,gather,marks,finish,sun,gold,dispose(){g.dispose();mat.dispose();if(atlas&&!--users){atlas.dispose();atlas=null}}}
 }
 
 // 預烘的紙面同批畫，只有翼根和封口轉動。所有位置為場景公尺。
@@ -361,11 +386,26 @@ export function letterFlock(T,scene,C){
       shell.material.opacity=.61*ease(t/.23)*(1-ease((t-C.dur+.38)/.38))
     }
   }
-  const folds=[0xbcbac7,0x808295,0x867f92,0x554e69].map(c=>new T.Color(c))
-  function frame(p,yaw,s,pre,actor){
+  const folds=[0xbcbac7,0x808295,0x615971,0x322942].map(c=>new T.Color(c))
+  // 只留落點、落地高度和時刻。不保留怪物、施法狀態或命中回呼。
+  let tail=null
+  function frame(p,yaw,s,pre,actor,dt=0){
     count=0
     const t=s?.t??pre
-    if(t==null||s&&!s.active){mesh.visible=false;rim(null,0);return}
+    if(s&&s.t>=C.dur&&dt>0&&!tail){
+      const q=s.cranes.find(k=>k?.landed&&k.burst&&k.t+C.fly>=C.dur-.61)
+      if(q)tail={landed:q.landed.clone(),burst:true,t:q.t,m:{cb:{h:q.m.cb.h}},clock:s.t}
+    }else if(tail&&dt>0&&(s?.t>=C.dur||!s&&pre==null))tail.clock=s?.t??tail.clock+dt
+    else tail=null
+    if(t==null||s&&!s.active||tail){
+      mesh.visible=false;rim(null,0)
+      if(tail&&tail.clock<C.dur+.6){
+        foil.strike(tail,tail.clock-tail.t-C.fly,C)
+        foil.finish((tail.clock-C.dur)/.6)
+        g.setDrawRange(0,0);mesh.visible=mesh.children[0].visible
+      }else tail=null
+      return
+    }
     const hour=globalThis.__gameTime?.hour
     const day=Number.isFinite(hour)?1-nightness(hour):0
     for(let i=0;i<2;i++)colors[1+i].copy(folds[i]).lerp(folds[i+2],day)
@@ -459,7 +499,7 @@ export function letterFlock(T,scene,C){
       stamp('bird',point,scale,a,tilt,roll)
       for(const side of [-1,1])stamp('wing',point,scale,a,tilt,roll,side,wing)
     }
-    foil.finish((t-C.dur+.17)/.17);g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
+    foil.finish(s?.cranes.some(k=>k?.burst&&k.landed&&k.t+C.fly>=C.dur-.61)?0:(t-C.dur+.17)/.17);g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
     if(count)pos.needsUpdate=col.needsUpdate=true
   }
   return {frame,launch,dispose(){rim(null,0);scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
@@ -520,7 +560,7 @@ export function peerLetters(T,scene,C,peers,now=letterStart){
   function step(dt){
     for(const [id,s] of live){
       s.t+=dt
-      if(s.t>=C.dur+C.fly||peers()?.get(id)!==s.actor||!s.actor.g?.visible||s.actor.anim?.n==='Death_A'){
+      if(s.t>=C.dur+(s.cranes.some(k=>k?.burst&&k.landed&&k.t+C.fly>=C.dur-.61)?.6:C.fly)||peers()?.get(id)!==s.actor||!s.actor.g?.visible||s.actor.anim?.n==='Death_A'){
         s.fx.dispose();live.delete(id);continue
       }
       for(const k of s.cranes){
@@ -531,7 +571,7 @@ export function peerLetters(T,scene,C,peers,now=letterStart){
         k.landed=k.m.g.position.clone();k.landed.y+=k.m.cb.h||.6
         k.burst=s.cranes.filter(q=>q?.landed&&q.key===k.key).length%C.burstEvery===0
       }
-      s.fx.frame(s.actor.g.position,s.actor.f,s,null,s.actor.g)
+      s.fx.frame(s.actor.g.position,s.actor.f,s,null,s.actor.g,dt)
     }
   }
   return {read,step}

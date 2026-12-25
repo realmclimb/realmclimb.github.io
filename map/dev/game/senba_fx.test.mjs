@@ -153,7 +153,7 @@ test('迴信｜雙環書寫、世界空間封口翻轉、四公尺外緣與護�
   fx.dispose()
 })
 
-test('千羽迴信｜巨鶴正面展翼，外飛信封避開目標中線，結束前柔退',()=>{
+test('千羽迴信｜巨鶴正面展翼，外飛信封避開目標中線，結束時保留餘光，之後只退畫面',()=>{
   const scene=new T.Scene(),fx=letterFlock(T,scene,V2.senba)
   const m={g:new T.Group(),cb:{h:.8}},p=new T.Vector3()
   const g=scene.children[0].children[0].geometry
@@ -167,6 +167,7 @@ test('千羽迴信｜巨鶴正面展翼，外飛信封避開目標中線，結�
     for(let i=0;i<g.drawRange.count;i++){
       if(b.getX(i)<-3||b.getX(i)>-2)continue
       if(b.getY(i)<-2.625){
+        if(v.getY(i)>2.2)continue // 展翼後從高處脫離的信紙，另測壽命
         assert.ok(Math.abs(b.getZ(i))>.75)
         envelopes++
       }else if(v.getY(i)>2.2&&Math.abs(b.getZ(i))>1.5){
@@ -178,7 +179,24 @@ test('千羽迴信｜巨鶴正面展翼，外飛信封避開目標中線，結�
     return alpha
   }
   assert.ok(sample(7.87)>.65)
-  assert.ok(sample(7.99)<.035)
+  assert.ok(sample(7.99)>.95)
+  s.active=false;s.t=8
+  fx.frame(p,0,s,null,null,1/60)
+  const top=()=>{
+    let high=0
+    for(let i=0;i<g.drawRange.count;i++)if(g.attributes.brush.getX(i)<-2&&g.attributes.dye.getW(i)>.1)high=Math.max(high,g.attributes.position.getY(i))
+    return high
+  }
+  const y=top()
+  assert.ok(y>2.5)
+  fx.frame(p,0,null,null,null,.21)
+  assert.ok(top()>y+.1)
+  assert.equal(scene.children[0].geometry.drawRange.count,0)
+  fx.frame(p,0,null,null,null,.38)
+  assert.ok(scene.children[0].visible)
+  for(let i=0;i<g.drawRange.count;i++)assert.ok(g.attributes.dye.getW(i)<.035)
+  fx.frame(p,0,null,null,null,.02)
+  assert.ok(!scene.children[0].visible)
   fx.dispose()
 })
 
