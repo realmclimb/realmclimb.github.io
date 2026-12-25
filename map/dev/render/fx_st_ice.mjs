@@ -46,19 +46,33 @@ export function iceSpear(B,s){
   const f=q?Math.PI-q.dir:yaw
   const b=t<0?V().copy(tip):polar(p,d,f,1.14)
   const along=(l,x,y)=>polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y)
-  // 霧團朝鏡頭，粒子沿飛行軸滯留，越遠越散。
-  const right=V().crossVectors(B.eye,V(0,1)).normalize(),up=V().crossVectors(right,B.eye)
-  const N=9+tier*3
-  for(let i=0;i<N;i++){
-    const a=i*2.39996,u=((c.t*2.6+i*.618)%1),x=Math.sin(a)*u,y=Math.cos(a)*u
-    const m=along(1.12+1.85*u,.38*x,.35*y+.12*u*u)
-    const radius=k*(.15+.32*u),alpha=.6*Math.sin(Math.PI*u)**.6*(1-u*.57)
-    const edge=j=>V().copy(m).addScaledVector(right,radius*Math.cos(j*B.tau/10)).addScaledVector(up,radius*.73*Math.sin(j*B.tau/10))
-    for(let j=0;j<10;j++){
-      B.vertex(m,i%3?0xa5edff:0x50a6ff,alpha)
-      B.vertex(edge(j),0x399efa,0);B.vertex(edge(j+1),0x399efa,0)
+  // 霧從晶肩往後展開，保留施法者到杖尖的淨空。靠鏡頭看也沒有分立的霧片。
+  const length=Math.min(2.08,d-2.25)
+  if(t>=0 && length>0){
+    const axis=V(Math.sin(f),0,Math.cos(f))
+    const cross=V().crossVectors(B.eye,axis).normalize()
+    const n=14+tier*4,opacity=Math.min(1,length/.59)
+    let prev
+    for(let i=0;i<=n;i++){
+      const u=i/n,phase=c.t*6+u*4.7
+      const v=along(1.08+length*u,.035*Math.sin(phase),.06*Math.cos(phase)+.08*u)
+      const w=(.148+.185*u)*(1-u*u)**.62
+      const a=.51*opacity*Math.sin(Math.PI*Math.sqrt(u))**1.45
+      const at=k=>V().copy(v).addScaledVector(cross,w*k)
+      const row=[at(-1.34),at(-.5),v,at(.5),at(1.34)]
+      if(prev)for(let j=0;j<4;j++){
+        const A=prev.row[j],C=prev.row[j+1],E=row[j+1],F=row[j]
+        const shade=(x,j,m)=>B.vertex(x,j===2?0xcdfaff:0x69c6ff,m*(j===2?1:j===0||j===4?0:.47))
+        shade(A,j,prev.a);shade(C,j+1,prev.a);shade(E,j+1,a)
+        shade(E,j+1,a);shade(F,j,a);shade(A,j,prev.a)
+      }
+      prev={a,row}
     }
-    streak(along(1.24+1.64*u,.58*x,.64*y),along(1.38+1.7*u,.60*x,.68*y),k*.021,0xffffff,1-u*u)
+    for(let i=0;i<7+3*tier;i++){
+      const u=(c.t*2.4+i*.618)%1,a=i*2.39996,r=.08+.21*u
+      const v=along(1.09+u*length,r*Math.sin(a),r*Math.cos(a))
+      streak(v,polar(v,-.058,f,.015),.013,0xecffff,opacity*Math.sin(Math.PI*u)**2)
+    }
   }
   // 八稜有肩、長尖與不等長的斷口。剔除背面，避免背稜疊亮迎光切面。
   const rim=(i,r,l)=>along(l,r*Math.sin(i*B.tau/8+.16),r*Math.cos(i*B.tau/8+.16))
