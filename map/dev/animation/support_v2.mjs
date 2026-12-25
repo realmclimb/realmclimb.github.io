@@ -88,7 +88,7 @@ export function support(T, skin, human) {
     dx = dz = lift = rate = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8, soft = false) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8, soft = false, stride = false, visual) {
     if (steps) {
       steps[0].set(0, 0, 0)
       steps[1].set(0, 0, 0)
@@ -134,6 +134,7 @@ export function support(T, skin, human) {
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
     const was = lift
     lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : fall)), 0.002 - low))
+    if(stride && ramp && contact)lift=Math.max(-.11,Math.min(.55,.002-low))
     // soft：後面還有守門層會把陷地的那隻腳自己屈起來，整隻就不用一格頂上去，升降的速度慢慢變
     if (soft && dt > 0) {
       rate += Math.max(-dt * 20, Math.min(dt * 20, ((lift - was) * 0.4) / dt - rate))
@@ -152,7 +153,10 @@ export function support(T, skin, human) {
         z += (p.z - s.z) * a
         weight += a
       }
-      if (steps && valid && plant && gap <= 0.02 && s.gap <= 0.02) {
+      if(stride && valid && plant){
+        const b=steps[s.side], high=Math.max(gap,s.gap)
+        if(high<.012 && (!b.y || high<b.y))b.set(p.x-s.x,high||1e-9,p.z-s.z)
+      }else if (steps && valid && plant && gap <= 0.02 && s.gap <= 0.02) {
         const b = steps[s.side]
         b.x += p.x - s.x
         b.z += p.z - s.z
@@ -178,14 +182,23 @@ export function support(T, skin, human) {
     // 上面量到的是鎖腳位移前的坡高。沿坡挪腳後在同一承重點補回高度差，
     // 不累積到下一格，也不讓平地、跳躍或板下的角色被拉到板面。
     let rise = 0
-    if (ramp && contact) {
+    if ((ramp || (stride && floor)) && contact) {
       const { x, z } = contact
-      rise = ramp(x + dx, z + dz) - ramp(x + oldX, z + oldZ)
+      rise = floor(x + dx, z + dz) - floor(x + oldX, z + oldZ)
+    }
+    // 下坡重力尚未追上坡面，鎖點後再按最後的位置檢查鞋底，不移動碰撞中心。
+    if(visual){
+      for(const {p} of samples)if(p.y+lift<.25){
+        const x=p.x+dx,z=p.z+dz
+        const h=ramp ? ramp(p.x+oldX,p.z+oldZ) : height
+        rise=Math.max(rise,Math.min(.06,.002+visual(x,z)-h-p.y-lift))
+      }
     }
     offset.set(dx, lift + rise, dz).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale)
     model.position.add(offset)
     if (steps) for (const b of steps) {
-      if (b.y < 4) b.set(0, 0, 0)
+      if(stride && b.y)b.set(b.x+dx-oldX,1,b.z+dz-oldZ)
+      else if (b.y < 4) b.set(0, 0, 0)
       else b.set(b.x / b.y + dx - oldX, 1, b.z / b.y + dz - oldZ)
     }
   }

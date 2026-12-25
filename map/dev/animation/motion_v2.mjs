@@ -205,7 +205,7 @@ function player(T, root, skin, floor) {
     root.position.copy(base)
     applied = false
   }
-  function sample(dt, P, c, name, v, enabled) {
+  function sample(dt, P, c, name, v, enabled, terrain) {
     canWade = enabled && !c.dead && !c.hop && !P.climb && P.onG
     shore = P.swim ? .36 : Math.max(0, shore - dt)
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
@@ -255,7 +255,7 @@ function player(T, root, skin, floor) {
     if (name === 'MH_WALK' && floor && hips && thighs[0] && thighs[1]) {
       const x = P.X - 600, z = 550 - P.Y
       const dx = .38 * Math.sin(P.head), dz = -.38 * Math.cos(P.head)
-      const pitch = Math.abs(P.y - floor(x, z)) < .01
+      const pitch = (terrain ?? (Math.abs(P.y - floor(x, z)) < .01))
         ? Math.atan(Math.max(0, (floor(x - dx, z - dz) - floor(x + dx, z + dz)) / .76)) : 0
       tilt = decay(tilt, Math.min(.38, pitch), 30, dt)
       if (tilt > .0001) {
@@ -401,10 +401,11 @@ function player(T, root, skin, floor) {
     // 收鎬期間調腿後再讓腳底找地。跑步轉待機則要保留落腳前的支撐點。
     const mining = !rolling && brake?.harvesting && (clipName === 'MH_IDLE0' || clipName === 'MH_IDLE')
     if (mining) brake.apply(dt, clipName, state, unoccupied)
-    feet.solve(group, root, dt, surface, height, planted, low, ramp, undefined, shore > 0 ? 1.5 : 2.8)
+    const stride = travel && walking && unoccupied && !!(ramp || terrain)
+    feet.solve(group, root, dt, surface, height, planted, low, ramp, undefined, shore > 0 ? 1.5 : 2.8, false, stride, walking && aligned && !terrain ? floor : null)
     if (!mining) brake?.apply(dt, clipName, state, unoccupied)
-    if (unoccupied && !ramp && !state.weaponFX && travel) {
-      gait?.apply(dt, group, feet.steps, 0, travel, runningTurn > 0, clipName === 'MH_WALK')
+    if (unoccupied && (!ramp || stride) && !state.weaponFX && travel) {
+      gait?.apply(dt, group, feet.steps, 0, travel, runningTurn > 0, clipName === 'MH_WALK', stride ? surface : null)
     } else if (unoccupied && !ramp && !state.weaponFX && /^(MH_IDLE0?|Idle)$/.test(clipName)) {
       gait?.settle(dt, group)
     } else gait?.reset()
@@ -647,11 +648,13 @@ function deckLegs(T, hips, thighs) {
       thigh.copy(b.position).applyQuaternion(hipQ)
       shin.copy(c.position).applyQuaternion(shinQ)
       goal.copy(start).add(thigh).add(shin)
-      goal.z *= 1 - .53 * Math.abs(pitch)
+      // 旋轉後維持水平跨度，足踝的高度交由坡角與腿長共同限制。
+      goal.z /= Math.cos(Math.max(-.8,Math.min(.8,pitch)))
       goal.applyQuaternion(slope)
       const span=(l+r-.002)**2-(goal.x-start.x)**2-(goal.z-start.z)**2
       h=Math.min(h,hips.position.y+goal.y-start.y+Math.sqrt(Math.max(0,span)))
     }
+    h-=Math.min(.06,Math.abs(pitch)*.09)
     for(const s of legs){
       const {a,b,c,l,r,start,goal,thigh,shin}=s
       start.y+=h-hips.position.y
