@@ -1,6 +1,7 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import { staffSlow } from './staff_slow.mjs'
+import {bows,bowTime,archery,remoteArchery} from './skill_bow020.mjs'
 import { withStaff } from '../render/fx_staff.mjs'
 import { withWave } from "../render/fx_gs_wave.mjs"
 import { withLunge } from "../render/fx_gs_lunge.mjs"
@@ -13,6 +14,7 @@ const createSkill020 = (T, scene, opts) => withStaff(withLunge(withWave(withFlur
 export const attachWave = (data,wave) => attachClip(data,wave,'GS_WAVE')
 export function attachClip(data, wave, name) {
   if (wave.fps !== data.fps || wave.parts.join() !== data.parts.join()) throw Error(name+' 骨架版本不合')
+  if(wave.motion)(data.motion??={})[name]=wave.motion
   const all = data.clips[name] = {}
   for (const sex of 'mf') {
     const src = wave.clips[name][sex], n = Math.ceil(data.fps * .15)
@@ -32,7 +34,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { iceSpear:staff('ST_ICE'), chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { ...bows, iceSpear:staff('ST_ICE'), chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -81,7 +83,19 @@ export function createCaster(host, data) {
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
   let out = null, flying = null
+  let rig, currentBow, pending=[]
+  const point=()=>[P.X,host.hero().position.y,P.Y]
   function contact(m, grade, id) {
+    if(flying && bows[flying.id]){
+      const {hit,batch}=flying, i=flying.id==='bowRain'?flying.i-1:hit.i
+      rig.fx.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite})
+      if(batch?.rows && m.net && batch.rows.length<16){
+        const {time,S}=batch.c
+        const when=time.at+(S.delay||0)+(flying.d||0)/(S.shape.speed||1)+(i||0)*time.gap
+        batch.rows.push([m.net.id,m.net.gen,grade,Math.round(when*1000),i||0])
+      }
+      return
+    }
     if(id) fx.staffContact?.(id,m)
     const batch = flying ? flying.batch : out
     if (batch?.rows && m.net && batch.rows.length < 16)
@@ -90,6 +104,15 @@ export function createCaster(host, data) {
   function flush() {
     if (!out) return
     const { c, rows } = out
+    if(bows[c.id]){
+      if(!live){
+        if(out.cut&&!out.fired)host.visual(c.id,c.cast,2,0)
+        out.closed=true
+        sendArrows(out)
+        out=null
+      }
+      return
+    }
     if (rows && (!queue.length || c.id==="chainBolt") && (!live || c.hits >= c.S.n)) {
       if (rows.length) host.visual(c.id, c.cast, 1, rows)
       out.rows = null
@@ -99,10 +122,30 @@ export function createCaster(host, data) {
       out = null
     }
   }
+  function sendArrows(batch){
+    if(batch?.closed && batch.rows.length && !W.shots.some(q=>q.batch===batch)){
+      host.visual(batch.c.id,batch.c.cast,1,batch.rows)
+      batch.rows=[]
+    }
+  }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir)=>host.move(ds,dir), place: () => false,
     cue(name, c, d) {
+      if(bows[c.id]){
+        if(name==='shot'||name==='mark'){
+          d.first=Math.max(0,c.t-c.time.at-(d.hit?.i||0)*c.time.gap)
+          d.batch=out
+          if(out){
+            out.fired=true
+            if(c.S.move||name==='mark')host.visual(c.id,c.cast,3,[Math.round(d.x*100),Math.round(d.y*100)])
+            if(c.S.hold)host.visual(c.id,c.cast,3,Math.round(Math.min(c.held,3)*1000))
+          }
+          pending.push({name,c,d})
+          if(name==='mark')out=null
+        }
+        return
+      }
       if (name === 'mark') {
         // 第一格只吃出手之後的餘時。落點固定後不再送中斷，事件仍至多三筆。
         d.first = Math.max(0,c.t-c.time.at)
@@ -173,6 +216,11 @@ export function createCaster(host, data) {
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
     out = host.visual?.(id, c.cast, 0, Math.round(c.time.k * 1000)) ? { c, rows: [] } : null
+    if(bows[id]){
+      rig??=archery(host)
+      currentBow=c
+      rig.fx.start(id,c.cast,point())
+    }
     owner = host.root(); host.name(S.name); host.hold(name, 0); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
@@ -194,20 +242,32 @@ export function createCaster(host, data) {
       q.first=null
       if (!q.over) continue
       W.shots.splice(j,1)
-      if (q.batch?.rows.length) host.visual(q.id,q.hit.cast,1,q.batch.rows)
+      if(bows[q.id])sendArrows(q.batch)
+      else if (q.batch?.rows.length) host.visual(q.id,q.hit.cast,1,q.batch.rows)
     }
   }
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    R.stepCast(c, dt, W); advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, bows[c.id]?bowTime(c):R.clipTime(c))
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
   // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
-    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); fx.interrupt(); live = null }
+    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
+    if(rig){
+      const c=currentBow
+      if(c&&owner!==host.root()){rig.dispose();rig=null;currentBow=null;pending=[]}
+      else {
+        const pose=c&&rig.pose(host.root(),point(),data.motion[READY[c.id].clip],bowTime(c),gdt)
+        for(const e of pending)rig.fx[e.name](e.c.cast,e.d,pose)
+        pending.length=0
+        if(c&&c!==live){rig.hide();currentBow=null}
+        rig.fx.update(gdt,currentBow?pose:null)
+      }
+    }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
     const hand = host.hand(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
@@ -216,7 +276,7 @@ export function createCaster(host, data) {
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
-  return { slow:staffSlow, ready, cast, step, late() { late(); flush() }, clip, contact,
+  return { slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
@@ -243,6 +303,10 @@ export function receiver(host, data, now = () => performance.now()) {
     if (!clips.has(r.root)) clips.set(r.root, clipsOf(T, data, r.root, r.g, r.sex))
     const clip = clips.get(r.root).find(q => q.name === G.clip)
     if (!clip) return
+    if(bows[id]){
+      r.show20=remoteArchery(host,r,clip,data.motion[G.clip],serial,id,at,arg/1000,mobs,old)
+      return
+    }
     old?.dispose()
     const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg, castMul: arg / 1000 })
     const c = { id, S, time, t: 0, over: false }
