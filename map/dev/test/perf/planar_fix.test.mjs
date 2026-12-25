@@ -112,6 +112,7 @@ const picker = new Function('THREE', 'camera', 'waterAt', [
   section('const waterLook=', 'const waterBase='),
   section('function setTide(t,quiet)', '\n\n'),
   'let drops=0;function swapDrop(){drops++}',
+  'const CB={},afterAction=()=>{};',
   section('function teleport(X,Y,', '\n\n'),
   'return {pick:waterMat.userData.level,setTide,teleport,drops:()=>drops}',
 ].join('\n'))

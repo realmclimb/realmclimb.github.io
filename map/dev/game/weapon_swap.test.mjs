@@ -188,7 +188,7 @@ test('收招前先按的換手：開視窗、改裝備、對話、過場、敲�
 })
 test('傳送會取消預約的換手；瞬身是招式，收完照樣換', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
-  const f = Function('let gone=0;const swapDrop=()=>{gone++};' + html.match(/function teleport\(X,Y[^{]*\{(?:if\([^)]*\)swapDrop\(\);)?/)[0] + '}teleport(1,2);const a=gone;teleport(1,2,1);return[a,gone]')
+  const f = Function('let gone=0,CB={};const swapDrop=()=>{gone++},afterAction=()=>{};' + html.match(/function teleport\(X,Y[^{]*\{(?=if\(!same\))[\s\S]*?(?=\/\*)/)[0] + '}teleport(1,2);const a=gone;teleport(1,2,1);return[a,gone]')
   assert.deepEqual(f(), [1, 1]); const at = src.indexOf("id==='blink'){const tg="), cast = src.slice(at, at + 1200); assert.ok(at > 0); assert.match(cast, /teleport\(bx,by,1\)/); assert.match(cast, /teleport\(P\.X\+fx\*6,P\.Y\+fy\*6,1\)/)
 })
 test('另一把還沒備妥：手上那把不收下去，照常能出招；按一次就記住，備妥立刻換；受擊、開視窗、改裝備就作廢', () => {
