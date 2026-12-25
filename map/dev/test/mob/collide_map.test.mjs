@@ -211,3 +211,62 @@ test('按住前進跑跳：單格位移不超過跑速 1.2 倍、脫困倒退不
   }
   assert.ok(n > 500 && back > 500, `${n} ${back}`); assert.deepEqual(fail, [])
 })
+// 12-25 Astra 第二輪：脫困的水平與垂直都由 heroFree 一處保證，任何格率一樣；退回中不能再跳；遠端看到的也平順
+const HV = 6.05   // 每秒 6 公尺
+test('脫困單格位移總保證：全部起點、15／30／60／144 格，升降不超過每秒 6 公尺（自己落下、上台階除外）', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = [], used = {}; w.WALKERS.length = 0
+  // 自己那一步（走、落下）做完、脫困還沒開始時的高度
+  const free = w.heroFree; let own = 0, act = false; const spy = Object.create(w, { heroFree: { value: dt => { own = P.y; const x = P.X, y = P.Y; free(dt); act = P.y !== own || P.X !== x || P.Y !== y } } })
+  const S = [['跳跑', 130, 414, 713, 18.8896], ...JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))]
+  S.forEach(([m, a, x, y, h], j) => { for (const fps of [15, 30, 60, 144]) {
+    const dt = 1 / fps, u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180), V = m === '走' || m === '跳走' ? 5.04 : m === '翻滾' ? 7.75 : 9.936; spawn(w, x, y, h); if (m[0] === '跳') jump(w)
+    for (let i = 0; i < fps * 3; i++) {
+      const y0 = P.y, X = P.X, Y = P.Y; tick(spy, u, v, i < fps * 1.5 ? V : 0, dt, m === '翻滾'); if (!act) continue
+      used[fps] = (used[fps] || 0) + 1; const hi = Math.max(own, y0 + HV * dt), lo = Math.min(own, y0 - HV * dt), g = w.gridH(P.X, P.Y)
+      if (P.y > hi + .002 && P.y > g + .002 || P.y < lo - .002) { fail.push(`${m} ${a} 度 (${x},${y},${h}) ${fps} 格 第 ${i} 格 高 ${y0.toFixed(2)}→${P.y.toFixed(2)}`); break }
+      if (P.y > y0 + HV * dt + .7) { fail.push(`${m} (${x},${y}) ${fps} 格 第 ${i} 格 一次升 ${(P.y - y0).toFixed(2)}`); break }
+      if (Math.hypot(P.X - X, P.Y - Y) > Math.max(11, V * 1.01 + 5) * dt + .003) { fail.push(`${m} (${x},${y}) ${fps} 格 第 ${i} 格 水平 ${Math.hypot(P.X - X, P.Y - Y).toFixed(2)}`); break }
+    }
+  } })
+  assert.ok([15, 30, 60, 144].every(f => used[f] > 500), JSON.stringify(used)); assert.deepEqual(fail, [])
+})
+test('退回中一直按跳：跳不起來，不能借脫困在半空再跳一次', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = []; let n = 0; w.WALKERS.length = 0
+  for (const [m, a, x, y, h] of [['跳跑', 130, 414, 713, 18.8896], ...JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))]) for (const fps of [30, 144]) {
+    const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); spawn(w, x, y, h); jump(w)
+    for (let i = 0; i < fps * 3; i++) {
+      tick(w, u, v, i < fps * 1.5 ? 9.936 : 0, 1 / fps); const go = !!F.go, up = P.y - w.landingFloor(P.X, P.Y, P.y, w.heroFloor(P.X, P.Y, P.y + .05)), vy = P.vy, on = P.onG
+      if (!go && up < .36) continue
+      n++; jump(w); if (P.vy > vy + 1) { fail.push(`(${x},${y},${h}) ${a} 度 ${fps} 格 第 ${i} 格 離地 ${up.toFixed(2)} 還能跳`); break }
+      P.vy = vy; P.onG = on
+    }
+  }
+  assert.ok(n > 2000, `只試到 ${n} 次`); assert.deepEqual(fail, [])
+})
+test('別人看到的退回也平順：照正式每秒 10 筆、延後 0.15 秒內插', { skip, timeout: 600000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = []; let n = 0; w.WALKERS.length = 0
+  const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j) }, num = k => +src.match(new RegExp('\\b' + k + ' *= *(\\d+)'))[1]
+  const { push, interp, NS } = new Function('NS', 'INTERP_MS', cut('function push(r', '/* 內插：') + cut('function interp(r', 'function playAnim') + 'return{push,interp,NS}')(num('NS'), num('INTERP_MS')), send = num('SEND_MS')
+  for (const [m, a, x, y, h] of [['跳跑', 130, 414, 713, 18.8896], ...JSON.parse(readFileSync(new URL('./stops.json', import.meta.url))).filter((_, i) => i % 3 === 0)]) for (const fps of [15, 60]) {
+    const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180), r = { hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) }; spawn(w, x, y, h); jump(w); let sent = -1e9, last = null, back = -1e9
+    for (let i = 0; i < fps * 3; i++) {
+      const t = i * 1000 / fps; if (F.go?.back) back = t; tick(w, u, v, i < fps * 1.5 ? 9.936 : 0, 1 / fps); if (t - sent >= send - 1) { push(r, Math.round(P.X * 100) / 100, Math.round(P.Y * 100) / 100, Math.round(P.y * 100) / 100, 0, t); sent = t }
+      interp(r, t); if (last && F.go?.back && t - back < 50) { n++; const up = r.h - last[1], flat = Math.hypot(r.x - last[0], r.y - last[2]); if (up > 6.4 / fps + .02 || flat > 11.2 / fps + .03) { fail.push(`(${x},${y},${h}) ${fps} 格 第 ${i} 格 升 ${(up * 100).toFixed(0)}、平移 ${(flat * 100).toFixed(0)} 公分`); break } }
+      last = [r.x, r.h, r.y]
+    }
+  }
+  assert.ok(n > 300, `只看到 ${n} 格`); assert.deepEqual(fail, [])
+})
+test('傳送、重生、上下繩、對話、上船、劇情移動、切換地點：腳印一定清掉', { skip }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE; w.WALKERS.length = 0
+  spawn(w, 469.5, 243, w.walkTop(469.5, 243, w.gridH(469.5, 243) + 1.5)); for (let i = 0; i < 30; i++) tick(w, 1, 0, 5.04); assert.ok(F.trail.length > 3)
+  P.X = 470; w.heroReset(); assert.deepEqual([F.trail.length, F.go, F.hold, F.t, F.rep, F.ex, F.eh], [0, null, null, 0, 0, P.X, P.y])
+  // 每個入口都要接到同一個函式；上船、劇情、重生、地圖切換都經過 teleport
+  const page = readFileSync(path.join(map, 'index.html'), 'utf8'), body = (a, b) => { const i = page.indexOf(a); assert.ok(i >= 0, a); return page.slice(i, page.indexOf(b, i)) }
+  assert.match(body('function teleport(X,Y){', '\nconst '), /P\.y=walkTop\(P\.X,P\.Y,999\)\}heroReset\(\)\}/, '傳送：找到空位之後才清')
+  assert.match(body('function useRope(){', '\nconst '), /heroReset\(\)/, '上繩'); assert.match(body('if(u>=1){P.climb=null', '\n'), /heroReset\(\)/, '下繩')
+  assert.match(body('TALKC.t=talkTarget()', '\n'), /heroReset\(\)/, '開始對話')
+  assert.match(page, /else\{teleport\(GROW\.home\[0\],GROW\.home\[1\]\)/, '重生'); assert.match(page, /teleport\(LP\[0\],LP\[1\]\)/, '切換地點'); assert.match(page, /teleport:\(X,Y\)=>teleport\(X,Y\)/, '劇情')
+  const story = readFileSync(path.join(map, 'dev/game/hidden_game.mjs'), 'utf8'); assert.match(story, /ctx\.teleport\(T\.ferry_far/, '上船')
+  assert.equal((page.match(/P\.X=(?!=)/g) || []).length, 13, '多了一處直接改玩家位置：確認要不要清腳印')
+})

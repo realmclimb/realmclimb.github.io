@@ -1579,7 +1579,7 @@ const rockMask=new Map();
 const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=a1574c1ad3'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=5c9f31e109'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
@@ -9167,7 +9167,7 @@ if('ontouchstart' in window){
 document.getElementById('tJump').onclick=()=>jump();
 {const tb=(id,dn,up)=>{const b=document.getElementById(id);b.addEventListener('touchstart',e=>{e.preventDefault();dn()},{passive:false});if(up)for(const type of ['touchend','touchcancel'])b.addEventListener(type,e=>{e.preventDefault();up()},{passive:false})};
  tb('tAtk',()=>cbPress('atk'));tb('tLck',()=>lockToggle());tb('tHvy',()=>cbPress('heavy'),()=>cbPress('heavyUp'));tb('tDge',()=>cbPress('dodge'));tb('tBlk',()=>cbPress('block'),()=>cbPress('unblock'))}document.getElementById('tUse').onclick=()=>useE();
-function jump(){if(CB.atk||CB.cast||CB.dodge||CB.charge||CB.guard||CB.hurt||CB.stun>0||CB.dead)return;if(P.onG&&!P.climb&&!P.swim){const jc=JUMP_ST*(D.stCost||1);if(CB.st<jc){dmgNum(headPos(),'體力不足','warn');return}CB.st-=jc;if(CB.st<=0)CB.tired=true;CB.stDelay=Math.max(CB.stDelay,.8);   /* 12-16 製作人：跳躍要耗體力 */P.vy=JV0;P.onG=false;rca('heroJump');   /* 12-19 B1 起跳聲（原本沒有） */if(heroActs.MH_JUMP_START){JMP={st:'air',a:0,t:0};jumpPose(0)}else heroPlay('Jump_Full_Short',1.3)}}
+function jump(){if(CB.atk||CB.cast||CB.dodge||CB.charge||CB.guard||CB.hurt||CB.stun>0||CB.dead)return;if(P.onG&&!P.climb&&!P.swim&&heroJumpOk()){const jc=JUMP_ST*(D.stCost||1);if(CB.st<jc){dmgNum(headPos(),'體力不足','warn');return}CB.st-=jc;if(CB.st<=0)CB.tired=true;CB.stDelay=Math.max(CB.stDelay,.8);   /* 12-16 製作人：跳躍要耗體力 */P.vy=JV0;P.onG=false;rca('heroJump');   /* 12-19 B1 起跳聲（原本沒有） */if(heroActs.MH_JUMP_START){JMP={st:'air',a:0,t:0};jumpPose(0)}else heroPlay('Jump_Full_Short',1.3)}}
 // 12-14 主角 Meshy 跳躍（Astra T10 map/dev/out/hero_jump_plan.json）：高度交給遊戲物理，片段時間由上升進度、預估剩餘滯空時間與落地計時決定（原片 30 fps 格號 F）
 const JV0=6.2,JG=24;let JMP=null;
 function jumpHold(n,F,f0){hHold(n,(F-f0)/30,.06)}
@@ -9211,7 +9211,7 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
  const open=!!document.querySelector('.rcq-modal[open] :is(.rcq-go,.rcq-choice)')||!!(SHOP&&SHOP.npc&&npcNear);   /* 12-17：閒聊（rcq-chat 也有 rcq-go）、跟 NPC 交易也拉近 */
  if(open&&(!TALKC.t||!TALKC.open)){
   if(TALKC.t?.m)TALKC.t.m.g.rotation.y=TALKC.t.rot0;
-  TALKC.t=talkTarget()||{kind:'none'}
+  TALKC.t=talkTarget()||{kind:'none'};heroReset()
  }
  TALKC.open=open;
  TALKC.k=CL(TALKC.k+(open?dt:-dt)/.6,0,1);
@@ -9291,7 +9291,7 @@ function cliffCable(rp){
  return {line,length,move,fit}
 }
 function useRope(){if(!ropeNear||P.climb)return;const rp=ropeNear.rp,up=ropeNear.end==='a';const s=up?rp.a:rp.b,e=up?rp.b:rp.a;
- JMP=null;   /* 攀繩時 step() 走另一條分支，清不到跳躍狀態，在這裡清（Codex PR#34） */P.climb={cable:rp.cable,fromX:P.X,fromY:P.Y,distance:Math.hypot(P.X-s[0],P.Y-s[1]),sx:s[0],sy:s[1],sh:gridH(...s),ex:e[0],ey:e[1],eh:gridH(...e),t:0,up};P.climb.dur=Math.abs(P.climb.eh-P.climb.sh)/(up?4:6)+.6;toast(up?'攀繩上崖中…':'沿繩下崖中…')}
+ JMP=null;   /* 攀繩時 step() 走另一條分支，清不到跳躍狀態，在這裡清（Codex PR#34） */P.climb={cable:rp.cable,fromX:P.X,fromY:P.Y,distance:Math.hypot(P.X-s[0],P.Y-s[1]),sx:s[0],sy:s[1],sh:gridH(...s),ex:e[0],ey:e[1],eh:gridH(...e),t:0,up};P.climb.dur=Math.abs(P.climb.eh-P.climb.sh)/(up?4:6)+.6;heroReset();toast(up?'攀繩上崖中…':'沿繩下崖中…')}
 const MAXRISE=1.0;// 坡度上限 45°
 // 12-11 游泳：深度與門檻照游泳片段量出的數值（work/swim/swim_meta.json）；游泳速度 1.8 m/s（衝刺 ×1.38），蛙式片段設計速度 1.4 m/s
 const SW_D=1.078,SW_IN=1.108,SW_OUT=1.028,SWV=1.8;
@@ -9522,12 +9522,12 @@ function walkSlide(dx,dy,dt){
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
-const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
+const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
 // 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
 const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
 function heroFall(dt,g){
- HFREE.hold=null;if(HFREE.go?.back){P.vy=0;return}   // 沿來路退的時候，高度跟著腳印走，不往下掉
+ HFREE.hold=null;if(HFREE.go?.back||HFREE.go?.up&&HFREE.go.h>P.y){P.vy=0;return}   // 沿來路退、或正在慢慢抬上去（up）的時候，高度跟著目標走，不往下掉
  P.vy-=24*dt
  let ny=P.y+P.vy*dt
  if(P.vy>0&&(ny+CLEAR>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)||solidHit(P.X,P.Y,ny,undefined,1)&&!solidHit(P.X,P.Y,P.y,undefined,1)))P.vy=0
@@ -9571,6 +9571,11 @@ function freeExit(yb,fall,u,v){   // 有給 u,v：只找玩家正在推的那一
  }
  return null
 }
+// 腳印總長最多六公尺：每秒退三公尺，兩秒內一定退完
+function trailAdd(q){const T=HFREE.trail,n=T.length,p=T[n-1],o=T[n-2]
+ // 空中前後兩點之間的直線全空，中間那個就不用留（留得下更長的跳躍）；碰得到東西就照原路一步一步留
+ if(q.air&&p?.air&&o?.air&&!p.in&&!o.in&&Math.hypot(q.x-o.x,q.y-o.y)<.4&&[.25,.5,.75].every(k=>!solidHit(L(o.x,q.x,k),L(o.y,q.y,k),L(o.h,q.h,k),undefined,1)))T.pop()
+ T.push(q);let l=0;for(let i=T.length-1;i>0;i--)if((l+=Math.hypot(T[i].x-T[i-1].x,T[i].y-T[i-1].y))>6||T.length-i>63){T.splice(0,i);return}}
 // 空中的腳印：正下方直落到地都空著、落地站得住，就退到這裡放手落下，不必沿整段跳躍弧線浮回去。夾在半空超過 0.3 秒就不挑坡度，能直直掉下去就好
 function dropClear(q,seal){
  const g=heroFloor(q.x,q.y,q.h+.05),ws=waterAt(q.x,q.y),wet=ws-g>SW_IN,f=wet?ws-SW_D:g,far=HFREE.t>.3;if(!far&&f<=gridH(q.x,q.y)+.05&&slopeAt(q.x,q.y)>1.15||solidHit(q.x,q.y,f,wet?undefined:f,wet))return false
@@ -9584,17 +9589,46 @@ function trailExit(seal){const T=HFREE.trail;for(let i=T.length-1;i>=0;i--){cons
  if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
  return null}
 // 每格最後：下滑、推出挪了水平位置後，腳高跟上腳下的地面，不留到下一格
-function heroFree(dt){heroPush(dt);HFREE.ex=P.X;HFREE.ey=P.Y;const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}}
+// 總保證（每格唯一出口）：脫困造成的位移，水平加上自己跑的不超過每秒 11 公尺，垂直不超過每秒 6 公尺（約起跳速度）。
+// 超過就整段按比例縮短，沒走完的下一格接著走。以後新加的脫困走法都經過這裡，不必各自設限
+const HVUP=6
+function heroFree(dt){
+ const F=HFREE
+ // 從碼頭邊下水：身體往下沉會沉進樁子、岸壁，先停在上一格的高度（不算脫困位移，不打折），再往旁邊讓開
+ if(P.swim&&F.ok&&P.y<F.y&&solidHit(P.X,P.Y,P.y)&&(!solidHit(P.X,P.Y,F.y)||pinHit(P.X,P.Y,P.y)>pinHit(P.X,P.Y,F.y)+.02)){F.hold=P.y;P.y=Math.max(P.y,Math.min(F.y,F.eh))}
+ const x=P.X,y=P.Y,h=P.y;F.leg=null;heroPush(dt)
+ const a=P.X-x,b=P.Y-y,c=Math.max(P.y,gridH(P.X,P.Y))-h
+ if(a||b||c){
+  const own=Math.hypot(x-F.ex,y-F.ey),cap=own<2?Math.max(11*dt,own):1e9,up=HVUP*dt,hi=Math.max(h,F.eh+up),lo=Math.min(h,F.eh-up),g0=Math.max(hi,gridH(x,y));let k=1   // hi、lo：從上一格結束的高度算起
+  if(h+c>hi+1e-9)k=(hi-h)/c;else if(h+c<lo-1e-9)k=(lo-h)/c
+  while(k>.004&&(Math.hypot(x+a*k-F.ex,y+b*k-F.ey)>cap||gridH(x+a*k,y+b*k)>g0+1e-6))k*=.6
+  if(k<1){
+   if(k<=.004)k=0
+   const X=P.X,Y=P.Y,Z=h+c,q=F.leg
+   P.X=x+a*k;P.Y=y+b*k;P.y=h+c*k
+   if(q){   // 這一段還沒走完：把已經換到下一個腳印的退回來
+    if(F.go!==q){if(q.via&&F.go&&F.go.via===q.via)q.via.unshift({x:F.go.x,y:F.go.y,h:F.go.h});F.go=q}
+    if(q.h===undefined&&h+c>hi)F.go={x:X,y:Y,h:Z,on:1}
+    if(F.go.h>P.y)F.go.up=1   // 要抬腳才站得上的：改成連高度一起慢慢上去
+   }
+  }
+ }
+ F.ex=P.X;F.ey=P.Y
+ const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}
+ F.eh=P.y
+}
+// 傳送、重生、上下繩、開始對話、上船、劇情移動、切換地點共用：腳印和脫困狀態全部重新算
+function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=0;F.trail.length=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
+// 可不可以起跳：正在脫困、或腳下其實沒踩到東西，都不行（不能借脫困在半空再跳一次）
+function heroJumpOk(){return !HFREE.go&&P.y-landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))<.36}
 function heroPush(dt){
  const F=HFREE;F.it--;F.rt+=dt;if(F.it<1||P.vy>4)F.rep=jam.n=0
- if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0;F.ex=P.X;F.ey=P.Y}   // 傳送、復活：重新起算
+ if((P.X-F.px)**2+(P.Y-F.py)**2>1.5)heroReset()   // 沒有經過 teleport 的大位移也重新起算
  F.px=P.X;F.py=P.Y
- // 從碼頭邊下水：身體往下沉會沉進樁子、岸壁，先浮在原來的高度，再往旁邊讓開
- if(P.swim&&F.ok&&P.y<F.y&&solidHit(P.X,P.Y,P.y)&&(!solidHit(P.X,P.Y,F.y)||pinHit(P.X,P.Y,P.y)>pinHit(P.X,P.Y,F.y)+.02)){F.hold=P.y;P.y=F.y}
  const held=F.hold!==null
  if(!F.go?.seal&&!held&&!heroIn(P.X,P.Y,P.y)){
   F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=F.bk=0
-  {const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.0225){if(F.trail.length>31)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y,air:!P.onG||P.swim})}}   // 腳印：騰空、游泳經過的也記，退的時候照原路，不直線穿過轉角
+  {const q=F.trail[F.trail.length-1],fly=!P.onG||P.swim;if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.0225)trailAdd({x:P.X,y:P.Y,h:P.y,air:fly})}   // 腳印：騰空、游泳經過的也記，退的時候照原路，不直線穿過轉角
   return
  }
  // 同一帶（沿輸入方向沒有前進）、同一方向一再走進去又被推出來：記次數，給 walkSlide 擋
@@ -9603,7 +9637,7 @@ function heroPush(dt){
  if(!F.go?.back){
   const T=F.trail,far=q=>(q.x-P.X)**2+(q.y-P.Y)**2+(q.h-P.y)**2>.0225;let i=T.length-1
   while(i>=0&&T[i].in&&far(T[i]))i--
-  if(i>=0&&!far(T[i]))T.length=i+1;else{if(T.length>31)T.shift();T.push({x:P.X,y:P.Y,h:P.y,in:1})}
+  if(i>=0&&!far(T[i]))T.length=i+1;else trailAdd({x:P.X,y:P.Y,h:P.y,in:1})
  }
  F.t+=dt
  if(F.go&&!F.go.back&&(F.go.h!==undefined?Math.abs(P.y-F.go.h)>STEP:solidHit(F.go.x,F.go.y,held?F.hold:P.y,undefined,!P.onG)))F.go=null   // 出口沒到之前不換方向，除非那裡也不空了
@@ -9615,20 +9649,19 @@ function heroPush(dt){
   if(!F.go){if(held)P.onG=true;return}
  }
  // 離出口越近越慢，最快每秒三公尺，不會彈開
- const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy);let s=Math.min(d,(go.via?.length?3:CL(d*12,held||!P.onG?2.4:1.2,3))*dt)
- // 這一格自己走的加上被推的，合起來不超過跑速（每秒 11 公尺），不會像瞬移
- {const a=P.X-F.ex,b=P.Y-F.ey,c=Math.max(11*dt,Math.hypot(a,b));if(c<2)while(s>1e-3&&Math.hypot(a+dx/d*s,b+dy/d*s)>c)s*=.6}
+ const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy),s=Math.min(d,(go.via?.length?3:CL(d*12,held||!P.onG?2.4:1.2,3))*dt)
  // 玩家還按著前進：退滿九十公分，一到空的位置就停，不一路往回走
  if(go.back){if(!F.bk){F.bk=1;F.bx=P.X;F.by=P.Y}else if(F.it>0&&((F.bx-P.X)*F.ix+(F.by-P.Y)*F.iy>.9||F.rep>1&&F.far-P.X*F.ix-P.Y*F.iy>.9)&&!solidHit(P.X,P.Y,P.y,undefined,1)){F.go=null;F.bk=0;P.onG=false;return}
   // 半空中，正下方又一路全空：馬上放手落下，不繼續飄
   if(P.y-Math.max(landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05)),waterAt(P.X,P.Y)-SW_D)>.4&&!solidHit(P.X,P.Y,P.y,undefined,1)&&dropClear({x:P.X,y:P.Y,h:P.y},1)){F.go=null;F.bk=0;P.onG=false;return}}else F.bk=0
  // 玩家同時橫移，偏離了驗過的路線：下一步會變深就改沿來路退（沒有腳印才重選），不要一直選同一個又取消
  if(!go.back&&F.t<.3&&d>1e-6){const e=pinHit(P.X+dx/d*s,P.Y+dy/d*s,P.y);if(e>.01&&e>pinHit(P.X,P.Y,P.y)+.002){F.go=trailExit();return}}
+ F.leg=go
  if(d>1e-6){F.guard=.4;if(!go.on){go.on=1;F.nx=dx/d;F.ny=dy/d}P.X+=dx/d*s;P.Y+=dy/d*s}
  if(go.h!==undefined){P.vy=0;if(go.back||go.h>P.y){const f=go.back?heroFloor(P.X,P.Y,P.y+.05):-99;P.y=L(P.y,go.h,d>1e-6?s/d:1);if(P.y<f&&!solidHit(P.X,P.Y,f,f))P.y=f;P.onG=true}else if(P.y-go.h>.05)P.onG=false}   // 要去的地方比較低：先水平讓開，再自然落下，不斜著穿過去
  else if(!held&&P.onG){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));if(Math.abs(f-P.y)<=STEP&&(f>=P.y||pinHit(P.X,P.Y,f)<=pinHit(P.X,P.Y,P.y)+.01))P.y=f}   // 往低處跟腳，也不可以因此陷得更深
  if(d-s<.01&&go.h<P.y&&P.y-go.h<.35&&!go.back&&!solidHit(P.X,P.Y,go.h,go.h)){P.y=go.h;P.onG=true;F.hold=null}   // 到了站得住的地方就踩下去（和平常下台階一樣），不等落下，免得中途擦到又換邊
- if(d-s<.01){const n=go.via?.shift();F.go=n?{x:n.x,y:n.y,h:n.h,back:1,seal:go.seal,via:go.via,on:1}:null}
+ if(d-s<.01){const n=go.via?.shift();F.go=n?{x:n.x,y:n.y,h:n.h,back:1,seal:go.seal,via:go.via,on:1}:null;if(!F.go&&go.back&&P.y-landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))>.05)P.onG=false}
 }
 // 二十四個方向都直走不到一公尺（一步 8.4 公分，和走路一格相同）：就算有細縫也走不出去，當成封死
 function cramped(x,y,h){
@@ -9681,7 +9714,7 @@ function step(dt){
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
  const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
- if(P.climb){const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);c.cable.move(P,c,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
+ if(P.climb){const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);c.cable.move(P,c,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true;heroReset()}}
  else{
  const g0=heroFloor(P.X,P.Y,P.y),ws=heroWater(P.X,P.Y,P.y),dep=ws-g0;
  if(P.swim){mul=SWV/speed;stTxt=l>0?'游泳（蛙式）':'游泳（踩水）'}else if(dep>.3){mul=.7;stTxt='涉水（減速 30%）'}else stTxt=dep>0?'淺水':'陸地';
@@ -10323,7 +10356,7 @@ function toggleMm(){
  document.getElementById('bLeg').hidden=!big
 }
 function teleport(X,Y){resetWaterPick();motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
- for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;P.y=walkTop(P.X,P.Y,999)}}
+ for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;P.y=walkTop(P.X,P.Y,999)}heroReset()}
 
 // ===================== UI =====================
 const TP=[['艾柏城西門外（出城第一眼）',470,243,25],['艾柏城中心・回潮鐘樓',560,236,30],['城東橋',700,262,30],['萊特岬觀測台',588,348,24],['薩洛坡頂（燈線全貌）',440,540,50],['克雷渡渡口',690,455,0],['艾柏水門',606,592,90],['第七盞燈西岸',628,652,90],['霍姆洲',845,662,0],['哈頓聚落',800,548,0],['貝洛池南岸',615,722,340],['伯恩溪口（任務 11）',322,575,0],['法倫谷巨倒木橋 A',398,700,90],['惠斯崖攀繩點（崖下）',455,895,0],['三柱杉',200,735,0],['惠斯崖頂',415,920,180],['葛雷高地東側岩脊',745,950,30],['諾德崩塌段',880,900,30],['界門谷南口',925,958,0],['Boss 場中心',925,1030,0],['河口灘地',560,60,90]];
