@@ -26,10 +26,10 @@ if __name__=='__main__':
         def run(label,seq,mark=None):
             return [(F[j],f'{label}   {j:02}',j==mark) for j in seq]
         rows=[run('起手',[0,1,2,3,4])]
-        for i,(t,name) in enumerate(zip(HITS,['右','左','右','左','右','雙刀'])):
+        for i,(t,name) in enumerate(zip(HITS,['右斜劈','左橫掃','右上撩','左斜劈','右反手','雙刀下劈'])):
             f=round(t)
             rows.append(run(f'{i+1} · {name}',[f-4,f-2,f,f+2,f+4],f))
-        rows.append(run('收招',[62,66,70,74,78]))
+        rows.append(run('收招',[62,65,69,74,78]))
         for view,file in zip('前左後',['front','side','back']):
             sheet(A,rows,view,f'亂舞    /    {sex}    /    {view}視    ·    60 FPS    ·    框線為最接近傷害時刻的整格',Path(dest)/f'{s}-{file}.jpg')
         paths=json.loads((Path(st)/f'exit{s}.json').read_text())
