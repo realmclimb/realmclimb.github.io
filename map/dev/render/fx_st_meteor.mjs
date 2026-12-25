@@ -1,7 +1,12 @@
 import {chips} from './fx_st_nova.mjs'
 
 // 完整封閉的熔岩球，不依攝影機朝向裁面。表面熱脈在物件空間連續。
-export function lavaRock(T,tier){
+// 同畫質共用未上傳的幾何範本。每個施法者獨立持有緩衝與材質，離線時可單獨釋放。
+const templates=new WeakMap()
+function rockShape(T,tier){
+  if(!templates.has(T))templates.set(T,new Map())
+  const cache=templates.get(T)
+  if(cache.has(tier))return cache.get(tier)
   const g=new T.IcosahedronGeometry(1,3+tier*2)
   const pos=g.attributes.position
   for(let i=0;i<pos.count;i++){
@@ -9,6 +14,11 @@ export function lavaRock(T,tier){
     const r=.98+.046*Math.sin(6*x+3*y)*Math.cos(7*z)+.031*Math.cos(9*y-4*z)
     pos.setXYZ(i,r*x,r*y,r*z)
   }
+  cache.set(tier,g)
+  return g
+}
+export function lavaRock(T,tier){
+  const g=new T.BufferGeometry().copy(rockShape(T,tier))
   const mat=new T.ShaderMaterial({
     uniforms:{heat:{value:0}},defines:{RICH:tier>=3?1:0},
     vertexShader:`varying vec3 localP; varying float facing;

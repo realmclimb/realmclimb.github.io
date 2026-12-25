@@ -811,3 +811,29 @@ test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高�
   w.C.fx.dispose()
 })
 test('流影步播放片段保留起手兩腳的蒙皮取樣點',()=>{for(const s of 'mf'){const {root,hero}=skeleton(s);assert.equal(clipsOf(T,data,root,hero,s).find(c=>c.name==='TW_FLOW').soles.length,2)}})
+
+test('遠端空檔逐招預備，收招重用材質，換模型或離線才釋放',()=>{
+  let now=1000, tier=2
+  const w=world('tw',{grade:()=>tier}),recv=receiver(w.host,data,()=>now)
+  const peer=()=>{const {root,hero}=skeleton('f');return {root,g:hero,mix:new T.AnimationMixer(root),armIn:'tw',sex:'f',x:0,y:0,f:0,anim:{}}}
+  const r=peer()
+  for(let i=0;i<12;i++)recv.prepare(r)
+  const pool=r.skillPool,fx=pool.fx
+  assert.equal(fx.live,false)
+  for(let i=1;i<=3;i++){
+    recv(r,[1,'v20','twCross',i,0,1000],[])
+    assert.equal(r.show20.fx,fx)
+    assert.ok(r.show20.pose(now+100))
+    r.show20.draw(.1)
+    assert.equal(recv.prepare(r),false)
+    r.show20.retire();r.show20=null
+    assert.equal(fx.live,false)
+    now+=2000
+  }
+  tier=3;recv.prepare(r)
+  assert.ok(fx.gone)
+  const again=r.skillPool
+  Object.assign(r,peer());recv.prepare(r)
+  assert.ok(again.fx.gone)
+  r.skillPool.dispose();assert.equal(r.skillPool,null)
+})
