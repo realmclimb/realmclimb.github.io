@@ -687,7 +687,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
     const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
-    if (style.eagle && gold) { gold.fly(a,trail.at(-1),fade); return true }
+    if (style.eagle && gold) { gold.fly(a,trail.at(-1),fade,effects.at(-1)); return true }
     const front = trail.at(-1),
       prev = trail.at(-2),
       tangent = prev && front.p.map((x, i) => x - prev.p[i])

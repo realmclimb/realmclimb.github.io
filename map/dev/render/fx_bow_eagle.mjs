@@ -175,27 +175,32 @@ export function eagleInk(T,scene,height){
       feather(1.18*Math.cos(a),.15+(j%4)*.31+.21*Math.sin(a),a+.35,.22+.13*Math.sin(j),-.22,k)
     }
   }
-  function fly(a,front,fade){
+  function fly(a,front,fade,contact){
     dir=a.q.dir
     const t=a.age
     p=a.pose.tip
     for(let i=0;i<2;i++)ring(-.19,0,.34+.07*i,.77+i*.14,.19,9*t+3*i,0,fade*sat(1-t/.38))
-    p=front.p
+    // 貫穿多個目標時只追隨最近一次命中。停頓只改演出的位置，保留原飛箭和收據時鐘。
+    const age=contact?.t??Infinity
+    const fold=sat((age-.078)/.068)
+    const closed=fold*fold*(3-2*fold)
+    const pass=sat((age-.107)/.235)
+    const travel=pass*pass*(2-pass)
+    p=pass<1?contact.p.map((v,i)=>v+(front.p[i]-v)*travel):front.p
+    const depth=.03-1.18*(1-sat(travel*4))
     for(let i=0;i<9;i++){
       const h=Math.sin(i*2.4)
       stroke(3,.13,h*.09,Math.min(front.d,2.5+i%4*.64),h*(.25+.066*i),.058,-.18,
-        i%3?white:0x99edff,.9*fade,.019)
+        i%3?white:0x99edff,.9*fade*closed,.019)
     }
-    bird(0,0,1,1+.19*Math.sin(t*29),.03,fade)
+    const flightFold=1+.19*Math.sin(t*29)
+    bird(-.66*(1-travel),.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)
   }
   function impact(e,primary){
     const {t}=e,k=sat(1-t/.44),after=sat((1.34-t)/.48)
     p=e.p
     if(k>0){
-      const spread=.82+.34*sat(t/.13)
       glow(0,0,2.12,1.43,-1.1,k*.84)
-      wing(0,0,spread,.91+.29*t,-1.15,k)
-      wing(0,-.03,spread*.91,.23,-1.22,k*.87)
       for(let j=0;j<16;j++){
         const a=j*2.4,r=.75+1.63*Math.abs(Math.sin(j*14))
         stroke(4,0,0,r*Math.cos(a),r*Math.sin(a),.084,-1.1,gold,k,0)
