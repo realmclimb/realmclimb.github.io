@@ -16,7 +16,7 @@ const styles = {
     impact: [1, 0.172, 0.006],
   },
   bowTriple: { color: [0.01, 0.79, 1], length: 4.1, width: 0.084, fan: true, fade: 0.255 },
-  bowQuick: { color: [0.23, 0.6, 1], length: 2.07, width: 0.097, quick: true },
+  bowQuick: { color: [0.23, 0.6, 1], length: 3.22, width: 0.135, paint: true, quick: true },
 }
 export const bowIds = Object.keys(styles)
 const sat = (x) => Math.max(0, Math.min(1, x)),
@@ -46,6 +46,7 @@ function brush(T, scene) {
     depthWrite: false,
     side: T.DoubleSide,
     premultipliedAlpha: true,
+    uniforms: { dusk: { value: 0 } },
     vertexShader: `
  attribute vec3 other; attribute vec4 ink;attribute vec2 edge;
  varying vec4 tone;varying vec2 coord; varying float mode;varying float radius;
@@ -63,10 +64,28 @@ function brush(T, scene) {
  vec2 d=(modelViewMatrix*vec4(other,1.)).xy-p.xy;
  p.xy+=vec2(-d.y,d.x)/max(.00001,length(d))*edge.x*2.8;
  radius=abs(edge.x);coord=vec2(0.,edge.y*radius);
+ if(abs(edge.y)>1.1){
+   // 全筆共用沿箭軸的座標，不讓每段的飛白各自從零開始。
+   mode=4.;
+   coord=vec2(other.x==position.x && other.z==position.z ? position.y :
+     dot(position.xz,vec2(.73,.61)),sign(edge.y)*radius);
+ }
  }
  gl_Position=projectionMatrix*p;}`,
-    fragmentShader: `varying vec4 tone;varying vec2 coord; varying float mode;varying float radius;
+    fragmentShader: `uniform float dusk;varying vec4 tone;varying vec2 coord; varying float mode;varying float radius;
  void main(){
+ if(mode>3.5){
+   float v=coord.y/max(.00001,radius), r=abs(v);
+   float streak=sin(v*37.+sin(coord.x*4.)*1.3)+.52*sin(v*83.-coord.x*2.);
+   float dry=r+.125*streak;
+   float cover=(1.-smoothstep(.72,.97,dry))*clamp(tone.a,0.,1.);
+   float band=1.-smoothstep(.48,.54,dry);
+   float core=1.-smoothstep(.115,.2,r+.038*streak);
+   vec3 ink=mix(vec3(.027,.019,.09)+tone.rgb*.23,tone.rgb*.76,dusk);
+   vec3 c=mix(ink,tone.rgb*mix(.92,1.15,dusk),band);
+   c=mix(c,vec3(1.,.992,.96),core);
+   gl_FragColor=vec4(c*cover,cover);return;
+ }
  if(mode>2.5){
  float h=coord.y,v=coord.x;
  float fringe=pow(v,5.)+.7*pow(1.-h,5.)+.72*pow(h,7.);
@@ -113,7 +132,7 @@ function brush(T, scene) {
       i += 12
     }
   }
-  function line(a, b, w, col, alpha = 1, end = w) {
+  function line(a, b, w, col, alpha = 1, end = w, brush = false) {
     if (i >= buf.length || alpha <= 0) return
     for (let j = 0; j < 4; j++) {
       const s = j % 2 ? 1 : -1
@@ -122,7 +141,7 @@ function brush(T, scene) {
       buf.set(col, i + 6)
       buf[i + 9] = alpha
       buf[i + 10] = (j < 2 ? w : -end) * s
-      buf[i + 11] = s
+      buf[i + 11] = brush ? s * 1.25 : s
       i += 12
     }
   }
@@ -223,7 +242,7 @@ function chainMesh(T, scene, level) {
   }
 }
 
-export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
+export function createBowFX(T, scene, { tier = 1, height = () => 0, night = () => 0 } = {}) {
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
@@ -297,7 +316,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     const owner = key === serial ? (active && {effects, S}) : areas.find(a => a.serial === key)
     if (!owner || !point(p) || owner.effects.length >= 16) return
     const root = owner.S.root
-    owner.effects.push({ p, t: 0, extra, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
+    owner.effects.push({ p, t: 0, dir: shots[0]?.q.dir ?? 0, extra, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
   }
   // 以箭尖為局部原點。翼骨沿前後方向折回，兩層飛羽各沿三次曲線起伏。
   function eagle(p, dir, u, beat, alpha) {
@@ -599,7 +618,34 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           line(p, plus(p, j === 0 ? d : 0, j === 1 ? d : 0, j === 2 ? d : 0), 0.034, col, 1 + flash, 0.001)
         }
   }
+  // 只遮暗箭下方的石板，暗邊先到、筆尖再過，不把怪物整片染白。
+  function wash(p, r, opacity) {
+    glow([p[0], height(p[0], p[2]) + .045, p[2]], r, [0,0,0], opacity * (.65 - .36 * mesh.material.uniforms.dusk.value), true)
+  }
+  function scatter(e, col, beams, tilt, reach) {
+    const u = sat(e.t/.29), f = (1-u)*(1-u)
+    const c = Math.cos(e.dir), s = Math.sin(e.dir), p = e.p
+    wash(p, 2.05, 1-u)
+    for(let j=0;j<beams;j++){
+      const a = tilt + j*2*pi/beams
+      const l = (j%2 ? .55 : 1) * reach * (.64+.66*Math.sqrt(u))
+      const dx = l*Math.cos(a), dy = l*Math.sin(a)
+      const at = k => plus(p, dx*c*k, dy*k, -dx*s*k)
+      // 中心留給怪物輪廓。亮點只在前幾格，碎筆從主筆末端脫落。
+      line(at(.09+.2*u),at(.31+.22*u),.009,col,1.4*f,.093*f,true)
+      line(at(.31+.22*u),at(1),.093*f,col,1.4*f,.001,true)
+      if(level>0 && j%2===0)line(at(1.08),at(1.28+u*.3),.024*f,col,f,.001,true)
+    }
+    glow(p,.34*f,col,.61*f)
+    glow([p[0],height(p[0],p[2])+.054,p[2]],1.28,col,.83*f,true)
+    const rim = j => {
+      const a = j*pi/12, d = reach*(.19+.42*Math.sqrt(u))
+      return plus(p, c*d*Math.sin(a), d*.81*Math.cos(a), -s*d*Math.sin(a))
+    }
+    for(let j=0;j<24;j++) line(rim(j),rim(j+1),.018*f,col,(.49+.31*Math.cos(j*pi/6))*f)
+  }
   function impact(e, col) {
+    if (style.quick) return scatter(e, col, 8, .28, 1.72)
     const t = e.t,
       fade = sat(1 - t / 0.36),
       r = (style.quick || style.fan ? 0.86 : 1.49) * Math.sqrt(t / 0.36)
@@ -690,6 +736,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       tangent && Math.hypot(...tangent) > 0.001
         ? tangent.map((x) => x / Math.hypot(...tangent))
         : [Math.sin(q.dir), 0, Math.cos(q.dir)]
+    if (style.paint) wash(front.p, 1.86, .88*fade)
     for (let j = 1; j < trail.length; j++) {
       const A = trail[j - 1],
         B = trail[j],
@@ -697,6 +744,11 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         s = sat(1 - (front.d - B.d) / length)
       const from = r ? A.p : mix(A.p, B.p, sat((front.d - length - A.d) / (B.d - A.d)))
       const widthAt = (u) => w * u * sat(((1 - u) * length) / 0.39)
+      if (style.paint) {
+        const weight = u => w * Math.pow(u,.75) * sat((1-u)*4.5)
+        line(from, B.p, weight(r), col, 1.12*fade, weight(s), true)
+        continue
+      }
       line(from, B.p, widthAt(r), col, (style.charge ? 0.59 + 1.1 * a.power : 1.4) * fade, widthAt(s))
       for (let k = 0; k < level; k++) {
         const dy = (k % 2 ? 1 : -1) * (0.045 + 0.036 * (k >> 1))
@@ -740,10 +792,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       const tip = front.p,
         tail = trail[0].p
       for (let k = 0; k < level + 2; k++) {
-        const h = (k % 2 ? 1 : -1) * (0.1 + k * 0.015)
+        const h = (k % 2 ? 1 : -1) * (0.26 + k * 0.03)
         const m = plus(mix(tail, tip, 0.28 + 0.11 * k), 0, h, 0)
-        line(mix(tail, m, 0.66), m, 0.001, col, 0.76 * fade, 0.012)
-        line(m, tip, 0.012, col, 0.7 * fade, 0.001)
+        line(mix(tail, m, 0.66), m, 0.001, col, 0.76 * fade, 0.026, true)
+        line(m, tip, 0.026, col, 0.7 * fade, 0.001, true)
       }
     }
     if (style.charge) {
@@ -772,6 +824,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function update(dt, pose, key = serial) {
     if (key !== serial) return
     if ((!active && !areas.length) || !Number.isFinite(dt) || dt < 0) return
+    mesh.material.uniforms.dusk.value = sat(night() || 0)
     if (chains) chains.mesh.count = 0
     if (areas.length) {
       const current = snapshot()

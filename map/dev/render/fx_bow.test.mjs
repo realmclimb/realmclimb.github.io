@@ -380,3 +380,23 @@ test('後躍以放箭當格實際位置發射，牆邊少退，收據從同一�
     assert.ok(q.over)
   }
 })
+
+for (const id of ['bowQuick']) test(id + ' 飛白與地面遮暗跟著飛箭，晝夜可即時換色', () => {
+  let night = false
+  const f = createBowFX(T, new T.Scene(), { night: () => night })
+  f.start(id, 1)
+  f.shot(1, {id, hit:{i:0}, d:3, x:0, y:3, dir:0}, pose)
+  for (night of [false,true]) {
+    f.update(1/60, pose)
+    assert.equal(+f.mesh.material.uniforms.dusk.value, Number(night))
+    const {attributes:a,drawRange} = f.mesh.geometry
+    let shadow=false, stroke=false
+    for(let i=0;i<drawRange.count*2/3;i+=4) {
+      const kind=Math.abs(a.edge.getY(i))
+      if(kind===3 && !a.ink.getX(i) && a.position.getZ(i)===3) shadow=true
+      if(kind===1.25 && a.ink.getW(i)>0) stroke=true
+    }
+    assert.ok(shadow && stroke)
+  }
+  f.dispose()
+})
