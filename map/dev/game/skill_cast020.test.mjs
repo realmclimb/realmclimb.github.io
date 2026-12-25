@@ -1255,3 +1255,74 @@ test('每招在死亡、傳送、換手、斷線、切頁時只付一次，恢�
   C.fx.dispose()
  }
 })
+
+test('鐵壁迎擊特效接點｜格擋不重複、遠端早到、解除與反砍',async()=>{
+  const {attachGuard}=await import('./skill_cast020.mjs')
+  // 只借用測試骨架，正式版等 CC1 的動作檔。
+  attachGuard(data,{...data,clips:{GS_GUARD:data.clips.GS_CRAG}})
+  try{
+    for(let tier=0;tier<5;tier++){
+      const wire=[],w=world('gs',{grade:()=>tier,visual:(...a)=>wire.push([0,'v20',...a])})
+      assert.ok(w.C.cast('gsGuard'))
+      assert.equal(w.C.guardHit(20,2,1),false)
+      assert.ok(w.C.guardHit(20,0,1))
+      assert.ok(w.C.guardHit(20,0,1))
+      run(w,.25)
+      assert.ok(w.C.guardHit(20,0,2))
+      assert.equal(w.C.live.stored,32)
+      assert.deepEqual(wire.map(e=>e[4]),[0,4,4])
+      const {root,hero}=skeleton('f'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'f',x:0,y:0,f:0,anim:{}}
+      const recv=receiver(w.host,data,()=>1000)
+      for(const e of [wire[0],wire[2],wire[1]])recv(r,e,[])
+      const show=r.show20
+      show.pose(1250);show.draw(1/60)
+      assert.ok(show.fx.lamp.k>3)
+      run(w,.55)
+      assert.equal(w.C.guardHit(10,0,3),false)
+      run(w,.2);assert.equal(w.log.filter(q=>q[0]==='hit').length,1)
+      show.pose(1960);show.draw(1/60);assert.ok(show.fx.live)
+      show.dispose();w.C.fx.dispose()
+      const broken=world("gs",{grade:()=>tier})
+      assert.ok(broken.C.cast("gsGuard"));run(broken,.15)
+      broken.CB.cast=null;broken.C.late();run(broken,1.1)
+      assert.equal(broken.C.fx.live,false)
+      assert.equal(broken.log.filter(q=>q[0]==="hit").length,0)
+      broken.C.fx.dispose()
+    }
+  }finally{delete READY.gsGuard;delete data.clips.GS_GUARD}
+})
+
+test('鐵壁迎擊｜正式受擊入口，兩獸同格、重送、背後與窗口截止',async()=>{
+  const {attachGuard}=await import('./skill_cast020.mjs')
+  const body=file=>readFileSync(new URL(file,import.meta.url),'utf8').match(/function hurtHero\(raw,m,heavy\)[\s\S]*?return res\}/)[0]
+  const src=body('../combat/combat.js')
+  assert.equal(src,body('../../index.html'))
+  const make=Function('window','CB','P','hero','THREE',`
+    const noop=()=>{},cancelBlade=noop,camKick=noop,hPlay=noop,sfx=noop,drinkStop=noop,heroOuch=noop,dmgNum=noop,headPos=noop,cbLog=noop
+    const HOT={},GEAR={dr:.25},v2Hurt=()=>1,growLvHurt=()=>1,skillFX={feedback:noop}
+    ${src}
+    return hurtHero`)
+  attachGuard(data)
+  try{
+    for(const [time,back] of [[.1,false],[.1,true],[.8,false]]){
+      const w=world(),{C,CB,host}=w
+      Object.assign(CB,{hp:100,kx:0,ky:0,stats:{blocked:0},shake:0,hs:0})
+      assert.ok(C.cast('gsGuard'))
+      run(w,time)
+      const hurt=make({__cast20:C},CB,host.P,host.hero(),T), c=C.live
+      const strike=(id,Y=2)=>hurt(16,{X:0,Y,cb:{},net:{id,gen:1,attack:3}},true)
+      if(time<.8){
+        for(const id of [1,1,2])assert.equal(strike(id),'blocked')
+        assert.deepEqual([c.stored,c.blocks,CB.stats.blocked,CB.hp,CB.ky],[24,2,2,100,0])
+      }
+      if(back||time>=.8){
+        assert.equal(strike(3,back?-2:2),'hit')
+        assert.equal(CB.cast,null)
+        assert.equal(CB.hp,88)
+      }
+      C.late();run(w,1.4)
+      assert.equal(w.log.filter(q=>q[0]==='hit').length,back||time>=.8?0:1)
+      C.fx.dispose()
+    }
+  }finally{delete READY.gsGuard;delete data.clips.GS_GUARD}
+})

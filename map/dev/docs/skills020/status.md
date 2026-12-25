@@ -17,7 +17,7 @@
 |gs-wave、gs-lunge|34d2ecff、becbeead|已整合|
 |gs-sky|3150144c、f35a52a6|已整合|
 |gs-cleave|32db533c 動作、162fc160 特效|已整合，保留冰槍霜華接點|
-|鐵壁迎擊|否|缺核可片段與特效|
+|鐵壁迎擊|1f722768|已接受擊與反砍、特效、同步。暫借橫掃，待正式動作。171 項與雙端兩招通過|
 |tw-flurry、flow-motion、flow-fx、claude/skill-flow|fcd042ba、097105d9、a260e0a0|已整合|
 |tw-back|0d395f11、d36567ef|已整合|
 |claude/tw-sunder、tw-sunder-fx|否|CC1 修動作，0d8ba054 特效二審過，等動作|

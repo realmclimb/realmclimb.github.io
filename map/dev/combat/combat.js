@@ -1381,6 +1381,18 @@ function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE||window.__a1Hold)retur
  if(CB.dodgeI>0){perfectDodge(m);return'dodged'}
  if(CB.iframe>0||window.__cast20?.evades())return'immune';
  let dmg=raw,kb=9,res='hit';const wall=CB.buff&&CB.buff.wall>0;const fa=Math.atan2(m.X-P.X,m.Y-P.Y);const bp=hero.position.clone().add(new THREE.Vector3(Math.sin(fa)*.55,1.1,-Math.cos(fa)*.55));
+ // 鐵壁先於一般格擋。成功只記實際會承受的傷害，不開無敵，讓同格其他攻擊各自判定。
+ const counter=CB.cast?.r20;
+ if(counter?.id==='gsGuard'&&window.__cast20){
+  const event=m.net?'n:'+m.net.id+':'+m.net.gen+':'+m.net.attack:m.cb?.atkN;
+  const cut=wall?1-(CB.buff.wallCut||SK.wall.cut):1;
+  const saved=Math.max(1,Math.round(raw*cut*v2Hurt(m)*(1-GEAR.dr)*growLvHurt(m.cb)));
+  const before=counter.blocks;
+  if(window.__cast20.guardHit(saved,fa,event)){
+   if(counter.blocks!==before){CB.stats.blocked++;cbLog(['hurt','blocked',0])}
+   return'blocked'
+  }
+ }
  if(CB.guard&&Math.abs(ang(P.head-fa))<=GUARD.arc){const need=raw*GUARD.st;
   if(CB.guardT<=GUARD.parry){parry(m,bp);return'parried'}
   if((heavy||CB.st<need)&&!wall){dmg*=heavy?1-GUARD.heavyCut:1-GUARD.cut*CL(CB.st/need,0,1);CB.st=0;CB.stDelay=1.4;CB.stun=GUARD.stun;CB.guard=false;res='broken';kb=5;CB.stats.broken++;
@@ -4943,6 +4955,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   M.attachClip(data,ST_METEOR,'ST_METEOR');
   M.attachLunge(data,lunge);
   M.attachWave(data,wave);
+  M.attachGuard(data);
   data.clips.TW_FLURRY=tw.clips.TW_FLURRY;
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
   // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
