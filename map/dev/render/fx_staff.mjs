@@ -1,3 +1,4 @@
+import {gsGuard,guardPulse} from './fx_gs_guard.mjs'
 import { chainBolt } from './fx_st_chain.mjs'
 import { meteor } from './fx_st_meteor.mjs'
 import { lavaRock } from './fx_st_meteor.mjs'
@@ -5,7 +6,7 @@ import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { chainBolt, meteor, frostBloom, thunder, nova,}
+const spells = { gsGuard, chainBolt, meteor, frostBloom, thunder, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -72,12 +73,13 @@ export function withStaff(base,T,scene,opt){
     cue(name,c,d,p,yaw){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
-      if(name==='start'){
+      if(name==='start'&&!effects.some(x=>x.c===c)){
         init()
         effects.push({c,p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
       }
       const s=effects.find(x=>x.c===c)
       if(!s)return false
+      if(name==='guardPulse'&&c.id==='gsGuard')guardPulse(s,d)
       if(name==='mark'){
         const x=d.x-600,z=550-d.y
         s.target=V(x,opt.height?.(x,z)??p.y,z).clone()
@@ -115,6 +117,7 @@ export function withStaff(base,T,scene,opt){
         if(s.age<0||s.first){
           if(blades?.[0]?.tip && blades[0].tip.distanceToSquared(p)<12)s.tip.copy(blades[0].tip)
           else s.tip.copy(p).y+=1.5
+          if(s.c.id==='gsGuard'&&blades?.[0]?.root)(s.root??=p.clone()).copy(blades[0].root)
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
         if(!s.paint(brush,s,dt))effects.splice(i,1)

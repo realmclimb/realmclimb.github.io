@@ -810,3 +810,39 @@ test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高�
   w.C.fx.dispose()
 })
 test('流影步播放片段保留起手兩腳的蒙皮取樣點',()=>{for(const s of 'mf'){const {root,hero}=skeleton(s);assert.equal(clipsOf(T,data,root,hero,s).find(c=>c.name==='TW_FLOW').soles.length,2)}})
+
+test('鐵壁迎擊特效接點｜格擋不重複、遠端早到、解除與反砍',async()=>{
+  const {attachGuard}=await import('./skill_cast020.mjs')
+  // 只借用測試骨架，正式版等 CC1 的動作檔。
+  attachGuard(data,{...data,clips:{GS_GUARD:data.clips.GS_CRAG}})
+  try{
+    for(let tier=0;tier<5;tier++){
+      const wire=[],w=world('gs',{grade:()=>tier,visual:(...a)=>wire.push([0,'v20',...a])})
+      assert.ok(w.C.cast('gsGuard'))
+      assert.equal(w.C.guardHit(20,2,1),false)
+      assert.ok(w.C.guardHit(20,0,1))
+      assert.ok(w.C.guardHit(20,0,1))
+      run(w,.25)
+      assert.ok(w.C.guardHit(20,0,2))
+      assert.equal(w.C.live.stored,32)
+      assert.deepEqual(wire.map(e=>e[4]),[0,4,4])
+      const {root,hero}=skeleton('f'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'f',x:0,y:0,f:0,anim:{}}
+      const recv=receiver(w.host,data,()=>1000)
+      for(const e of [wire[0],wire[2],wire[1]])recv(r,e,[])
+      const show=r.show20
+      show.pose(1250);show.draw(1/60)
+      assert.ok(show.fx.lamp.k>3)
+      run(w,.55)
+      assert.equal(w.C.guardHit(10,0,3),false)
+      run(w,.2);assert.equal(w.log.filter(q=>q[0]==='hit').length,1)
+      show.pose(1960);show.draw(1/60);assert.ok(show.fx.live)
+      show.dispose();w.C.fx.dispose()
+      const broken=world("gs",{grade:()=>tier})
+      assert.ok(broken.C.cast("gsGuard"));run(broken,.15)
+      broken.CB.cast=null;broken.C.late();run(broken,1.1)
+      assert.equal(broken.C.fx.live,false)
+      assert.equal(broken.log.filter(q=>q[0]==="hit").length,0)
+      broken.C.fx.dispose()
+    }
+  }finally{delete READY.gsGuard;delete data.clips.GS_GUARD}
+})

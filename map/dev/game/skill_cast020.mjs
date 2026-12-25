@@ -31,9 +31,15 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
+// 動作到齊才登記，未啟用時不佔快捷列。
+export function attachGuard(data,clip){
+  attachClip(data,clip,'GS_GUARD')
+  READY.gsGuard={clip:'GS_GUARD',gear:['trial-sword'],root:.18,tip:1.4}
+}
 export const READY = { twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
+  guardPulse: [['armor',1,.73],['slam',.6,.94]],
   glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
 }
@@ -226,7 +232,21 @@ export function createCaster(host, data) {
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
-  return { ready, cast, step, late() { late(); flush() }, clip, contact,
+  // 接在 hurtHero 成功擋下時。呼叫端傳入減傷後傷害及同一擊的識別碼。
+  function guardHit(dmg,fromAngle,event){
+    const c=live
+    if(!c||c.id!=='gsGuard'||CB.cast?.r20!==c)return false
+    const repeat=event!=null&&c.blocked.has(event)
+    if(!R.guardHit(c,dmg,fromAngle,P.head,event))return false
+    if(!repeat){
+      const n=c.blocks=Math.min(255,(c.blocks||0)+1)
+      if(!c.t)W.cue('start',c)
+      fx.cue('guardPulse',c,n,host.hero().position,host.hero().rotation.y)
+      if(out)host.visual(c.id,c.cast,4,n)
+    }
+    return true
+  }
+  return { guardHit, ready, cast, step, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
@@ -258,6 +278,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const c = { id, S, time, t: 0, over: false }
     const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, body: () => r.root, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
+    let pulses=0,shown=0
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
     let mark=null, marked=false
@@ -268,6 +289,10 @@ export function receiver(host, data, now = () => performance.now()) {
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > expiry * 1000 + 500) return
+        if(phase===4 && id==='gsGuard' && uint(value,255)){
+          pulses=Math.max(pulses,value)
+          return
+        }
         if(phase===3 && !mark && S.shape.t==='spot'){
           if(!Array.isArray(value)||value.length!==2||!value.every(Number.isSafeInteger))return
           const x=value[0]/100,y=value[1]/100
@@ -305,6 +330,10 @@ export function receiver(host, data, now = () => performance.now()) {
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
+        }
+        if(pulses>shown && t<time.at){
+          shown=pulses
+          fx.cue('guardPulse',c,shown,r.g.position,r.f)
         }
         if(mark && !marked && t>=time.at){
           marked=true
