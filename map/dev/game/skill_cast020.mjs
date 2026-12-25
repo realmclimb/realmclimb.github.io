@@ -368,7 +368,7 @@ export function createCaster(host, data) {
 const uint = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max
 export function receiver(host, data, now = () => performance.now()) {
   const { T } = host
-  const bowClips=new WeakMap()
+  const bowClips=new WeakMap(),actionsByMixer=new WeakMap()
   // 資源歸角色持有；不共用發射位置、時間或命中資料。
   function prepare(r) {
     const tier=host.grade()
@@ -383,7 +383,10 @@ export function receiver(host, data, now = () => performance.now()) {
       if(wrap&&!fx.supports(id))fx=wrap(fx,T,host.scene,opts)
       return fx
     }
-    const actions=new Map()
+    // r128 沒有為共用骨頭的後續軌道增加 referenceCount。逐招 uncacheAction
+    // 會連正在播的普通動作一起拆掉。每個 mixer 每招只建一次，與骨架一起回收。
+    let actions=actionsByMixer.get(r.mix)
+    if(!actions)actionsByMixer.set(r.mix,actions=new Map())
     return r.skillPool={
       root:r.root,mix:r.mix,tier,get fx(){return fx},ensure,
       action(name){
@@ -394,7 +397,7 @@ export function receiver(host, data, now = () => performance.now()) {
         return actions.get(name)
       },
       pending(){return Object.keys(READY).find(id=>R.NEW[id].wp===r.armIn&&!actions.has(READY[id].clip))},
-      dispose(){fx.dispose();for(const a of actions.values())this.mix.uncacheAction(a.getClip());actions.clear();if(r.skillPool===this)r.skillPool=null}
+      dispose(){fx.dispose();for(const a of actions.values())a.stop();if(r.skillPool===this)r.skillPool=null}
     }
   }
   function receive(r, e, mobs) {

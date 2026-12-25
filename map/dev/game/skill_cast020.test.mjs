@@ -1326,3 +1326,20 @@ test('鐵壁迎擊｜正式受擊入口，兩獸同格、重送、背後與窗�
     }
   }finally{delete READY.gsGuard;delete data.clips.GS_GUARD}
 })
+
+test('r128 遠端離開施法距離時不移除普通動作共用的骨架綁定，回來沿用原動作',()=>{
+  const w=world('gs'), recv=receiver(w.host,data,()=>1000)
+  const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'m',x:0,y:0,f:0,anim:{}}
+  const idle=clipsOf(T,data,root,hero,'m','TW_CROSS')[0]
+  r.mix.clipAction(idle).play()
+  r.mix.update(.01)
+  let first
+  for(let i=0;i<12;i++){
+    recv.prepare(r)
+    const a=r.skillPool.action('GS_CRAG')
+    first??=a
+    assert.equal(a,first)
+    r.skillPool.dispose()
+    r.mix.update(.01)
+  }
+})
