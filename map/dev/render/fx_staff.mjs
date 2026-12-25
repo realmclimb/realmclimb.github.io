@@ -1,3 +1,4 @@
+import {gsSever} from './fx_gs_cleave.mjs'
 import { chainBolt } from './fx_st_chain.mjs'
 import { meteor } from './fx_st_meteor.mjs'
 import { lavaRock } from './fx_st_meteor.mjs'
@@ -5,7 +6,7 @@ import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { chainBolt, meteor, frostBloom, thunder, nova,}
+const spells = { gsSever, chainBolt, meteor, frostBloom, thunder, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -98,6 +99,7 @@ export function withStaff(base,T,scene,opt){
     },
     staffContact(id,m){
       const s=effects.find(e=>e.c.id===id && !e.struck)
+      if(s&&id==="gsSever"){const x=m.X-600,z=550-m.Y;(s.seams??=[]).push({p:V(x,opt.height?.(x,z)??s.p.y,z).clone(),t:Math.max(0,s.age)});return}
       if(!s||id!=="frostBloom")return
       const x=m.X-600,z=550-m.Y
       const q={at:s.age,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}

@@ -5,11 +5,13 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as R from './skill_rules.mjs'
 import { MOTION, timesOf } from './skill_motion.mjs'
-import { attachClip, attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
+import { attachCleave, attachClip, attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
 import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+const cleave=JSON.parse(readFileSync(new URL('../../c/gs_cleave.json',import.meta.url)))
+attachCleave(data,cleave)
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_chain.json',import.meta.url))),'ST_CHAIN')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
@@ -53,7 +55,7 @@ test('崩山斬：命中那一格劍已經劈到前下方，之前舉過頭，�
   }
 })
 test('雙手劍各招：左掌全程握在柄上（離柄不超過 1.5 公分）', () => {
-  for (const name of ['GS_CRAG', 'GS_SWEEP']) for (const sex of 'mf') for (const [i, f] of play(name, sex).frames.entries()) {
+  for (const name of ['GS_CRAG', 'GS_SWEEP', 'GS_SEVER']) for (const sex of 'mf') for (const [i, f] of play(name, sex).frames.entries()) {
     const palm = (s, k) => new T.Vector3(0.046 * k, 0.084, -0.017).applyQuaternion(f[s + 'Hand'].q).add(f[s + 'Hand'].p), want = palm('Right', -1).addScaledVector(axis(f, 'RightHand'), -0.142)
     assert.ok(palm('Left', 1).distanceTo(want) < 0.015, `${name} ${sex} 第 ${i} 格差 ${(palm('Left', 1).distanceTo(want) * 1000).toFixed(0)} mm`)
   }

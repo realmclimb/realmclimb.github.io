@@ -9,6 +9,15 @@ import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 
 const createSkill020 = (T, scene, opts) => withStaff(withLunge(withWave(withFlurry(original(T,scene,opts),T,scene,opts),T,scene,opts),T,scene,opts),T,scene,opts)
 // 原始片段保留 1.45 秒；只在播放器末端複製末格，供混合淡出。
+// 0.82 秒落在第 49.2 格。求解檔保留第 50 格給量測插值，播放末尾由 attachClip 補齊。
+export function attachCleave(data,src){
+  const clips={}
+  for(const sex of 'mf'){
+    const c=src.clips.GS_CLEAVE[sex],n=1+Math.round(c.dur*src.fps)
+    clips[sex]={dur:c.dur,hips:c.hips.slice(0,n*3),rot:c.rot.map(r=>r.slice(0,n*4))}
+  }
+  return attachClip(data,{...src,clips:{GS_SEVER:clips}},'GS_SEVER')
+}
 export const attachWave = (data,wave) => attachClip(data,wave,'GS_WAVE')
 export function attachClip(data, wave, name) {
   if (wave.fps !== data.fps || wave.parts.join() !== data.parts.join()) throw Error(name+' 骨架版本不合')
@@ -31,7 +40,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { gsSever:{clip:'GS_SEVER',gear:['trial-sword'],root:.18,tip:1.4,fade:.05}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
