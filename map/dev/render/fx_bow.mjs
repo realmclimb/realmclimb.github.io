@@ -240,6 +240,12 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     effects = [],
     count = 0,
     age = 0
+  // 同一支光筆分批繪製，已放出的區域保留自己的時鐘、錨點和命中序號。
+  const areas = []
+  const snapshot = () => ({serial, style, S, age, effects, rain, shots, count, launch})
+  function load(state) {
+    ;({serial, style, S, age, effects, rain, shots, count, launch} = state)
+  }
   function clear() {
     if (chains) chains.mesh.count = 0
     launch = null
@@ -253,7 +259,17 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   }
   function start(name, key, base) {
     if (disposed || !Object.hasOwn(styles, name) || !Number.isSafeInteger(key) || key <= serial) return false
-    clear()
+    if (active && (rain || (style.bind && (effects.length || shots.length)))) {
+      areas.push(snapshot())
+      if (areas.length > 4) areas.shift()
+    }
+    if (!areas.length) clear()
+    else {
+      launch = rain = null
+      shots = []
+      effects = []
+      count = age = 0
+    }
     serial = key
     id = name
     S = NEW[id]
@@ -278,8 +294,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots.push({ q, pose, power, trail: [], i: count++, age: 0 })
   }
   function hit(key, p, extra = {}) {
-    if (!active || key !== serial || !point(p) || effects.length >= 16) return
-    effects.push({ p, t: 0, extra, life: S.root ? (extra.elite ? S.root.elite : S.root.dur) : 0.28 })
+    const owner = key === serial ? (active && {effects, S}) : areas.find(a => a.serial === key)
+    if (!owner || !point(p) || owner.effects.length >= 16) return
+    const root = owner.S.root
+    owner.effects.push({ p, t: 0, extra, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
   }
   // 以箭尖為局部原點。翼骨沿前後方向折回，兩層飛羽各沿三次曲線起伏。
   function eagle(p, dir, u, beat, alpha) {
@@ -749,10 +767,25 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
     return true
   }
-  function update(dt, pose) {
-    if (!active || !Number.isFinite(dt) || dt < 0) return
-    age += dt
+  function update(dt, pose, key = serial) {
+    if (key !== serial) return
+    if ((!active && !areas.length) || !Number.isFinite(dt) || dt < 0) return
     if (chains) chains.mesh.count = 0
+    if (areas.length) {
+      const current = snapshot()
+      for (let i = areas.length - 1; i >= 0; i--) {
+        load(areas[i])
+        draw(dt,pose)
+        if ((rain || effects.length || shots.length) && age < 10) areas[i] = snapshot()
+        else areas.splice(i,1)
+      }
+      load(current)
+    }
+    if (active) draw(dt,pose)
+    pen.flush()
+  }
+  function draw(dt,pose) {
+    age += dt
     if (style.hop && age < 0.59) {
       if (!launch && point(pose?.base)) launch = pose.base.slice()
       if (launch) wind(launch)
@@ -810,7 +843,6 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       }
       return e.t < e.life
     })
-    pen.flush()
   }
   return {
     start,
@@ -819,10 +851,17 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     hit,
     update,
     mesh,
-    interrupt(key = serial) {
-      if (key === serial) clear()
+    interrupt(key) {
+      if (key === undefined) areas.length = 0
+      else if (key !== serial) {
+        const i = areas.findIndex(a => a.serial === key)
+        if (i >= 0) areas.splice(i,1)
+        return
+      }
+      clear()
     },
     dispose() {
+      areas.length = 0
       clear()
       chains?.dispose()
       pen.dispose()
@@ -899,7 +938,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         q.first = null
       }
       reconcile()
-      fx.update(dt, pose())
+      fx.update(dt, pose(), serial)
     },
     receipt(index, p, extra) {
       if (
