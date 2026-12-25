@@ -934,3 +934,53 @@ test('v10 交件回應斷線不發，重送確認完成後才交付給同角色�
     } finally { m?.destroy(); mock.timers.reset() }
   }
 })
+
+import * as stats from './stats_v2.mjs'
+import * as swap from './weapon_swap.mjs'
+import {cooldown} from './act_stats.mjs'
+test('假伺服器確認專屬球 → 背包 → 學習 → 快捷列 → 施放，重登不補第二顆',async()=>{
+  assert.equal(HIDDEN_LIVE,false)
+  mock.timers.enable({apis:['setInterval','setTimeout']})
+  const E=setup(),{inv}=receivers(E),id=stats.SENBA_ID,item=stats.SENBA_ORB
+  E.replies.hidden_status=()=>proof('A',{},'letter')
+  let m
+  try{
+    m=await E.mount();await flush(20)
+    assert.equal(inv.count(item),1)
+    const src=readFileSync(new URL('../combat/combat.js',import.meta.url),'utf8')
+    const part=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return src.slice(i,j)}
+    const run=Function('window','localStorage','SV2','WS','cooldown',`
+      const GROW={lv:1,sk:[],orb:0,core:{cooldown},rcpt:[]},CB={mp:100,gcdOf:{},skCd:{}},P={X:0,Y:0},D={cooldownCut:0}
+      const HB=Array(20).fill(null),HB_N=20,SK={},SK_FX={},SKW2=false,SKW2_META={},gameInput=null
+      let SEN,SW
+      const noop=()=>{},rca=noop,sfx=noop,hHold=noop,showMove=noop,startSkillFX=noop,hbRender=noop,hbFlash=noop,skwRender=noop,toast=noop
+      const heroActs={},HCLIP={},SK_B=[],GCD=1,castCooldown={},SPELLS_ID=new Set(),canAct=()=>true,waitBlade=()=>false,handKind=()=>'tw',nextKind=handKind,aimAt=()=>0
+      const hbSave=()=>localStorage.setItem('bar',JSON.stringify(HB))
+      ${part('function growWrite','// 加成只進入')}
+      ${part('function v2Setup','// 紙鶴命中：')}
+      ${part('CB.skTier={};const tierOf','// 共用特效：')}
+      ${part('const skLocked=', '\n')}
+      ${part('function skillReadOnly','function refreshLearning')}
+      ${part('function learnAndPlace','function skwRender')}
+      ${part('function hbSet','function hbIcon')}
+      ${part('function hbUse','function skPageSet')}
+      ${part('function undiscovered','const hbSlot')}
+      ${part('function hbWhere','\n')}
+      ${part('function trySkill','// 12-15 審判之劍')}
+      v2Setup();learnAndPlace(SV2.SENBA_ID);hbUse(0)
+      for(let i=0;i<16;i++)stepCast(1/60)
+      return {SEN,CB,again:v2Learn(SV2.SENBA_ID)}
+    `)
+    const {SEN,CB,again}=run({__inv:{INV:inv}},E.ls,stats,swap,cooldown)
+    assert.deepEqual(JSON.parse(E.ls.getItem('rc_grow')).sk,[id])
+    assert.equal(JSON.parse(E.ls.getItem('bar'))[0].id,id)
+    assert.equal(again,false);assert.equal(inv.count(item),0)
+    assert.equal(CB.mp,60);assert.equal(CB.skCd[id],60)
+    let hits=0,bursts=0
+    const foe={},w={enemies:()=>[foe],alive:()=>true,dist:()=>2,distTo:()=>0,damage:()=>1,launch(){},hit(){hits++},burst(){bursts++},poise(){}}
+    for(let i=0;i<500;i++)stats.senbaStep(SEN,1/60,w)
+    assert.deepEqual([hits,bursts,SEN.active],[12,3,false])
+    m.destroy();m=await E.mount();await flush(20)
+    assert.equal(inv.count(item),0)
+  }finally{m?.destroy();mock.timers.reset()}
+})
