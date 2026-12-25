@@ -151,21 +151,25 @@ def build(a,plan):
             plant(a,w,down,step)
             E.bend(a,w,'Spine',E.tip(pitch))
         if plan is PLANS['BO_HOP']:
-            u=min(1,i/21)
-            height=2.08*u*(1-u)
-            down,twist,pitch=curve(i,[(0,[0,0,0]),(5,[.034,11,-8]),(11,[.092,-15,-14]),
-                                      (18,[.042,-1,2]),(21,[.041,4,7]),(25,[.115,8,13]),(36,[0,0,0])])
-            plant(a,w,down,0)
-            E.bend(a,w,'Spine',E.ry(twist)@E.tip(pitch))
+            # 蹲、蹬、騰空。後腳先接地，前腳多留三格，再以屈膝吸收衝擊。
+            u=np.clip((i-5)/16,0,1)
+            height=1.46*u*(1-u)
+            down,twist,pitch=curve(i,[(0,[0,0,0]),(3,[.095,0,12]),(5,[0,0,-6]),
+                (12,[.018,32,-12]),(18,[.012,9,1]),(21,[.016,0,6]),(25,[.127,0,14]),(36,[0,0,0])])
+            support(a,w,down,0,0,0)
+            E.bend(a,w,'Hips',E.ry(twist))
+            clearance=curve(i,[(0,0),(3,15),(7,0),(25,0),(31,12),(36,0)]) if a.sex=='m' else 0
+            E.bend(a,w,'Spine',E.tip(pitch-clearance)@E.ry(-.82*twist))
             lift=E.mat(np.eye(3),np.array([0,height,0]))
             for b in w:w[b]=lift@w[b]
-            for side,n,last,sign in [('L','Left',21,1),('R','Right',23,-1)]:
-                foot=w[n+'Foot']
-                hop=np.sin(np.pi*min(1,i/last))**2
-                tuck=np.array([0,.10*hop,.072*sign*hop])
-                if i<=last:
-                    E.leg(a,w,side,foot[:3,3]+tuck,w[n+'Leg'][:3,3]-w[n+'UpLeg'][:3,3],
-                          E.tip(10*hop)@foot[:3,:3])
+            tuck=curve(i,[(0,0),(5,0),(12,1),(16,.56),(20,0),(36,0)])
+            delay=curve(i,[(0,0),(15,0),(20,.094),(24,0),(36,0)])
+            for side,n,last,sign in [('L','Left',24,1),('R','Right',21,-1)]:
+                if 5<i<last:
+                    foot=a.W0[n+'Foot']
+                    goal=foot[:3,3]+np.array([.045*sign*tuck,height+.174*tuck+(delay if side=='L' else 0),.13*sign*tuck])
+                    pole=w[n+'Leg'][:3,3]-w[n+'UpLeg'][:3,3]
+                    E.leg(a,w,side,goal,pole,E.tip(22*tuck)@foot[:3,:3])
         if plan is PLANS['BO_CHARGE']:
             # 蓄力只動腰以上。滿弦循環和放箭段由同一格出入。
             pitch,shift=curve(i,[(0,[0,0]),(15,[-17,-5]),(35,[-8,3]),(62,[-2,0]),
@@ -254,7 +258,7 @@ PLANS['BO_TRIPLE']=dict(lower=.002,cant=69,sole=True,dur=.7,shots=[.28,.37,.46],
 PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
  (0,'idle'),(10,'nock'),(17,'short'),(26,'full'),(30,'full'),(38,'short'),(51,'idle')])
 
-PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],landing=[21/60,23/60],poses=[
+PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],takeoff=5/60,landing=[24/60,21/60],poses=[
  (0,'idle'),(8,'nock'),(12,'short'),(18,'full'),(21,'full'),(27,'short'),(36,'idle')])
 
 PLANS['BO_CHARGE']=dict(dur=1.60,shots=[1.26],nock=[[0,1.26]],holdMax=3,draw=[.25,1.2],

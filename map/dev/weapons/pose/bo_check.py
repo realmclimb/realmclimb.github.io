@@ -31,10 +31,12 @@ def check(src,path,sex,preview=False):
     audit.A=SimpleNamespace(model=a.model,gear=lambda w:{'trial-sword':a.gear(w)['trial-bow'],'trial-right':np.eye(4),'trial-left':np.eye(4)})
     cache={}
     for hz in ([60] if preview else [60,120,144]):
+        bottom=[]
         hits=[];wr=[];ground=[];z=[];draw=[];steps=[];up=[]
         times=np.unique(np.round(np.r_[np.arange(0,m['dur'],1/hz),m['shots'],m['dur']],8))
         for t in times:
             w=at(t)
+            bottom.append(soles(a,w))
             tubes,n,d=items(a,w,m,t)
             if n:z.append(d[2]);draw.append(np.linalg.norm(d))
             steps.append([w[s+b][:3,3] for s in ('Left','Right') for b in ('Foot','ToeBase')])
@@ -51,10 +53,16 @@ def check(src,path,sex,preview=False):
                 else:hits.append((round(float(t)*60,2),{'劍':'弓','右刀':'弦','左刀':'箭'}.get(k,k),str(part),round(float(depth),1)))
         foot=np.array(steps)
         move=np.linalg.norm(np.diff(foot[:,:,[0,2]],axis=0),axis=2)*1000
+        # 原弓架勢逐腳比，包含蹬地前與落地後。起跳後也不可往下穿地。
+        on=(times[:,None]>=m.get('landing',[0,0]))|(times[:,None]<=m.get('takeoff',0))
+        delta=(np.array(bottom)-soles(a,a.W0))*1000
+        error=(np.abs(delta)*on).max(0)
+        print('逐腳誤差 mm',error.round(3),'世界最低 mm',np.round(np.min(bottom,axis=0)*1000,3))
+        if error.max()>5 or delta.min() < -5:raise SystemExit(1)
         if 'landing' in m:
             # 空中不算支撐。每腳自落地格開始，踝與趾都要釘住。根位移於 .30 秒停止。
             start=np.repeat(m['landing'],2)
-            slip=move[times[1:,None]>=start].max()
+            slip=move[(times[1:,None]>=start)|(times[1:,None]<=m['takeoff'])].max()
             planted=np.array(ground)[times>=min(start)]
             print('落地離地 mm',round(min(planted),2),round(max(planted),2))
         else:slip=move.max()
