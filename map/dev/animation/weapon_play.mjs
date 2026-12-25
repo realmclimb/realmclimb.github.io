@@ -71,6 +71,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const pair = !!ranges.pivot
   const twin = !pair && !touch && gear.length > 1
   const LEG = twin ? 1 : 0.4 // 雙刀握得低，路線先看腿
+  const backWrist=twin?wristLimit(T,18.85):null
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
@@ -200,6 +201,13 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       const used=bend?.(p,n,action,dt,hero)
       if(twin && n==='TW_FLOW' && hero && action?.time<.1)
         liftBoots(hero,action.getClip().soles)
+      // 背襲起步沿弧線屈膝，抵消從跑步切入時腿部插值的下沉。瞬移前已完全回到片段。
+      if(twin && n==='TW_BACK' && hero && action?.time<.035){
+        const u=action.time/.035
+        bones.Hips.parent.updateWorldMatrix(true,false)
+        const m=M().copy(bones.Hips.parent.matrixWorld).invert().multiply(hero.matrixWorld).elements
+        bones.Hips.position.add(V().set(m[4],m[5],m[6]).multiplyScalar(.048*u*u*(1-u)))
+      }
       return used
     }
     turn(p, n, action, dt)
@@ -357,7 +365,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const outer = [0, 1].map(() => ({ x: V(), v: V() })), DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, TWIN.tip].map((z) => V().set(0, 0, z)), EASY = 0.014
   function spread(busy, dt) {
     chest.updateWorldMatrix(true, true)
-    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + (old==="up:TW_FLOW" ? 0.066 : 0.03) + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
+    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + (old==="up:TW_FLOW" ? 0.066 : old==="up:TW_BACK" ? .084 : 0.03) + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
     const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
     if (busy !== true) for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { const lo = bones[s + 'Foot'].getWorldPosition(V()); L.push([lo, bones[s + 'ToeBase'].getWorldPosition(V()).sub(lo).multiplyScalar(1.4), 0.09 + TWIN.half, true]) }      // 跑步中拔收：往後踢起的靴子
     L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : /TW_|Slice_Diagonal/.test(old) ? 0.06 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
@@ -367,6 +375,9 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       if (busy && g.on === g.side) {
         const S = arm.getWorldPosition(V()), base = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hands[g.side].matrixWorld).sub(S)), way = (/TW_FLOW/.test(old) ? V().set(0.9 * side, 0.25, -0.35) : V().set(0.75 * side, 0.3, 0.6)).normalize().applyQuaternion(face), sum = Q(), palm = /TW_FLOW/.test(old) && [0.25, 0.5, 0.75, 1, 1.3].map((f) => { const v = V().lerpVectors(arms[4 * i + 2].getWorldPosition(V()), arms[4 * i + 3].getWorldPosition(V()), f).sub(S); return v }), world = L.map(([lo, d]) => [lo.clone().sub(S), d])
         if (palm) base.push(...palm) // 流影步起手時左腿往前上跨，正好碰到往後收的前臂與手：連手一起讓，而且往外後方讓
+        if(old==='up:TW_BACK')for(const f of [.45,.8,1,1.3]){
+          base.push(V().lerpVectors(arms[4*i+2].getWorldPosition(V()),arms[4*i+3].getWorldPosition(V()),f).sub(S))
+        }
         const need = L.map(([, , r, , soft = EASY], k) => { const [l] = reachOf(base, world[k]), x = (r - l) / soft; return x < -5 ? 0 : l + soft * Math.log1p(Math.exp(x)) }) // 頭那根讓得早（4 公分）：舉刀過頭時刀每格走八公分，太晚讓會追不上
         for (let k = 0; k < 8; k++) {
           let moved = false
@@ -385,7 +396,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         vec(sum, want).clampLength(0, 0.9).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
       }
       // 臨界阻尼：出招時跟得快，平時慢慢收回
-      const w = busy ? (old==="up:TW_FLOW"?160:/TURN/.test(old) ? 115 : 75) : 16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
+      const w = busy ? (old==="up:TW_FLOW"?160:old==="up:TW_BACK"?185:/TURN/.test(old) ? 115 : 75) : old==="up:TW_BACK"?75:16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
       o.v.addScaledVector(c, -w).multiplyScalar(f)
       o.x.copy(want).add(e.add(c).multiplyScalar(f))
       if (o.x.lengthSq() < 1e-8) return
@@ -473,6 +484,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
       }
+      if(id==="up:TW_BACK"){ fade=.094;way=null }
       old = id
     }
     was = dt
@@ -552,6 +564,10 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
       }
     }
+    if(backWrist && id==='up:TW_BACK')for(const j of [3,7]){
+      backWrist(arms[j].quaternion,j===3?1:-1)
+      shown[j].copy(arms[j].quaternion)
+    }
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length === 5 && bones.Head && !fresh) spread(id === 'draw' ? T.MathUtils.smoothstep(p, 0.36, 0.42) : p === 1 && /^up:/.test(id) && (still || !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN|TW_\w+)$/.test(id)), dt)
     chest.updateWorldMatrix(true, true)
@@ -576,7 +592,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         g.out ??= V(); g.out.lerp(vel, age <= dt ? 1 : Math.min(1, dt * 12))
         if (!on) g.p.addScaledVector(g.out, loose)
       }
-      if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerp(g.fromP, 1 - k); g.q.slerp(g.fromQ, 1 - k) }
+      if (id!=='up:TW_BACK' && k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerp(g.fromP, 1 - k); g.q.slerp(g.fromQ, 1 - k) }
     })
     const lift = touch?.rack(loose, p <= 0, dt, n === 'MH_RUN')
     gear.forEach((g) => {
@@ -658,10 +674,10 @@ function gripClosure(T, arms) {
 
 // 前臂局部座標，沿用 arm.py 的尺偏和掌屈定義。
 // 兩個合法四元數間的球面插值仍可能越界，特別是換邊時。
-function wristLimit(T) {
+function wristLimit(T,degrees=20) {
   const V = () => new T.Vector3()
   const axis = V().set(0, 1, 0), thumb = V(), y = V(), t = V(), neutral = V(), palm = V(), x = V()
-  const basis = new T.Matrix4(), limit = Math.PI / 9
+  const basis = new T.Matrix4(), limit = degrees*Math.PI / 180
   return (q, sign) => {
     thumb.set(0, 0, 1).applyQuaternion(q)
     y.copy(axis).applyQuaternion(q)
