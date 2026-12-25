@@ -28,11 +28,11 @@ test('示範模式：只在本機（localhost、127.0.0.1）與預覽站（previ
   assert.equal(demoAllowed('realmclimb.github.io', true), false)
 })
 
-test('時間：一律看台灣時間（不看這台電腦的時區）：夜晚 19–05、05:00 換日', () => {
-  assert.equal(isNight(at(19)), true)
-  assert.equal(isNight(at(4, 59)), true)
-  assert.equal(isNight(at(5)), false)
-  assert.equal(isNight(at(18, 59)), false)
+test('時間：兩小時一輪，夜晚跨過偶數整點；換日仍為台灣時間 05:00', () => {
+  assert.equal(isNight(at(11,45)), true)
+  assert.equal(isNight(at(12,14)), true)
+  assert.equal(isNight(at(12,15)), false)
+  assert.equal(isNight(at(11,44)), false)
   assert.equal(dayKey(at(4, 59, 22)), dayKey(at(23, 0, 21)))
   assert.notEqual(dayKey(at(5, 0, 22)), dayKey(at(23, 0, 21)))
   assert.equal(dayKey(at(5, 0, 22)), '2026-12-22')
@@ -116,10 +116,10 @@ test('渡船委託路：〈克雷渡的空魚簍〉交到第 3 次起每次交�
 })
 
 test('第八盞燈：白天打三下看不清；夜晚 5 秒內三下一定閃三下並擲；太慢不算', () => {
-  const { h, w } = setup({ t: at(14) })
+  const { h, w } = setup({ t: at(13) })
   h.lamp(), h.lamp()
   assert.equal(h.lamp().flash, true)
-  w.t = at(21)
+  w.t = at(22)
   h.lamp()
   w.t += 6000
   h.lamp()
@@ -140,7 +140,7 @@ test('第八盞燈委託路：〈潮燈的燈油〉第 5 次交件擲中 → 當
   assert.deepEqual(h.bounty('b17', 5), { roll: 'eighth', path: 'bounty' })
   h.rolled('eighth', { result: 'win' }, 'bounty')
   assert.equal(h.status('eighth'), 'open')
-  w.t = at(21)
+  w.t = at(22)
   h.lamp(), h.lamp()
   const r = h.lamp()
   assert.equal(r.roll, undefined)
@@ -155,16 +155,16 @@ test('第八盞燈委託路：〈潮燈的燈油〉第 5 次交件擲中 → 當
   assert.equal(h.status('eighth'), 'done')
 })
 
-test('郵筒：要雨夜（台灣時間夜晚＋這一刻小雨）才投得進第二格；投信後 23～25 小時內回來才擲；太早、太晚都不擲', () => {
+test('郵筒：要雨夜（遊戲夜晚＋這一刻小雨）才投得進第二格；投信後 23～25 小時內回來才擲；太早、太晚都不擲', () => {
   const { h, w } = setup({ t: at(20) })
   let paper = 3
   const take = () => paper-- > 0
   assert.equal(h.mailbox(() => false), null)
   assert.match(h.mailbox(() => true).lines.at(-1), /下雨的夜晚/) // 夜晚但沒下雨
   w.rain = true
-  w.t = at(14)
+  w.t = at(13)
   assert.match(h.mailbox(() => true).lines.at(-1), /下雨的夜晚/) // 下雨但白天
-  w.t = at(23, 10)
+  w.t = at(22, 10)
   assert.deepEqual(h.mailbox(() => true), { post: true })
   assert.match(h.posted(w.t, take).lines[1], /第二格/)
   assert.equal(paper, 2)
@@ -175,7 +175,7 @@ test('郵筒：要雨夜（台灣時間夜晚＋這一刻小雨）才投得進�
   h.rolled('letter', { result: 'lose' })
   assert.equal(h.state().letter.posted, 0)
   // 投信後超過 25 小時才回來：信不見了，要再等雨夜
-  w.t = at(23, 10, 25)
+  w.t = at(22, 10, 25)
   h.posted(w.t, take)
   w.t += 26 * 3600e3
   assert.match(h.mailbox().lines[0], /再等一個雨夜/)
@@ -260,4 +260,15 @@ test('伺服器保留編號：擲中與保留中都記下來，重整後還在',
   const { h: g } = setup({ t: at(21) })
   g.rolled('eighth', { result: 'held', res_id: 'r-9', progress: { step: 1 } })
   assert.equal(g.res('eighth'), 'r-9')
+})
+
+test('v10 打燈後跨到黎明，伺服器拒絕不耗次數，下一個遊戲夜晚可重試', () => {
+  const {h,w} = setup({t:at(12,14)})
+  const signal = () => { h.lamp(); h.lamp(); return h.lamp() }
+  assert.equal(signal().roll,'eighth')
+  w.t = at(12,15)
+  h.rolled('eighth',{result:'not_night'})
+  assert.equal(signal().roll,undefined)
+  w.t = at(13,45)
+  assert.equal(signal().roll,'eighth')
 })

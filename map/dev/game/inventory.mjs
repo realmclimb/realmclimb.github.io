@@ -180,9 +180,9 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     gear: G,
     cosmeticDemo,
     ownsCosmetic,
-    grantCosmetic(id) {
+    grantCosmetic(id, proof) {
       if (cosmeticDemo || !current() || globalThis.RCMP?.writable===false ||
-          !pieces.some(p=>p.id===id) || ownedIds.includes(id) || canGrantCosmetic(id) !== true) return false
+          !pieces.some(p=>p.id===id) || ownedIds.includes(id) || canGrantCosmetic(id, proof) !== true) return false
       ownedIds.push(id)
       if (!save()) { ownedIds.pop(); return false }
       for (const f of subs) f('change')

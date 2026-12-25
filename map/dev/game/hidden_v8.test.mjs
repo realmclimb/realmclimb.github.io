@@ -14,7 +14,7 @@ function mem() {
 }
 const at = (h, mi = 0, d = 21) => Date.UTC(2026, 11, d, h - 8, mi)
 function setup(o = {}) {
-  const w = { t: o.t ?? at(21), tide: 'low', rain: true }
+  const w = { t: o.t ?? at(22), tide: 'low', rain: true }
   const ev = []
   const storage = mem()
   const h = createHidden(data, { key: 'rc_hidden_t', storage, now: () => w.t, tide: () => w.tide, rain: () => w.rain, mainDone: () => true, onEvent: (e) => ev.push(e) })
@@ -59,7 +59,7 @@ test('v8 busy（引擎）：第八盞燈、郵筒、委託路收到 busy 也一�
   }
   {
     const { h } = setup()
-    h.posted(at(21) - 24 * 3600e3)
+    h.posted(at(22) - 24 * 3600e3)
     assert.deepEqual(h.mailbox(() => true), { roll: 'letter', path: 'explore' })
     h.rolled('letter', { result: 'busy' })
     assert.equal(h.state().full.letter, undefined)

@@ -691,7 +691,7 @@ test('v7：沒有綁定按鈕時（設定還沒載入）提示到設定綁定', 
 })
 
 test('v7：潮燈打三下 → 先只有自己的燈閃（不回光）；伺服器說擲中才有對岸三下回光，沒中只有很淡的一閃', async () => {
-  const night = Date.UTC(2026, 11, 21, 13, 10) // 台灣時間 21:10
+  const night = Date.UTC(2026, 11, 21, 14, 10) // 台灣時間 22:10，遊戲夜晚
   for (const [res, want] of [
     [{ result: 'win', slot: 1, res_id: 'w1' }, 'reply'],
     [{ result: 'lose' }, 'near'],
@@ -746,7 +746,7 @@ test('v7：委託路沒中不演「差一點」（只有探索路有）', async 
 })
 
 test('v7：訪客擲中 → 立刻提示「任務完成後要綁定 Google 才能領取，名額保留到 X」；Google 帳號擲中不提示', async () => {
-  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  const T0 = Date.UTC(2026, 11, 21, 14, 10)
   for (const google of [false, true]) {
     mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
     try {
@@ -759,10 +759,177 @@ test('v7：訪客擲中 → 立刻提示「任務完成後要綁定 Google 才�
       await flush(12)
       const tip = E.notes.find((n) => /你目前是訪客/.test(n))
       if (google) assert.equal(tip, undefined)
-      else assert.match(tip, /綁定 Google 帳號才能領取獎勵。名額保留到 12 月 23 日 21:10（台灣時間）/)
+      else assert.match(tip, /綁定 Google 帳號才能領取獎勵。名額保留到 12 月 23 日 22:10（台灣時間）/)
       m.destroy()
     } finally {
       mock.timers.reset()
     }
+  }
+})
+
+test('站在石台等退潮，不必重進圈，每次低潮只觸發一次', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  const E = setup({ demo: true })
+  E.ctx.where = () => [680, 458]
+  const m = await E.mount()
+  try {
+    const { H, forward, tide } = m.tools
+    tide('mid')
+    for (let i = 0; i < 3; i++) {
+      H.basket(() => true, () => true)
+      forward(9)
+    }
+    let calls = 0
+    const stone = H.stone
+    H.stone = () => { calls++; return stone() }
+    mock.timers.tick(500)
+    assert.equal(H.step('ferry'), undefined)
+    calls = 0
+    tide('low')
+    mock.timers.tick(1500)
+    await flush()
+    assert.equal(H.step('ferry'), 0)
+    assert.equal(calls, 1)
+  } finally { m.destroy(); mock.timers.reset() }
+})
+
+test('繩梯落在實測廣場，第一隻紙鶴從後門起飛，與玩家所在位置無關', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  const E = setup({ demo: true }), placed = []
+  E.ctx.ground = (x, y) => x === 562 && y === 253.5 ? 21.663 : x === 565 && y === 255 ? 24.122 : 6.254
+  E.ctx.E = (x, y, z) => { placed.push([x, y, z]); return { x, y, z } }
+  E.ctx.where = () => [598, 229]
+  const m = await E.mount()
+  try {
+    const { H } = m.tools
+    H.resumeHeld('eighth', 0)
+    m.tools.refresh()
+    assert.ok(placed.some(p => p[0] === 561.2 && p[1] === 252.3 && p[2] === 6.254))
+    H.resumeHeld('letter', 1)
+    H.interact('crane1')
+    H.confirm()
+    assert.ok(placed.some(p => p[0] === 596.8 && p[1] === 228))
+  } finally { m.destroy(); mock.timers.reset() }
+})
+
+// 使用實際稱號、背包和掛載層，只有 RPC 回應與儲存媒介是替身。
+import { rewardReceiver } from './hidden_grants.mjs'
+import { createTitles } from './titles.mjs'
+import { createInventory } from './inventory.mjs'
+function receivers(E) {
+  const current = () => RCMP.writable && E.ls.getItem('rc_cid')
+  const writes = [], titleKey = Symbol(), wearKey = Symbol()
+  const titles = createTitles({ storage: E.ls, key: 'rc_title_A', canGrantLimited: (_, key) => key === titleKey })
+  const inv = createInventory({ store: E.ls, key: 'rc_inv_A', canGrantCosmetic: (_, key) => key === wearKey })
+  const t = rewardReceiver('A', current, titles.has, id => { writes.push(id); return titles.grant(id, titleKey) })
+  const c = rewardReceiver('A', current, inv.ownsCosmetic, id => { writes.push(id); return inv.grantCosmetic(id, wearKey) })
+  E.ctx.rewards = () => ({ titles: t.forCharacter('A'), cosmetics: c.forCharacter('A') })
+  E.ctx.inv = () => inv
+  return { t, c, writes, inv, titles }
+}
+function proof(cid = 'A', parts = {}, quest = 'ferry') {
+  const row = { cid, slot: 1, quest, parts }
+  return { result: 'ok', google: true, slots: [{ ...row, status: 'done', res_id: 'r1' }], rewards: [row] }
+}
+test('v10 公開 grant、直接叫背包、偽造憑證、換角色後的舊入口都不能發', () => {
+  const E = setup(), {t,c,inv,titles,writes} = receivers(E)
+  for (const key of [undefined, true, Symbol(), proof()]) {
+    assert.equal(t.api.grant('ferry', key), false)
+    assert.equal(c.api.grant('ferry_hat', key), false)
+    assert.equal(inv.grantCosmetic('ferry_hat', key), false)
+    assert.equal(titles.grant('ferry', key), false)
+  }
+  const old = c.forCharacter('A')
+  assert.equal(c.forCharacter('B'), null)
+  E.ls.setItem('rc_cid', 'B')
+  assert.equal(old.grant('ferry_hat'), false)
+  assert.deepEqual(writes, [])
+})
+test('v10 斷線補發，ACK 遺失重登只補記號，重複領取不重發', async () => {
+  mock.timers.enable({apis:['setInterval','setTimeout']})
+  const E = setup(), {writes,inv,titles} = receivers(E)
+  let m
+  try {
+    E.replies.hidden_status = () => { throw Error('offline') }
+    m = await E.mount()
+    assert.deepEqual(writes, [])
+    E.replies.hidden_status = () => proof()
+    E.replies.hidden_reward_ack = () => { throw Error('offline') }
+    mock.timers.tick(5000)
+    await flush(20)
+    assert.equal(titles.has('ferry'), true)
+    assert.equal(inv.ownsCosmetic('ferry_hat'), true)
+    assert.equal(m.H.acks().length, 2)
+    m.destroy()
+    E.replies.hidden_reward_ack = () => ({result:'ok'})
+    m = await E.mount()
+    await flush(15)
+    assert.deepEqual(m.H.acks(), [])
+    assert.deepEqual(writes, ['ferry','ferry_hat'])
+    assert.equal(count(E.calls,'hidden_reward_ack'),4)
+    m.destroy()
+    E.replies.hidden_status = () => proof('A',{title:true,cosmetic:true})
+    m = await E.mount()
+    assert.equal(writes.length,2)
+    assert.equal(count(E.calls,'hidden_reward_ack'),4)
+  } finally { m?.destroy(); mock.timers.reset() }
+})
+test('v10 舊存檔不得指定其他獎品、跨角色或跨名額，已確認永久獎勵可修復，天賦球不補第二顆', async () => {
+  mock.timers.enable({apis:['setInterval','setTimeout']})
+  try {
+    for (const scenario of ['other','slot','missing','forged','rollback']) {
+      const E = setup(), {writes,inv} = receivers(E)
+      savedState(E, s => {
+        s.active = {}
+        s.done.ferry = 1; s.ok.ferry = true
+        s.pending = [{kind:'title',id:'letter'}, {kind:'cosmetic',quest:'ferry',id:'mail_bag'}, {kind:'item',quest:'ferry',id:'orb_thousand_cranes'}]
+        s.granted = ['title:ferry','cosmetic:ferry_hat']
+      })
+      const st = scenario==='rollback' ? proof('A',{title:true,cosmetic:true,item:true},'letter') : proof(scenario==='other'?'B':'A')
+      if (scenario==='slot') st.rewards[0].slot = 2
+      if (scenario==='missing') st.rewards = []
+      E.replies.hidden_status = () => st
+      const m = await E.mount()
+      try {
+        assert.deepEqual(writes, scenario==='forged' ? ['ferry','ferry_hat'] : scenario==='rollback' ? ['letter','mail_bag'] : [], scenario)
+        assert.equal(inv.count('orb_thousand_cranes'),0)
+        if (scenario!=='forged') assert.equal(count(E.calls,'hidden_reward_ack'),0)
+      } finally { m.destroy() }
+    }
+  } finally { mock.timers.reset() }
+})
+
+test('v10 交件回應斷線不發，重送確認完成後才交付給同角色，換角則捨棄遲到的回應', async () => {
+  for (const swap of [false,true]) {
+    mock.timers.enable({apis:['setInterval','setTimeout']})
+    const E = setup(), {writes} = receivers(E)
+    let m
+    try {
+      savedState(E, s => {
+        delete s.active.ferry
+        s.done.ferry = 1
+        s.res.ferry = 'r1'
+      })
+      E.replies.hidden_status = () => ({
+        result:'ok', google:true, rewards:[],
+        slots:[{ quest:'ferry', slot:1, cid:'A', status:'held', progress:{step:4}, res_id:'r1' }]
+      })
+      E.replies.hidden_finish = () => { throw Error('offline') }
+      m = await E.mount()
+      mock.timers.tick(5000)
+      await flush(12)
+      assert.equal(count(E.calls,'hidden_finish'),1)
+      assert.deepEqual(writes,[])
+      E.replies.hidden_finish = args => {
+        assert.equal(args.p_cid,'A')
+        if (swap) E.ls.setItem('rc_cid','B')
+        return { result:'done', slot:1, parts:{} }
+      }
+      mock.timers.tick(5000)
+      await flush(15)
+      assert.equal(count(E.calls,'hidden_finish'),2)
+      assert.deepEqual(writes,swap ? [] : ['ferry','ferry_hat'])
+      assert.equal(count(E.calls,'hidden_reward_ack'),swap ? 0 : 2)
+    } finally { m?.destroy(); mock.timers.reset() }
   }
 })
