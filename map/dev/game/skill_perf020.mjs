@@ -90,10 +90,15 @@ function sample(tier,night){
    for(const r of peers){r.armIn=hand;r.y=0}
    const frames=Math.max(65,Math.ceil((R.NEW[id].cast+.1)*60))
    for(let i=0;i<frames;i++){
+    const cpu=process.env.CPU && process.threadCpuUsage()
     const start=performance.now()
     if(!i){assert.ok(w.C.cast(id),id);assert.ok(peers.every(r=>r.show20?.id===id))}
     frame()
     const elapsed=performance.now()-start
+    if(cpu && elapsed>16){
+     const u=process.threadCpuUsage(cpu)
+     console.error(tier,night,id,j+1,i,elapsed.toFixed(2),((u.user+u.system)/1000).toFixed(2))
+    }
     if(!i)startMax[id]=Math.max(startMax[id]||0,elapsed)
     if(!max[id]||elapsed>max[id]){max[id]=elapsed;where[id]=[j+1,i]}
     if(i)after[id]=Math.max(elapsed,after[id]||0)

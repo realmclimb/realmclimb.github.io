@@ -1,3 +1,4 @@
+import {sheet020} from './fx_plane020.mjs'
 // 破空巨刃。每位玩家三個預配網格，蓄力沿劍軸，飛行後固定發射原點和方向。
 const vertexShader=`
 varying vec2 v;
@@ -68,7 +69,7 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
   group.name='GS_WAVE'
   scene.add(group)
   function sheet(mode){
-    const geometry=new T.PlaneGeometry(1,1,mode===1?24+tier*10:1,mode===1?10+tier*2:1)
+    const geometry=sheet020(T,1,1,mode===1?24+tier*10:1,mode===1?10+tier*2:1)
     const uniforms={mode:{value:mode},level:{value:0},age:{value:0},flash:{value:0}}
     const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,defines:{DETAIL:tier},
       transparent:true,depthWrite:false,side:T.DoubleSide})

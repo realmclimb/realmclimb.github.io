@@ -39,6 +39,8 @@ export const SOUNDS = {
 }
 
 // 匯出的片段（角色座標）→ 這個身體的片段。骨盆的上一層有自己的縮放與方向，在這裡換算一次
+// 僅快取唯讀的局部旋轉，骨盆仍依各自骨架換算。給播放器獨立副本。
+const rotations=new WeakMap()
 export function clipsOf(T, data, root, hero, sex, only) {
   const bones = {}, out = []
   root.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig/, '')] = o })
@@ -52,9 +54,15 @@ export function clipsOf(T, data, root, hero, sex, only) {
     for (let i = 0; i < n; i++) v.fromArray(C.hips, 3 * i).multiplyScalar(1e-4).applyMatrix4(inv).toArray(hip, 3 * i)
     tracks.push(new T.VectorKeyframeTrack(bones.Hips.name + '.position', times, hip))
     data.parts.forEach((b, k) => {
-      const a = new Float32Array(C.rot[k].length)
+      const src=C.rot[k], cached=b!=='Hips' && rotations.get(src)
+      if(cached){
+        tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, cached.slice()))
+        return
+      }
+      const a = new Float32Array(src.length)
       for(let j=0;j<a.length;j++)a[j]=C.rot[k][j]*1e-4
       for (let i = 0; i < n; i++) { q.fromArray(a, 4 * i).normalize(); if (b === 'Hips') q.premultiply(turn); q.toArray(a, 4 * i) }
+      if(b!=='Hips')rotations.set(src,a.slice())
       tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, a))
     })
     const clip = new T.AnimationClip(name, C.dur, tracks)
@@ -227,7 +235,7 @@ export function createCaster(host, data) {
       const next=Object.keys(READY).find(id=>R.NEW[id].wp===hand&&!host.acts()[READY[id].clip])
       if(next)clip(next)
     }
-    if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    if(!live && hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]

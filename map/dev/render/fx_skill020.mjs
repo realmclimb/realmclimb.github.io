@@ -1,3 +1,4 @@
+import {sheet020} from './fx_plane020.mjs'
 // v0.20 新技能的特效。先做兩招樣板：崩山斬（裂地、岩板隆起、碎石、塵土）、交叉斬（兩道刀光交成紅色十字）。
 // 掛點照 skill_motion.mjs 的提示點：呼叫端收到 W.cue(名稱, 施放中的技能, 資料) 就原樣轉給 cue()，這裡不碰規則與數值。
 // 座標是場景公尺（Y 朝上），dir＝面向（0 朝 +Z，順著 rotation.y）。石頭用現成的 Meshy 石塊，跟地圖同一套筆觸。
@@ -277,11 +278,11 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   const swept = { rows: [], arc: 0, az: 0, on: false, dust: 0, spark: 0, mote: 0, cut: -1, scar: null }
 
   // 斜斬兩片與星芒
-  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : rich ? 110 : 64, 6), slashes = [0, 1, 2].map((k) => { const u = Object.fromEntries(['mid', 'up', 'fwd'].map((n) => [n, { value: V() }])); Object.assign(u, { radius: { value: 1.9 }, tall: { value: 1.2 }, wide: { value: 0.5 }, from: { value: 1.32 }, to: { value: -1.32 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 3 + 11 * k }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) }, deep: { value: C(LOOK.twCross.deep) } }); return { m: add(k ? sheet : sheet, paint(SLASH_V, SLASH_F, u, { defines: { ...fine } }), 7), u, t: 9 } })
-  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.86 }, power: { value: 1 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
+  const sheet = sheet020(T,1, 1, low ? 28 : rich ? 110 : 64, 6), slashes = [0, 1, 2].map((k) => { const u = Object.fromEntries(['mid', 'up', 'fwd'].map((n) => [n, { value: V() }])); Object.assign(u, { radius: { value: 1.9 }, tall: { value: 1.2 }, wide: { value: 0.5 }, from: { value: 1.32 }, to: { value: -1.32 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 3 + 11 * k }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) }, deep: { value: C(LOOK.twCross.deep) } }); return { m: add(k ? sheet : sheet, paint(SLASH_V, SLASH_F, u, { defines: { ...fine } }), 7), u, t: 9 } })
+  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.86 }, power: { value: 1 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(sheet020(T,2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
 
   // 橫掃砍中野獸的斬擊火花：一道順著刀走的短光，最多同時六處
-  const nickG = new T.PlaneGeometry(2, 2), nicks = Array.from({ length: low ? 3 : 6 }, () => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.10 }, power: { value: 1.2 }, hot: { value: C(0xffffff) }, body: { value: C(0xb79cff) } }; return { m: add(nickG, paint(STAR_V, STAR_F, u), 8), u, t: 9 } })
+  const nickG = sheet020(T,2, 2), nicks = Array.from({ length: low ? 3 : 6 }, () => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.10 }, power: { value: 1.2 }, hot: { value: C(0xffffff) }, body: { value: C(0xb79cff) } }; return { m: add(nickG, paint(STAR_V, STAR_F, u), 8), u, t: 9 } })
 
   // 地裂
   const LIFE = top ? 4.2 : 3.2, LEN = LOOK.gsCrag.len, END = 6.0, SEG = low ? 36 : 72, ACR = 12, HALF = 1.3
@@ -291,7 +292,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
     const u = { len: { value: LEN }, grow: { value: 0 }, heat: { value: 0 }, fade: { value: 0 }, seed: { value: 1 }, along: { value: V() }, across: { value: V() }, soil: { value: C(0x8a6844) }, lit: { value: C(0xffffff) }, day }
     const m = add(g, paint(CRACK_V, CRACK_F, u, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 2)
-    const cg = new T.PlaneGeometry(1, 1, SEG, 1), cu = { len: u.len, grow: u.grow, heat: { value: 0 }, seed: u.seed, day }, cm = add(cg, paint(WORLD, CURTAIN_F, cu), 5)
+    const cg = sheet020(T,1, 1, SEG, 1), cu = { len: u.len, grow: u.grow, heat: { value: 0 }, seed: u.seed, day }, cm = add(cg, paint(WORLD, CURTAIN_F, cu), 5)
     return { m, u, pos, uv, side, t: 99, cm, cu, cp: cg.attributes.position }
   })()
   // 和著色器裡同一條中線（只取大彎），岩板才會貼著裂口
@@ -308,7 +309,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   }
 
   // 塵土與亮屑
-  const pool = (n, attrs, mat, order) => { const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const A = {}; for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, (A[k] = new T.InstancedBufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage))); return { m: add(g, mat, order), A, list: [], n } }
+  const pool = (n, attrs, mat, order) => { const g = new T.InstancedBufferGeometry(), q = sheet020(T,1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const A = {}; for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, (A[k] = new T.InstancedBufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage))); return { m: add(g, mat, order), A, list: [], n } }
   const pu = { moonDust: { value: 0 }, airy: { value: 0 }, tint: { value: C(0xf2cf86) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
   const puffs = pool([44, 100, 112, 150, 200][tier], { at: 4, look: 4, floorY: 1 }, paint(PUFF_V, PUFF_F, pu, { defines: rich ? { SOFT: 1 } : {} }), 4), sparks = pool([60, 160, 160, 240, 420][tier], { at: 4, vel: 4, col: 3 }, paint(SPARK_V, SPARK_F, {}, { defines: rich ? { TAIL: 1 } : {} }), 8)
   const shaftU = { now: { value: 0 }, day }, SH = low ? 7 : 15, shafts = pool(SH, { at: 4, look: 4 }, paint(SHAFT_V, SHAFT_F, shaftU), 5)

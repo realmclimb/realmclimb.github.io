@@ -29,6 +29,9 @@ export function withStaff(base,T,scene,opt){
     mesh.material.forceSinglePass=true
     mesh.name='staff-fx';mesh.renderOrder=19;mesh.frustumCulled=false
     scene.add(mesh)
+  }
+  function rock(){
+    if(brush.rock)return
     brush.rock=lavaRock(T,tier);scene.add(brush.rock)
   }
   function vertex(p,c,a){
@@ -64,16 +67,16 @@ export function withStaff(base,T,scene,opt){
   }
   const identity=new T.Quaternion()
   const brush={camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
-  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=brush.rock.visible=false}
+  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
-    primeStaff(){if(!base.gone){init();prime=2}},
+    primeStaff(){if(!base.gone){init();rock();prime=2}},
     cue(name,c,d,p,yaw){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
       if(name==='start'){
-        init()
+        init();if(c.id==="meteor")rock()
         effects.push({c,p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
       }
       const s=effects.find(x=>x.c===c)
@@ -108,7 +111,7 @@ export function withStaff(base,T,scene,opt){
       if(!mesh)return
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
-      brush.rock.visible=false
+      if(brush.rock)brush.rock.visible=false
       if(prime){brush.rock.visible=true;brush.rock.scale.setScalar(0);prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
       for(let i=effects.length-1;i>=0;i--){
         const s=effects[i]
@@ -133,6 +136,6 @@ export function withStaff(base,T,scene,opt){
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }
