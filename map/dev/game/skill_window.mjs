@@ -16,7 +16,7 @@ export function iconOf(id) {
 }
 const art = (id, cls = '') => {
   const q = iconOf(id)
-  return q ? `<i class="art ${q.cls} ${cls}" style="background-position:${q.pos}"></i>` : `<i class="art none ${cls}"></i>`
+  return q ? `<i class="art ${q.cls} ${cls}${id==='gsSweep'?' sweepTone':''}" style="background-position:${q.pos}"></i>` : `<i class="art none ${cls}"></i>`
 }
 
 const n1 = x => String(+x.toFixed(1)), ROMAN = ['', 'Ⅰ', 'Ⅱ', 'Ⅲ']
@@ -115,7 +115,7 @@ export function createSkillWindow(root, host) {
     const l = document.createElement('link')
     l.id = 'skw20css'
     l.rel = 'stylesheet'
-    l.href = new URL(assetPath('./skill_window.css?v=6def79ca80'), import.meta.url).href
+    l.href = new URL(assetPath('./skill_window.css?v=fa48a67560'), import.meta.url).href
     document.head.append(l)
   }
   root.classList.add('v20')
