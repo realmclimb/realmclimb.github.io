@@ -1,24 +1,30 @@
+const forks=[4,9,2,7,12,5],scales=[2.95,1.5,.82,.32],opacityScale=[.12,.44,.97,1]
 // 以主電流、分叉共用的折線畫三層光。彎折處相鄰兩節共享截面。
 export function bolt(B,a,b,w,k,seed,glow=0xffad16,core=0xfff698,n=10,fork=false){
   const {V,band,tier,eye,polar}=B
-  const path=[a]
+  const checkpoint=B.save?.()
+  // 分支也呼叫 bolt，不能覆蓋主幹的點。
+  const path=fork?(B.trunk??=[]):(B.branch??=[])
+  path[0]=a
   for(let i=1;i<n;i++){
     const t=i/n,v=Math.sin(t*Math.PI)**.52*w
     const q=V().lerpVectors(a,b,t)
     q.x+=v*(1.6*Math.sin(seed+i*.92)+Math.sin(i*4.33+seed))
     q.z+=v*(1.8*Math.cos(i*1.08-seed)+Math.cos(i*5.5+seed))
     q.y+=v*.62*Math.cos(i*5.35+seed)
-    path.push(q)
+    path[i]=q
   }
-  path.push(b)
+  path[n]=b
   if(fork){
     for(let j=0;j<2+tier;j++){
-      const i=[4,9,2,7,12,5][j],root=path[i],angle=2.4*j
+      const i=forks[j],root=path[i],angle=2.4*j
       const end=polar(root,.72+.58*Math.sin(i)**2,angle,-.31*i)
       bolt(B,root,end,.037,k*.95,seed+j,0x66c4ff,0xc5f9ff,9)
     }
   }
-  for(const [scale,col,to,alpha] of [[2.95,glow,glow,.12],[1.5,glow,glow,.44],[.82,glow,core,.97],[.32,0xffffff,0xfbffff,1]]){
+  for(let layer=0;layer<4;layer++){
+    const scale=scales[layer],alpha=opacityScale[layer],col=layer===3?0xffffff:glow
+    const to=layer===3?0xfbffff:layer===2?core:glow
     let left,right,opacity
     for(let i=0;i<=n;i++){
       const axis=V().subVectors(path[Math.min(i+1,n)],path[Math.max(0,i-1)])
@@ -30,6 +36,8 @@ export function bolt(B,a,b,w,k,seed,glow=0xffad16,core=0xfff698,n=10,fork=false)
       left=nextL;right=nextR;opacity=fade
     }
   }
+  path.length=0
+  B.rewind?.(checkpoint)
 }
 export function thunder(B,s){
   const {tier,V,polar,flash,light,ring,streak,shake,sound}=B
