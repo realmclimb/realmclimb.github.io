@@ -74,7 +74,7 @@ revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css')
 revise('index.html',[tagged('vendor/three-0.128.0/'+f,'vendor/three-0.128.0/'+f) for f in ('three.min.js','GLTFLoader.js','SkeletonUtils.js')])
 orb=tagged('ui/orb_frame.png','ui/orb_frame.png')
 for rel in ('dev/combat/combat.js','index.html'):
-    revise(rel,[orb])
+    revise(rel,[orb,tagged('./dev/game/skill_window.css','dev/game/skill_window.css')])
 # 戰鬥原始碼沿用查詢章。只讓跳轉後的檔案長快取，未蓋章入口始終重新取得。
 aliases=MAP/'_redirects'
 rules=aliases.read_text(encoding='utf-8')

@@ -90,7 +90,7 @@ test('千羽只在獨特顯示，殘留快捷格學會後才可用', async () =>
       section('const SKW2=', 'function refreshLearning('),
       section('function undiscovered(', 'function hbRender('),
       section('function skwRender(', "addEventListener('rc:open-skills'"),
-      'let skwTab=0; return {render(i){skwTab=i;skwRender();return skw.innerHTML},slot:()=>hbSlot(HB[0],0),tabs:SKW_TABS}'
+      'let skwTab=0; return {render(i){skwTab=i;legacySkillPreview();return skw.innerHTML},slot:()=>hbSlot(HB[0],0),tabs:SKW_TABS}'
     ].join('\n'))(...Object.values(env))
     const tabs = () => ui.tabs.map((_,i)=>ui.render(i))
     assert.match(ui.render(0), /重斬/)
