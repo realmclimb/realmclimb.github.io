@@ -20,7 +20,7 @@ def way(A):
     ends = {}
     for s, g in (('R', 'trial-right'), ('L', 'trial-left')): z = (A.W0[E.SIDE[s][0] + 'Hand'] @ A.grip[g][1])[:3, 2]; ends[s] = np.degrees((np.arctan2(z[0], z[2]), np.arcsin(z[1])))
     full = lambda k, i, s: [(0, ends[s][i]), *WAY[k][s], (.60, ends[s][i]), (.62, ends[s][i])]
-    C = Curves({'azR': full('az', 0, 'R'), 'azL': full('az', 0, 'L'), 'elR': full('el', 1, 'R'), 'elL': full('el', 1, 'L'), 'on': WAY['on']}, .62, soft=.010)
+    C = Curves({'azR': full('az', 0, 'R'), 'azL': full('az', 0, 'L'), 'elR': full('el', 1, 'R'), 'elL': full('el', 1, 'L'), 'on': [(t, v + (.15 if A.sex == 'f' and .15 < t < .22 else 0)) for t, v in WAY['on']]}, .62, soft=.010)
     def go(s, t):
         a, e = np.radians((C('az' + s, t), C('el' + s, t))); k = 1 if s == 'R' else -1; return np.array((np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a))), np.array((np.cos(a), 0, -np.sin(a))) * k, C('on', t)
     return go

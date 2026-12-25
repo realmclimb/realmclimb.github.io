@@ -3,7 +3,8 @@
 import * as R from './skill_rules.mjs'
 import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
 
-export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 }, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+// fade：切進這一招的淡入秒數，不寫就是 0.05。流影步起手腿和手都動得快，0.1 秒才不會甩
+export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 }, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -128,13 +129,13 @@ export function createCaster(host, data) {
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
     out = host.visual?.(id, c.cast, 0, Math.round(c.time.k * 1000)) ? { c, rows: [] } : null
-    owner = host.root(); host.name(S.name); host.hold(name, 0); return true
+    owner = host.root(); host.name(S.name); host.hold(name, 0, READY[id].fade); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c), READY[c.id].fade)
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
@@ -211,8 +212,8 @@ export function receiver(host, data, now = () => performance.now()) {
         if (!started) {
           if (t >= time.cast) return false
           started = this.posing = true
-          r.cur?.fadeOut(.05)
-          act.reset().setLoop(T.LoopOnce, 1).fadeIn(.05).play()
+          r.cur?.fadeOut(G.fade || .05)
+          act.reset().setLoop(T.LoopOnce, 1).fadeIn(G.fade || .05).play()
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
