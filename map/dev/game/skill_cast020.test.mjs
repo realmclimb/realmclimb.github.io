@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as R from './skill_rules.mjs'
 import { MOTION, timesOf } from './skill_motion.mjs'
-import { attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
+import { attachClip, attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
 import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 attachLunge(data,JSON.parse(readFileSync(new URL('../../c/gs_lunge.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
@@ -512,3 +513,44 @@ test('貫虹突遠端依插值位置拉光，雙端被中斷不出氣圈',async(
   assert.equal(w.log.filter(a=>a[0]==='hit').length,0)
   r.show20.dispose()
 })
+
+for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
+  test(id+'：五檔施放、提前中斷、遠端只播畫面',()=>{
+    for(let tier=0;tier<5;tier++){
+      const w=world('st',{grade:()=>tier,D:()=>({castMul:.8})})
+      const t=R.timing(id,{castMul:.8})
+      assert.ok(w.C.cast(id))
+      run(w,t.at*.5)
+      const mesh=w.host.scene.getObjectByName('staff-fx')
+      assert.ok(mesh.visible)
+      w.CB.cast=null;run(w,2)
+      assert.ok(!mesh.visible&&!w.log.some(a=>a[0]==='hit'))
+      w.CB.skCd[id]=w.CB.gcd=0;w.CB.target=w.foe
+      assert.ok(w.C.cast(id))
+      let peak=0
+      for(let i=0;i<360;i++){
+        run(w,1/60)
+        if(!mesh.visible)continue
+        const n=mesh.geometry.drawRange.count
+        peak=Math.max(peak,n)
+        assert.ok(n<=mesh.geometry.attributes.position.count)
+        assert.ok(Number.isFinite(mesh.geometry.attributes.position.getY(n-1)))
+      }
+      assert.ok(peak>60&&!mesh.visible)
+      assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
+      const {root,hero}=skeleton('f')
+      const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+      const recv=receiver(w.host,data,()=>1000)
+      recv(r,[1,'v20',id,1,0,800],[])
+      const show=r.show20
+      const frame=t=>{show.pose(1000+t*1000);show.draw(.016)}
+      frame(t.at*.5)
+      assert.ok(show.fx.live)
+      frame(t.at+.01)
+      assert.ok(show.fx.live)
+      assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
+      show.dispose()
+      assert.ok(!show.fx.live)
+    }
+  })
+}
