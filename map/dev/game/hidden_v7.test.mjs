@@ -15,7 +15,7 @@ function mem() {
 }
 const at = (h, mi = 0, d = 21) => Date.UTC(2026, 11, d, h - 8, mi)
 function setup(o = {}) {
-  const w = { t: o.t ?? at(21), tide: 'mid', rain: false }
+  const w = { t: o.t ?? at(22), tide: 'mid', rain: false }
   const ev = []
   const h = createHidden(data, { key: 'rc_hidden_t', storage: mem(), now: () => w.t, tide: () => w.tide, rain: () => w.rain, mainDone: () => true, onEvent: (e) => ev.push(e) })
   const said = () => ev.filter((e) => e.type === 'say').flatMap((e) => e.lines)
@@ -91,7 +91,7 @@ test('v7 今天已經試過：伺服器回同一天的結果（again／rolled）
   assert.deepEqual(F.h.stone(), { lines: [Q.ferry.again] })
   // 跟擲骰同一個日界：台灣時間 05:00 換日後可以再試
   E.w.t = at(5, 1, 22)
-  E.w.t = at(21, 0, 22)
+  E.w.t = at(22, 0, 22)
   E.h.lamp(), E.h.lamp()
   assert.equal(E.h.lamp().roll, 'eighth')
 })
@@ -122,7 +122,7 @@ test('v7 潮燈：對岸回光只在確定開始時（委託路擲中過的當�
   assert.equal(r.reply, undefined)
   const B = setup({ t: at(15) })
   B.h.rolled('eighth', { result: 'win' }, 'bounty')
-  B.w.t = at(21)
+  B.w.t = at(22)
   B.h.lamp(), B.h.lamp()
   assert.equal(B.h.lamp().reply, true)
 })

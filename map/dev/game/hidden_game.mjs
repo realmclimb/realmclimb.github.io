@@ -65,6 +65,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     // 示範模式用獨立的測試存檔（rcdemo_ 開頭，不會同步到雲端），限定物一律不寫進正式存檔
     key: (demo ? 'rcdemo_hidden_' : 'rc_hidden_') + ctx.cid,
     storage: ctx.store,
+    ownsPermanent: (kind, id) => ctx.rewards?.()?.[kind === 'title' ? 'titles' : 'cosmetics']?.has(id) === true,
     now,
     tide,
     rain: raining,
@@ -149,15 +150,6 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   })
 
   // ---------- 獎勵（稱號、外觀、天賦球；接口還沒上線就留在待發清單） ----------
-  function grantCosmetic(id) {
-    const g = globalThis.__cosmetics?.grant ?? inv()?.grantCosmetic
-    if (typeof g !== 'function') return false
-    try {
-      return g(id) !== false
-    } catch (e) {
-      return false
-    }
-  }
   const demoGot = []
   function flush() {
     if (!valid()) return H.pending().length // 實例失效（換角、分頁被接管、已銷毀）：不發，留給有效的實例
@@ -170,7 +162,8 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
         continue
       }
       // 先查目前角色是否已正式持有（#316 的 __titles.has／__cosmetics.has）；已持有＝已發，直接走領獎記號
-      ok = grantReward(p, { titles: globalThis.__titles, cosmetics: globalThis.__cosmetics, inv: inv() })
+      if (!live || !rewardsOk || avail !== 'on' || !valid()) break
+      ok = grantReward(p, { ...ctx.rewards?.(), inv: p.kind === 'item' ? inv() : null })
       // 發到身上才算數；領獎記號另外排進待確認清單，ACK 成功才拿掉（P1-3）
       if (ok) H.settle(p.kind, p.id)
     }
@@ -246,7 +239,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
         if (!valid()) break
         if (r.result === 'done') {
           delete guestWait[id]
-          if (H.finished(id, true)) reward(id, flush())
+          if (H.finished(id, true, r.parts)) reward(id, flush())
         } else if (r.result === 'expired') H.finished(id, false)
         else if (r.result === 'need_google') {
           // v7：訪客完成了，但要綁定 Google 才發獎；名額保留到期限（期限內沒綁定，伺服器會放回名額）

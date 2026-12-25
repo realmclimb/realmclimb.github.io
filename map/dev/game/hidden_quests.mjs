@@ -3,18 +3,16 @@
 // 遊戲問完伺服器再呼叫 rolled(任務, 結果)。不碰 DOM，可在 node 測試。存檔鍵 rc_hidden_<角色編號>。
 //
 // 時間（design.md 第零節，12-21 依 Astra 審查）：一律用「伺服器提供的台灣時間」（遊戲把伺服器時鐘差傳進 now()），改電腦時間沒有用：
-//   夜晚 19:00～隔天 05:00；一天以台灣時間早上 05:00 換日；郵筒要「雨夜」＝夜晚且天氣排程這一刻是小雨（weather.mjs，伺服器同一公式核對）；
+//   夜晚用共用遊戲時鐘；一天以台灣時間早上 05:00 換日；郵筒要「雨夜」＝夜晚且天氣排程這一刻是小雨（weather.mjs，伺服器同一公式核對）；
 //   投信後 23～25 小時內回來（用時間差判定）。潮汐沿用遊戲的 tideNow()（全服同一時間同一潮位），一輪 8 分鐘。
+import { gameTimeAt } from './gametime.mjs'
 export const VERSION = 1
 export const TIDE_MS = 480000
 const TW = 8 * 3600e3
 // 台灣時間 05:00 換日（跟 SQL 的 ((now() at time zone 'Asia/Taipei') - interval '5 hours')::date 一樣）
 export const dayKey = (ms) => new Date(ms + TW - 5 * 3600e3).toISOString().slice(0, 10)
 export const hourTW = (ms) => new Date(ms + TW).getUTCHours()
-export const isNight = (ms) => {
-  const h = hourTW(ms)
-  return h >= 19 || h < 5
-}
+export const isNight = (ms) => gameTimeAt(ms).night
 export const LETTER_MIN = 23 * 3600e3,
   LETTER_MAX = 25 * 3600e3
 // 示範模式只在本機（localhost、127.0.0.1）與預覽站（preview.realmclimb.pages.dev）生效。
@@ -29,12 +27,13 @@ const IDS = ['ferry', 'eighth', 'letter']
 export const NEED_LOGIN = '（這裡好像有什麼……要先登入（訪客或 Google 帳號都可以）才能參加隱藏任務的限量名額。請重新整理後再試。）'
 export const BUSY = '（這個隱藏任務的名額現在都有人保留著，還沒有人做完。保留的人 48 小時內沒做完，名額會放回來——改天再來試試。）'
 // alive()：這個遊戲實例還有效（未銷毀、角色一致、分頁可寫入）；失效時任何寫入都安靜拒絕（P2-3）
-export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true, alive = () => true } = {}) {
+export function createHidden(data, { ownsPermanent = null, key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true, alive = () => true } = {}) {
   const listeners = new Set(onEvent ? [onEvent] : [])
   const emit = (type, f = {}) => {
     for (const fn of [...listeners]) fn({ type, ...f })
   }
   const Q = data.quests
+  const validPart = (quest, kind) => IDS.includes(quest) && ['title','cosmetic','item'].includes(kind) && !!Q[quest].reward[kind]
   const fresh = () => ({
     version: VERSION,
     ferry: { fed: [], rolled: '' },
@@ -71,9 +70,9 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       out.letter.posted = num(d.letter?.posted)
       for (const id of IDS) if (d.ok?.[id]) out.ok[id] = true
       for (const id of IDS) if (typeof d.res?.[id] === 'string') out.res[id] = d.res[id]
-      if (Array.isArray(d.pending)) out.pending = d.pending.filter((p) => p && ['title', 'cosmetic', 'item'].includes(p.kind) && typeof p.id === 'string')
+      if (Array.isArray(d.pending)) out.pending = d.pending.filter((p) => p && validPart(p.quest, p.kind) && p.id === Q[p.quest].reward[p.kind])
       if (Array.isArray(d.granted)) out.granted = d.granted.filter((g) => typeof g === 'string')
-      if (Array.isArray(d.acks)) out.acks = d.acks.filter((a) => a && IDS.includes(a.quest) && ['title', 'cosmetic', 'item'].includes(a.kind))
+      if (Array.isArray(d.acks)) out.acks = d.acks.filter((a) => a && validPart(a.quest, a.kind))
       s = out
     }
   } catch (e) {
@@ -112,9 +111,9 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   const on = () => demo || !!enabled()
   // 第二輪 P1-1：這次開遊戲以來，伺服器確認過「目前角色」有領獎資格的任務（hidden_status 的權威清單、或 hidden_finish 回 done）。
   // 正常模式只發這些任務的待發獎勵；舊存檔留下的待發紀錄在伺服器確認前一律不發。示範模式不連伺服器，全部可發。
-  const confirmed = new Set()
+  const confirmed = new Map()
   let resync = false // 上一次同步有寫不進存檔的（要再同步一次）
-  const mayGrant = (quest) => demo || !quest || confirmed.has(quest)
+  const mayGrant = (quest) => demo || confirmed.has(quest)
   const today = () => dayKey(now())
   const lines = (id, who) => Q[id].clues?.[who] ?? null
 
@@ -189,6 +188,10 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   //   v6：char_taken 角色登記在別的帳號／not_bound 角色沒登記（前端已先登記再重送，還是這樣就當連不上）
   function rolled(id, res = {}, path = 'explore') {
     const r = res.result
+    if (r === 'not_night') {
+      emit('say', { quest: id, lines: ['燈閃了三下，可是天太亮了，看不清楚有沒有回應。'] })
+      return false
+    }
     // v6：登記後重送仍是 not_bound（伺服器不一致）當作連線錯誤
     if (r === 'error' || r === 'auth' || r === 'need_google' || r === 'bad' || r === 'not_bound') {
       // v8（審查 P3）：v7 起訪客也能擲骰，hidden_try 回 need_google 只剩「完全沒登入」（連訪客身分都沒有），不能再說「要先綁定 Google」
@@ -290,18 +293,19 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       delete s.active[id]
       s.done[id] = s.done[id] || now()
       s.ok[id] = true
-      for (const [kind, rid] of [['title', r.title], ['cosmetic', r.cosmetic], ['item', r.item]]) {
-        if (!rid || parts[kind]) continue
-        // 這個角色已經拿到（本機發過）但伺服器還沒記號：不重發，只補送記號
-        if (s.granted.includes(kind + ':' + rid)) {
-          if (!s.acks.some((a) => a.quest === id && a.kind === kind)) s.acks.push({ quest: id, kind })
-          continue
-        }
-        if (!s.pending.some((p) => p.kind === kind && p.id === rid)) s.pending.push({ kind, id: rid, quest: id })
+      // 依正式獎表重建，禁止用存檔的道具編號、缺少任務的舊紀錄或偽造記號發獎。
+      s.pending = s.pending.filter(p => p.quest !== id)
+      s.acks = s.acks.filter(a => a.quest !== id)
+      for (const kind of ['title','cosmetic','item']) {
+        const rid = r[kind]
+        if (!rid) continue
+        // 永久獎勵可修復回滾的角色存檔。消耗品已記號或已發過就不再給。
+        const permanent = kind !== 'item' && ownsPermanent
+        if (!permanent && parts[kind]) continue
+        const owned = permanent ? ownsPermanent(kind, rid) : s.granted.includes(kind + ':' + rid)
+        if (!owned) s.pending.push({kind, id: rid, quest: id})
+        else if (!parts[kind]) s.acks.push({quest: id, kind})
       }
-      s.acks = s.acks.filter((a) => a.quest !== id || !parts[a.kind])
-      // 伺服器已確認領取的項目：舊的待發紀錄一併清掉（不再發）
-      s.pending = s.pending.filter((p) => p.quest !== id || !parts[p.kind])
     })
   }
   // P1-2：前端恢復只信伺服器的已確認紀錄——本機說完成、伺服器沒有這個角色的完成紀錄：撤回完成與還沒發的獎勵
@@ -321,6 +325,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   function sync(st, cid) {
     const did = { resumed: [], done: [], expired: [], revoked: [], other: [], retry: [] }
     if (st?.result !== 'ok' || !cid) return did
+    confirmed.clear()
     const slot = {}
     for (const sl of st.slots || []) slot[sl.quest] = sl
     const reward = {}
@@ -337,10 +342,10 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       if (sl?.res_id && s.res[id] !== sl.res_id) commit(() => (s.res[id] = sl.res_id))
       if (sl?.status === 'held' && !sl.expired) {
         if (resumeHeld(id, sl.progress?.step ?? 0, true)) did.resumed.push(id)
-      } else if (sl?.status === 'done' && reward[id]) {
+      } else if (sl?.status === 'done' && sl.res_id && Number.isInteger(sl.slot) && sl.slot === reward[id]?.slot && st.google !== false) {
         // 第三輪 P1：清舊待發（markDone）寫進存檔成功才算確認；寫入失敗＝狀態已還原，不准發，排下一次同步
         if (markDone(id, reward[id].parts || {})) {
-          confirmed.add(id)
+          confirmed.set(id, reward[id].parts || {})
           did.done.push(id)
         } else did.retry.push(id)
       } else {
@@ -353,11 +358,11 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     return did
   }
   // 伺服器確認完成（hidden_finish 回 done）才發獎
-  function finished(id, ok) {
+  function finished(id, ok, parts = {}) {
     if (ok) {
       // 第三輪 P1：存檔成功才算確認（失敗就等下一輪 confirmDone 再問伺服器）
-      if (!commit(() => (s.ok[id] = true))) return false
-      confirmed.add(id)
+      if (!markDone(id, parts)) return false
+      confirmed.set(id, parts)
       emit('change')
       return true
     }
@@ -458,7 +463,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   }
 
   // ---------- 〈舊郵筒裡的第二封信〉 ----------
-  // 雨夜（台灣時間夜晚＋這一刻小雨）投空白信 → 伺服器記投信時間 → 投信後 23～25 小時內回來 → 擲
+  // 雨夜（遊戲夜晚＋這一刻小雨）投空白信 → 伺服器記投信時間 → 投信後 23～25 小時內回來 → 擲
   // 回傳 { post: true }＝遊戲先問伺服器 hidden_letter_post，收下了再呼叫 posted(時間)；{ roll }＝問 hidden_try
   function mailbox(paper = () => false) {
     if (!on()) return null
@@ -539,7 +544,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       s.pending.splice(i, 1)
       if (!s.granted.includes(kind + ':' + id)) s.granted.push(kind + ':' + id)
       // 示範模式不連伺服器，不排記號
-      if (quest && !demo && !s.acks.some((a) => a.quest === quest && a.kind === kind)) s.acks.push({ quest, kind })
+      if (quest && !demo && !confirmed.get(quest)?.[kind] && !s.acks.some((a) => a.quest === quest && a.kind === kind)) s.acks.push({ quest, kind })
     })
   }
   // 伺服器收下領獎記號（或回沒有這筆）：從待確認清單拿掉
@@ -565,7 +570,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     pulse,
     settle,
     acked,
-    acks: () => s.acks.map((a) => ({ ...a })),
+    acks: () => s.acks.filter(a => mayGrant(a.quest)).map((a) => ({ ...a })),
     sync,
     revoke,
     enabled: on,
@@ -573,7 +578,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     get dialog() {
       return dialog
     },
-    pending: () => s.pending.filter((p) => (!p.quest || s.ok[p.quest]) && mayGrant(p.quest)).map((p) => ({ ...p })),
+    pending: () => s.pending.filter((p) => s.ok[p.quest] && mayGrant(p.quest)).map((p) => ({ ...p })),
     // 尚未經伺服器確認、暫時不發的待發項目數（除錯、測試用）
     held: () => s.pending.filter((p) => !mayGrant(p.quest)).length,
     needsSync: () => resync,

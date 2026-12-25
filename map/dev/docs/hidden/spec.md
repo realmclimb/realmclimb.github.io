@@ -11,7 +11,7 @@
 | `map/dev/game/hidden_server.mjs` | 伺服器接口：hidden_try、hidden_letter_post、hidden_finish、hidden_reward_ack、hidden_progress、hidden_status、hidden_clock、痕跡讀取；v6 加 hidden_bind_char（not_bound 時先登記再重送一次）、hidden_titles 與限定稱號核對 createTitleVerifier；示範模式不連伺服器 |
 | `map/dev/game/hidden_game.mjs` | 接進地圖：互動點、暫代人物（複製城裡 NPC 模型）、只在自己畫面的夜色／雨／燈光／繩梯／紙鶴、獎勵發放（稱號、外觀、天賦球）、示範工具 |
 | `map/dev/game/bounty_act2.json` | 第二幕兩張相關委託〈克雷渡的空魚簍〉〈潮燈的燈油〉（固定出現在委託板，不靠抽卡；不碰第二幕主線檔） |
-| `map/dev/docs/hidden/hidden_quota.sql` | 資料庫指令檔（v9：六張表、十五個函式；製作人晚上執行一次，可重複執行、可從 v5～v8 直接升級） |
+| `map/dev/docs/hidden/hidden_quota_v10.sql` | 資料庫指令檔（v10：六張表、十六個函式；製作人晚上執行一次，可重複執行、可從 v5～v8 直接升級） |
 | `map/dev/test/hidden_sql/` | v6 本機 PostgreSQL 實跑：auth 替身 stub.sql、全新安裝檢查、v5 資料與升級檢查、預期結果 expected.txt；`run.sh` 一次跑完並比對 |
 | `map/dev/game/hidden_quota_model.mjs` | 資料庫流程的 JS 模型（只給測試用），含天氣排程移植的鏡像（v9 的訪客佔位規則只在 SQL 與 run.sh／race.sh 實跑，模型沒有跟著改） |
 | `map/mp/peer_verify.mjs` | （v9）多人畫面：別人的限定稱號、限定外觀核對後才畫（mp.js 的 onPeers 用；第 13 節） |
@@ -27,7 +27,7 @@
 ## 3. 時間、天氣、潮汐
 
 - 一律用伺服器的台灣時間：開遊戲時與每 10 分鐘呼叫 hidden_clock 對時，改電腦時間沒有用。
-- 夜晚：台灣時間 19:00～隔天 05:00；一天以台灣時間 05:00 換日。
+- 夜晚沿用 `gametime.mjs` 的遊戲時鐘，每兩小時一輪，第 105 分鐘起至次輪第 15 分鐘前。每日上限仍以台灣時間 05:00 換日。
 - 雨夜（郵筒）：夜晚且天氣排程這一刻是小雨。前端用 weather.mjs 的排程（以伺服器時間計算）判斷；伺服器 hidden_letter_post 用移植到 SQL 的同一個公式再核對一次（JS 鏡像測試 6000 個時間點與遊戲排程完全一致）。
 - 回訪：投信後 23～25 小時內（時間差，不受跨午夜影響）。
 - 潮汐：沿用遊戲的 tideNow()（全服同一時間同一潮位）。
@@ -85,10 +85,10 @@
 
 ## 5. 獎勵接口
 
-- 稱號：`window.__titles?.grant('ferry'|'eighth'|'letter')`（稱號系統，分支 claude-title）。
+- 限定稱號與外觀只走角色專屬的私有入口。只有 hidden_finish 回覆完成，或 hidden_status 的完成名額與發獎紀錄符合目前角色，才按正式獎表發放。直接呼叫公開 grant 不可領獎。
 - 外觀加成（12-21 製作人決定，同一能力多件**疊加**，不是取最高）：〈舊渡工斗笠〉力量 +2、耐力 +2；〈潮燈提燈〉命中 +2、耐力 +2；〈褪色郵差包〉敏捷 +3、耐力 +2、力量 +1。說明文字在 hidden_quests.json 的 reward.stats；實際加成由外觀系統（astra/cosmetics）套用。
-- 外觀：`grantCosmetic(id)` 轉接，依序找 `window.__cosmetics.grant`、背包的 `grantCosmetic`；都還沒有就留在待發清單，每 5 秒重試，接上後自動補發。外觀編號照 astra/cosmetics：ferry_hat、tide_lamp、mail_bag。
-- 天賦球：背包物品 `orb_thousand_cranes`（〈千羽迴信〉，技能本體之後做）。說明（hidden_game.mjs 的 `CRANES_DESC`，12-21 製作人選的中間版）：施放後 12 隻紙鶴環繞 8 秒，每隻紙鶴造成 28×（1＋力量或智力較高者×1%）傷害；爆裂造成 80 傷害並讓目標僵直條上漲 40%；環繞期間減傷 20%；魔力 40、冷卻 60 秒。
+- 外觀透過 `hidden_grants.mjs` 接到背包。角色介面尚未備妥就留在待發清單，每 5 秒重試，接上後自動補發。外觀編號照 astra/cosmetics：ferry_hat、tide_lamp、mail_bag。
+- 天賦球：背包物品 `orb_thousand_cranes`（〈千羽迴信〉，技能本體見 senba.mjs）。說明（hidden_game.mjs 的 `CRANES_DESC`，12-21 製作人選的中間版）：施放後 12 隻紙鶴環繞 8 秒，每隻紙鶴造成 28×（1＋力量或智力較高者×1%）傷害；爆裂造成 80 傷害並讓目標僵直條上漲 40%；環繞期間減傷 20%；魔力 40、冷卻 60 秒。
 - 新物品：`blank_letter`（空白信紙，郵管站伊蓮賣 5 金）。
 - 扣背包（獸肉、空白信紙）一律走 inventory.trade（一次寫入、失敗回報）。
 
@@ -132,7 +132,7 @@
 3. ~~獎勵說明更新~~：外觀加成與〈千羽迴信〉數值已照 12-21 決定更新（第 5 節）；稱號、外觀的畫面等外觀分支合併後補拍。
 4. 〈千羽迴信〉天賦球的技能本體做完。
 5. Astra 複驗最新提交通過。
-6. 製作人在 Supabase 執行 `dev/docs/hidden/hidden_quota.sql`（目前 v9；已執行過 v5～v8 的直接貼上整份再跑一次即可；**打開總開關前再跑一次**，見第 8 節 v8），照檔頭步驟確認（v5 升級時多跑一個「同角色出現在兩個帳號」的查詢；v7 用訪客擲一次骰後確認訪客次數表有紀錄），並執行「清測試資料」段。
+6. 製作人在 Supabase 執行 `dev/docs/hidden/hidden_quota_v10.sql`（目前 v10；已執行過 v5～v9 的直接貼上整份再跑一次即可；**打開總開關前再跑一次**，見第 8 節 v8），照檔頭步驟確認（v5 升級時多跑一個「同角色出現在兩個帳號」的查詢；v7 用訪客擲一次骰後確認訪客次數表有紀錄），並執行「清測試資料」段。
 7. （v7）評估訪客防刷：Supabase 後台匿名登入頻率上限、是否加人機驗證（第 11.4 節）；上線前用訪客擲一次骰，確認訪客次數表有紀錄。（v9 已做訪客佔位的兩項對策，見第 11.4、13 節）
 
 ### 怎麼打開

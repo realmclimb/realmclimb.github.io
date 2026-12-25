@@ -22,7 +22,7 @@ export function normalTitleEarned(id, view) {
   return id === 'lynx' && (done || (view.quest === '04' && view.step >= 5))
 }
 
-export function createTitles({key, storage = globalThis.localStorage, demo = false, writable = () => true,
+export function createTitles({key, canGrantLimited = () => false, storage = globalThis.localStorage, demo = false, writable = () => true,
   onEquip = () => {}, onSave = () => {}} = {}) {
   const own = new Set(), listeners = new Set()
   let on = null
@@ -52,8 +52,8 @@ export function createTitles({key, storage = globalThis.localStorage, demo = fal
     equipped: () => on,
     has: id => own.has(id),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    grant(id) {
-      if (!titleId(id) || TITLES[id].tier !== 'normal' || own.has(id) || !save(on, [...own,id])) return false
+    grant(id, proof) {
+      if (!titleId(id) || (TITLES[id].tier !== 'normal' && (demo || canGrantLimited(id, proof) !== true)) || own.has(id) || !save(on, [...own,id])) return false
       own.add(id)
       for (const fn of listeners) fn()
       return true
