@@ -69,12 +69,57 @@ export function gsSky(B,s){
   }
   if(t<0)return true
   if(s.first){B.shake?.(.18,Math.sin(yaw),Math.cos(yaw));B.sound?.('impact',1,.76)}
-  light.at.copy(p).y+=1;light.k=1.4*fade**3;light.col.setHex(mint);light.far=6
+  // 把亮度留給落地的兩圈和石板，避免在怪物正前疊一層白光。
+  const night=globalThis.__gameTime?.night
+  light.at.copy(p).y+=.18;light.k=(night?.87:.65)*fade**3;light.col.setHex(mint);light.far=5
   const q=sat(t/.38),r=G.r*(1-(1-q)**3)
-  flash(polar(p,0,0,.34),2.2,white,sat(1-t/.22))
-  ring(p,r,Math.min(r,.43),mint,1-q,.08)
-  ring(p,r,Math.min(r,.084),white,1-q,.09)
-  if(tier>=2)ring(p,r*.81,.16,mint,.72*(1-q),.12)
+  function floorPoint(l,a,h){
+    const v=polar(p,l,a)
+    v.y=(ground?.(v.x,v.z)??p.y)+h
+    return v
+  }
+  function wash(size,col,alpha,h){
+    const n=18+tier*4,center=floorPoint(0,0,h)
+    let prev=floorPoint(size,0,h)
+    for(let i=1;i<=n;i++){
+      const edge=floorPoint(size,i*tau/n,h)
+      vertex(center,col,alpha);vertex(prev,col,0);vertex(edge,col,0)
+      prev=edge
+    }
+  }
+  wash(G.r*1.32,0x100d21,(night?.46:.92)*fade,.038)
+  wash(r+.8,jade,.68*(1-q),.041)
+  wash(1.96,white,sat(1-t/.31),.044)
+  // 兩道向外翻的短弧，各自從尖筆起收，半徑不超過判定。
+  function sweep(radius,total,shift,thick,col,alpha){
+    if(radius<.06||alpha<=0)return
+    const n=4+tier
+    for(let j=0;j<total;j++){
+      const span=tau/total,start=shift+span*j
+      const at=(u,d)=>{
+        const a=start+span*u*1.31,w=Math.sin(u*Math.PI)
+        return floorPoint(Math.max(0,radius-w*thick*d),a,.096+.075*w*(1+Math.cos(j)))
+      }
+      for(let i=0;i<n;i++){
+        const u=i/n,v=(i+1)/n
+        const a=at(u,0),b=at(v,0),l=at(u,.46),h=at(v,.46)
+        band(a,b,h,l,col,alpha*.13,white,alpha)
+        band(l,h,at(v,1.6),at(u,1.6),col,alpha,col,0)
+      }
+    }
+  }
+  sweep(r,8,t*.9,.21,mint,sat((.53-t)/.39))
+  sweep(r*.81,7,-t*1.35,.31,0xffae29,sat((.64-t)/.48))
+  const thrust=sat(t/.21)
+  for(let j=0;j<10+tier*3&&t<.49;j++){
+    const a=j*2.4,l=(1.21+.67*Math.sin(j*5)**2)*thrust
+    const tip=polar(p,l,a,.09+(.38+1.12*Math.cos(j*5)**4)*thrust)
+    const root=polar(p,l*.45,a,.08)
+    const k=sat(1-t/.49),color=j%3?gold:mint
+    streak(root,tip,.078*k,color,k,.008,white,k*.6)
+    streak(root,tip,.024*k,white,k,.002,color,k)
+    if(tier>1)flash(tip,.105*k,color,k)
+  }
   // 每折取樣地面，不讓破口浮在坡上。
   function rock(r,a){
     const u=polar(p,r,a)
@@ -126,7 +171,7 @@ export function gsSky(B,s){
     if(b===1)continue
     const u=polar(p,l,a,.14+3.4*b*(1-b)*(.62+.43*Math.cos(5*i)))
     const w=.21+.18*b
-    dust(u,w*1.63,.52*(1-b),a)
+    dust(u,w*1.47,.29*(1-b),a)
     if(i%3===0)streak(u,polar(u,-.11,a,-.08),.024,0x765448,1-b,.005,gold,0)
   }
   return true
