@@ -44,37 +44,41 @@ export function iceSpear(B,s){
   const f=q?Math.PI-q.dir:yaw
   const b=t<0?V().copy(tip):polar(p,d,f,1.14)
   const along=(l,x,y)=>polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y)
-  // 霧羽從晶體內向後散開，兩端均漸消。獨立的雪屑不共用尾截面。
-  const mist=6+tier*4
-  for(let i=0;i<mist;i++){
-    const a=i*2.39996,v=((Math.min(c.t,c.time.at)+Math.max(0,t))*2.2+i*.618)%1
-    const w=.06+.2*v*v,x=w*Math.cos(a),y=w*Math.sin(a)
-    const m=along(.94+.94*v,x,y)
-    const fog=along(1.32+1.25*v,x*1.42,y*1.6+.04)
-    streak(fog,m,k*.064,0x78cfff,.135*(1-v),0,0x78cfff,0)
-    streak(fog,along(1.85+1.4*v+.3*Math.sin(a),x*2.2,y*2.5+.11),k*.064,0x78cfff,.135*(1-v),0,0x329cf7,0)
-    const snow=along(.98+1.58*v,x*1.7,y*1.7)
-    streak(snow,along(1.04+1.61*v,x*1.73,y*1.75),k*.014,0xefffff,1-v)
+  // 霧團朝鏡頭，粒子沿飛行軸滯留，越遠越散。
+  const right=V().crossVectors(B.eye,V(0,1)).normalize(),up=V().crossVectors(right,B.eye)
+  const N=9+tier*3
+  for(let i=0;i<N;i++){
+    const a=i*2.39996,u=((c.t*2.6+i*.618)%1),x=Math.sin(a)*u,y=Math.cos(a)*u
+    const m=along(1.12+1.85*u,.38*x,.35*y+.12*u*u)
+    const radius=k*(.15+.32*u),alpha=.6*Math.sin(Math.PI*u)**.6*(1-u*.57)
+    const edge=j=>V().copy(m).addScaledVector(right,radius*Math.cos(j*B.tau/10)).addScaledVector(up,radius*.73*Math.sin(j*B.tau/10))
+    for(let j=0;j<10;j++){
+      B.vertex(m,i%3?0xa5edff:0x50a6ff,alpha)
+      B.vertex(edge(j),0x399efa,0);B.vertex(edge(j+1),0x399efa,0)
+    }
+    streak(along(1.24+1.64*u,.58*x,.64*y),along(1.38+1.7*u,.60*x,.68*y),k*.021,0xffffff,1-u*u)
   }
-  // 內層折射線折返到晶核。外殼前長後碎，六稜各自有深淺與斷點。
-  const n=5+tier,w=.149
-  for(let i=0;i<n;i++){
-    const a=B.tau*i/n
-    const x=Math.sin(a),y=Math.cos(a)
-    const core=along(.72,.084*x,.084*y)
-    streak(core,b,k*.012,0xb7edff,.8)
-    streak(core,along(1.3+.25*y,-.056*x,-.056*y),k*.012,0xf3ffff,.83)
-    const point=j=>along(.9+.08*Math.sin(3*j),w*Math.sin(B.tau*j/n),w*Math.cos(B.tau*j/n))
-    const l=point(i),r=point(i+1)
-    const tail=along(1.13+.6*(.5+.5*Math.sin(i*4.1)),x*w*.68,y*w*.68)
-    const col=[0x1450b5,0x33b2ef,0x7ed8ff,0x2872d0][i%4]
-    B.vertex(l,col,.72);B.vertex(r,0x56cfff,.36);B.vertex(b,0xd6ffff,.88)
-    B.vertex(l,col,.68);B.vertex(r,0x2ba6fc,.39);B.vertex(tail,0x8fdaff,.08)
-    streak(l,b,.007*k,0xb6f8ff,.64,.002*k,0xffffff,.97)
-    streak(r,tail,.011*k,0xe8ffff,.88)
+  // 八稜有肩、長尖與不等長的斷口。剔除背面，避免背稜疊亮迎光切面。
+  const rim=(i,r,l)=>along(l,r*Math.sin(i*B.tau/8+.16),r*Math.cos(i*B.tau/8+.16))
+  for(let i=0;i<8;i++){
+    const a=(i+.5)*B.tau/8+.16
+    const normal=V().subVectors(rim(i+.5,1,0),b)
+    if(normal.dot(B.eye)<0)continue
+    const l=rim(i,.196,1.01),r=rim(i+1,.196,1.01)
+    const h=rim(i,.139,.57),j=rim(i+1,.139,.57)
+    const tail=rim(i+.52,.173,1.29+.18*Math.sin(i*4.1))
+    const col=[0xacfaff,0x248ee8,0x083689,0x1664cc,0x074192,0x1484ef,0x76eeff,0xefffff][i]
+    const shine=Math.cos(a)>0?0xeaffff:0x41bcfa
+    B.vertex(h,col,.97);B.vertex(j,col,.95);B.vertex(b,0xeaffff,1)
+    B.band(h,j,r,l,col,.97,i%2?0x237cff:0x043692,.91)
+    B.vertex(l,col,.97);B.vertex(r,shine,.87);B.vertex(tail,0x8deaff,.43)
+    streak(l,h,.006*k,shine,.93,.01*k,shine,.94)
+    streak(h,b,.01*k,shine,.94,.002*k,0xffffff,.99)
+    streak(r,tail,.011*k,0xe8ffff,.92)
+    streak(l,j,.005*k,0xd4ffff,.65)
     if(tier>=2){
-      const shard=along(1.13+.28*y,w*x*1.46,w*y*1.46)
-      B.vertex(shard,0xc6f6ff,.85);B.vertex(tail,0x9beaff,.18);B.vertex(l,col,.67)
+      const shard=rim(i,.27,1.23+.17*Math.sin(i*3.6))
+      B.vertex(shard,0xb5faff,.8);B.vertex(tail,0x2489ff,.34);B.vertex(l,col,.9)
     }
   }
   flash(b,.135*k,0x68cdff,.98)
