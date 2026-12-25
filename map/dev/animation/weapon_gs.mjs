@@ -412,6 +412,33 @@ const limitSky=wristLimit(T,19.3)
     const w = 70, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
     puff.v = (puff.v - w * c) * fall; puff.x = fresh ? 0 : Math.max(0, swell + (e + c) * fall)
     veer.y += 0.45 * puff.x; veer.z += 0.89 * puff.x
+    // 前滾時先提柄讓過收膝，起身前交回雙手。沿胸口座標移動，由下方雙臂 IK 重扣握點。
+    if (clip.sex === 'm') {
+      // 兩掌從收招返回格擋時，先把柄尾帶過左膝，再放低。
+      if (entry === 'Sword_Idle>Sword_Block' && at <= 17) {
+        const w = Math.sin(Math.PI * at / 17) ** 2
+        veer.y += .10 * w
+        veer.z += .13 * w
+      }
+      if (entry === 'MH_A1>Dodge_Forward' && at > 14 && at < 34) {
+        const w = Math.sin((at - 14) * Math.PI / 20) ** 2
+        veer.y += .14 * w
+        veer.z += .03 * w
+      }
+      if (at < 12 && /^(MH_A1>GS_(LUNGE|SEVER)|MH_HV>GS_LUNGE|(Dodge_Forward|Sword_Block)>GS_(LUNGE|WAVE|GUARD))$/.test(entry)) {
+        const w = Math.sin(at * Math.PI / 12) * (
+          entry === 'MH_A1>GS_SEVER' ? .4 : entry === 'MH_HV>GS_LUNGE' ? .29 :
+          entry.startsWith('Dodge_') ? .72 : 1)
+        if (entry === 'MH_A1>GS_LUNGE') {
+          veer.x += .12 * w
+          veer.y += .12 * w
+          veer.z += .08 * w
+        } else {
+          veer.y += .07 * w
+          veer.z += .128 * w
+        }
+      }
+    }
     const sum = aside.clone().addScaledVector(veer, size)
     if (sum.lengthSq() < 1e-10) return
     const by = sum.applyQuaternion(chest.getWorldQuaternion(q1))
@@ -420,6 +447,8 @@ const limitSky=wristLimit(T,19.3)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
   const GRIP_SPIN = (31 * Math.PI) / 180
+  let settle = 0
+  const recorded = arms.map(Q), goalArm = arms.map(Q)
   const out4 = [Q(), Q(), Q(), Q()] // 左臂上一格的樣子
   let was = 1 / 60, way = null, chase = false, done = 0, soft = false
   const play = (p, n, action, dt) => {
@@ -548,6 +577,31 @@ const limitSky=wristLimit(T,19.3)
       if (!fresh && join < 1 && (swing(id) || /Dodge/.test(id)) && spin > most) for (let i = 0; i < 4; i++) { now4[i].slerpQuaternions(out4[i], r.copy(now4[i]), most / spin); shown[i].copy(now4[i]) }
       for (let i = 0; i < 4; i++) out4[i].copy(now4[i])
     }
+    // 進格擋時肘部偶爾換解。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
+    if (clip.sex === 'm') {
+      settle = told === 'Sword_Block' ? .23 : Math.max(0, settle-dt)
+      if (!fresh && (settle > 0 || (told === 'GS_LUNGE' && clock < .25))) {
+        const limit = dt * 60 * .59
+        const fits = () => arms.every((arm,j) => arm.quaternion.angleTo(recorded[j]) <= limit)
+        if (!fits()) {
+          let lo=0, hi=1
+          for (let j=0; j<8; j++) goalArm[j].copy(arms[j].quaternion)
+          const sample = fraction => {
+            for (let j=0; j<8; j++) arms[j].quaternion.slerpQuaternions(recorded[j],goalArm[j],fraction)
+            if (join === 1) closeGrip(false)
+          }
+          for (let i=0; i<6; i++) {
+            const mid = (lo+hi)/2
+            sample(mid)
+            if (fits()) lo=mid
+            else hi=mid
+          }
+          if (lo) sample(lo)
+          else for (let j=0; j<8; j++) arms[j].quaternion.copy(recorded[j])
+        }
+      }
+      for (let j=0; j<8; j++) recorded[j].copy(arms[j].quaternion)
+    }
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
@@ -573,7 +627,7 @@ const limitSky=wristLimit(T,19.3)
     return key
   }
   play.busy = () => age < fade || !!spot.edge
-  play.reset = () => { waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
+  play.reset = () => { settle = 0; waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
   play.body = body
   play.entry = () => entry // 給離線工具對照用
   return play
@@ -648,8 +702,9 @@ export function gripClosure(T, arms) {
       chain[0].apply(); chain[1].apply()
     }
   }
-  return () => {
+  return (align = true) => {
     shut()
+    if (!align) return
     for (let k = 0; k < 3 && straighten(); k++) shut()
   }
 }

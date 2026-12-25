@@ -139,6 +139,9 @@ function player(T, root, skin, floor) {
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
+  // 舊單手劍片段的急轉集中在肘腕與下肢，記錄實際顯示姿勢，跨過混合器換片的那一格。
+  const swordJoints = skin.skeleton.bones.filter(b => /Arm$|Hand$|Hips$|Leg$|Foot$/.test(b.name))
+    .map(b => ({q:b.quaternion, previous:b.quaternion.clone()}))
   const lower = joints(T, skin, /UpLeg$|Leg$|Foot$|ToeBase$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
@@ -364,6 +367,13 @@ function player(T, root, skin, floor) {
     followArm(dt, c)
     sword?.play(dt, c, name, hold)
     action?.sample(dt, P, c, name, enabled)
+    if (!action?.female && c.sword?.visible && !c.weaponFX) {
+      const bridge = !fresh && /^(flurry|dash|cleave|pierce)$/.test(cast?.id)
+      for (const {q,previous} of swordJoints) {
+        if (bridge) q.rotateTowards(previous, Math.max(0, q.angleTo(previous) - dt * 35))
+        previous.copy(q)
+      }
+    }
     if (free) water.play(dt, false, name)
     else water.reset()
     state = c

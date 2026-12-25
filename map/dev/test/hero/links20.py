@@ -35,6 +35,15 @@ def local(route):
 
 def check_links(sex, kind, rows):
     # 跟武器軸穿越長度的表用相同時間窗；不把收招後半段算成切入。
+    if sex == 'm':
+        limits = {'gs': {'gsGuard>guard':0, 'gsSweep>guard':0},
+                  'st': {'atk>frostBloom':12},
+                  'sw': {move+'>'+skill:offset for skill in ['flurry','dash','cleave','pierce']
+                         for move,offset in [('atk',12),('heavy',12),('hold',36),('roll',13),('guard',10)]}}
+        for key, first in limits.get(kind, {}).items():
+            window = [r for r in rows if r[0]==key and first<=r[1]<first+16]
+            if len(window)!=16 or any(r[2]>35 or r[11] for r in window):
+                raise AssertionError((sex,kind,key,[r for r in window if r[2]>35 or r[11]]))
     cases = {}
     if kind == 'st':
         for skill in ['iceSpear','thunder','frostBloom','chainBolt','meteor','nova']:
@@ -45,6 +54,13 @@ def check_links(sex, kind, rows):
         for move, start in [('atk',12),('roll',13),('heavy',12),('hold',36),('guard',10)]:
             cases[move+'>blade'] = start
             cases[move+'>heal'] = start
+    if kind == 'gs' and sex == 'm':
+        cases = {'atk>gsLunge':12, 'atk>gsSever':12, 'heavy>gsLunge':12,
+                 'roll>gsGuard':13, 'roll>gsWave':13, 'roll>gsLunge':13,
+                 'guard>gsGuard':10, 'guard>gsWave':10}
+        cancel = [r for r in rows if r[0]=='cancel' and r[1]>=0]
+        if len(cancel)<42 or any(r[11] for r in cancel):
+            raise AssertionError(('cancel',len(cancel),[r for r in cancel if r[11]]))
     if kind == 'gs' and sex == 'f':
         cases = {'gsWave>roll':0, 'guard>gsWave':10}
     for key, first in cases.items():

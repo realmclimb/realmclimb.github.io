@@ -480,7 +480,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           if (plan?.mid) { way = plan; fade = span2 }
         }
         // 重擊後的殘餘轉量若跟著施法疊兩次，杖尾就會掃過大腿。跟著原片段約四格的混合收掉。
-        staffLink = clip.both && ((old === 'up:MH_HV' && id.startsWith('upST_')) || (spellExit > 0 && id === 'up:Dodge_Forward'))
+        staffLink = clip.both && (((old === 'up:MH_HV' || (clip.sex === 'm' && old === 'up:MH_A1')) && id.startsWith('upST_')) || (spellExit > 0 && id === 'up:Dodge_Forward'))
         if (staffLink) {
           fade = 1 / 15
           detour = null
