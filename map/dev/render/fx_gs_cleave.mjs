@@ -1,7 +1,7 @@
 // 地裂的兩岸共用折點，末端沿裂口縮窄。石片在弧刃經過時離地。
 function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
   const {yaw,p}=s,N=30+6*tier,side=yaw+Math.PI/2
-  const shade=moon>.5?[0x473c39,0x785949,0x977665]:[0x59372b,0x986a50,0xd4ac7e]
+  const shade=moon>.5?[0x473c39,0x785949,0x977665]:[0x75584b,0xb99379,0xffdfae]
   const dry=Math.max(0,Math.min(1,(1.32-t)/.48))
   // 延用裂天劍的暗縫、內壁和窄綠芯。母縫兩端收尖，支縫從母縫內延伸。
   const noise=i=>Math.sin(i*13.7+3)*Math.sin(i*7.1+.4)
@@ -23,7 +23,7 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
     const m=polar(p,d,yaw);m.x+=Math.sin(side)*x;m.z+=Math.cos(side)*x
     m.y=(ground?.(m.x,m.z)??p.y)+.047
     const a=dry*k*Math.max(0,Math.min(1,(front-Math.hypot(x,d))/.6))
-    const w=(.215+.062*noise(i))*a*(1-.45*Math.abs(u))
+    const w=(.285+.079*noise(i))*a*(1-.45*Math.abs(u))
     const row=banks(m,yaw,w,Math.sqrt(a),i)
     join(prev,row)
     prev=row
@@ -40,7 +40,7 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
     if(!a||i%2&&!tier)continue
     const f=Math.min(1,Math.max(0,(t-.075-.04*u*u)/(.38+.13*Math.cos(i))))
     const b=Math.sin(Math.PI*f)
-    const size=(.062+.043*Math.sin(i*4.16))*k*a
+    const size=(.103+.046*Math.sin(i*4.16))*k*a
     const mid=polar(m,(i%2?-1:1)*(.14+.56*f)*k,yaw,b*(.42+.25*Math.sin(i*7)))
     mid.y+=(ground?.(mid.x,mid.z)??p.y)-m.y+.04
     const angle=3.7*i+f*4
@@ -48,7 +48,7 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
     let v=polar(mid,size,angle)
     for(let j=1;j<=4;j++){
       const z=polar(mid,size*(j%2?1.18:1),angle+j*Math.PI/2)
-      const color=shade[(i+j)%3]
+      const color=shade[j===1?2:1]
       vertex(top,color,a);vertex(v,color,a);vertex(z,color,a)
       vertex(v,shade[0],a);vertex(z,shade[0],a);vertex(base,shade[0],a)
       v=z
@@ -71,45 +71,56 @@ export function gsSever(B,s){
   const u=Math.min(1,age/.22),fade=Math.max(0,1-(Math.max(0,age-.14)/.34))**1.25
   const r=range-(range-2.52)*(1-u)**2
   const sea=0x02514e,jade=moon>.5?0x15d091:0x22ffae,ice=moon>.5?0xa9ffde:0xfaffed
-  rubble(B,s,t,r,moon)
+  rubble(B,s,t,Math.max(4.36,r),moon)
   if(fade){
+    // 以落刀的劍尖決定側偏，整道筆鋒由頭頂捲至落地點。
+    const side=yaw+Math.PI/2, dx=Math.sin(side),dz=Math.cos(side)
+    const offset=Math.max(-.38,Math.min(.38,(s.tip.x-p.x)*dx+(s.tip.z-p.z)*dz))
+    const spot=polar(p,2.65,yaw,.068)
+    const spread=(a,k)=>polar(spot,k,a,0)
+    for(let j=0;j<32;j++){
+      const a=j*Math.PI/16,b=a+Math.PI/16
+      band(spot,spot,spread(a,5),spread(b,5),0x100b18,.93*fade,0x100b18,0)
+      band(spot,spot,spread(a,2),spread(b,2),jade,.53*fade,sea,0)
+    }
     let prev
     for(let i=0;i<=n;i++){
-      const f=i/n,a=yaw+arc*(2*f-1),k=Math.sin(Math.PI*f)**.73
-      const y=.88+.13*Math.sin(a-yaw)+.035*Math.sin(8*f+age*14)
-      const cut=(offset,h)=>polar(p,r-offset*k,a,y+h*k)
-      const q=[cut(0,0),cut(.17,.093),cut(.58,.24),cut(1.61,-.03),cut(.44,-.22),cut(1.1,-.31),cut(.08,-.069),cut(1.82,.29),cut(.52,.28)]
-      if(prev){
-        const strip=(l,j,color,alpha,end=color,beta=alpha)=>band(prev[l],q[l],q[j],prev[j],color,alpha*fade,end,beta*fade)
-        strip(2,3,sea,.94,jade,0)
-        strip(4,5,sea,.85,sea,0)
-        strip(1,2,jade,.99,sea,.96)
-        strip(6,4,0x00c690,1,sea,.93)
-        strip(0,1,ice,1)
-        strip(0,6,ice,1)
-        strip(2,8,ice,.9)
-        if(tier>=2)strip(8,7,jade,.38,jade,0)
+      const f=i/n,a=f*2.06-.49,k=Math.sin(Math.PI*f)**.66
+      const d=1.42+1.74*Math.sin(a)+.46*u
+      const y=.09+3.02*Math.cos(a)
+      const x=offset-.26+.54*f
+      const w=(.82+.046*Math.sin(i*1.65)+.037*Math.cos(i*.68))*k
+      const cut=z=>{
+        const h=polar(p,d+z*w*Math.sin(a),yaw,y+.66*z*w*Math.cos(a))
+        h.x+=x*dx;h.z+=x*dz
+        return h
       }
-      prev=q
+      const row=[-1,-.74,-.39,-.17,.18,.42,.58].map(cut)
+      if(prev){
+        for(let j=0;j<6;j++){
+          const col=j===3?ice:j===2||j===4?jade:sea
+          band(prev[j],row[j],row[j+1],prev[j+1],col,fade*(j?.97:.23),col,fade*(j===5?.51:1))
+        }
+        const dry=Math.sin(f*53)+Math.cos(f*98)
+        if(dry<1.3)streak(prev[1],row[1],.023*k,ice,.84*fade,.018*k,ice,.66*fade)
+        if(dry>-.9){
+          const at=polar(cut(-.59),.18+.22*k,yaw+Math.PI,(1-f)*.27-.12)
+          streak(prev[1],at,.021*k,jade,.85*fade,0,sea,0)
+        }
+      }
+      prev=row
     }
-    // 前方獨立弧壓，接近範圍末端時併入刃口。
-    for(let i=0;i<12+6*tier;i++){
-      const f=(i+.5)/(12+6*tier),a=yaw+arc*(2*f-1),k=Math.sin(f*Math.PI)
-      const y=.88+.56*Math.sin(i*4.8)*k
-      const x=polar(p,Math.min(range,r+.62*k*(1-u)),a,y)
-      streak(x,polar(p,r-1.6*k,a-.05*k,y*.87),.04*k,ice,fade*.84,0,jade,0)
-    }
-    light.at.copy(polar(p,1,yaw,.8));light.k=fade*(1.8-1.05*moon);light.col.set(jade)
+    light.at.copy(spot);light.k=fade*(.84-.35*moon);light.col.set(jade)
   }
   for(const q of s.seams||[]){
-    const v=Math.max(0,t-q.t),k=Math.max(0,1-v/.36),w=.3+Math.min(.45,v*4)
+    const v=Math.max(0,t-q.t),k=Math.max(0,1-v/.26)
     if(!k)continue
-    const center=V().copy(q.p);center.y+=.87
-    for(const sign of [-1,1]){
-      const a=polar(center,w*sign,yaw+Math.PI/2,sign*.06)
-      streak(center,a,.106,jade,k);streak(center,a,.032,ice,k)
+    const center=V().copy(q.p);center.y+=1.15
+    for(const j of [-2,-1,0,1,2]){
+      const a=polar(center,j*(.44+v),yaw+Math.PI/2,-1.09+.23*Math.abs(j))
+      streak(center,a,.122*k,jade,k);streak(center,a,.046*k,ice,k)
     }
-    flash(center,.56*k,jade,k)
+    flash(center,.28*k,jade,.38*k)
   }
   return true
 }
