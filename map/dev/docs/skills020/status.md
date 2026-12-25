@@ -25,9 +25,9 @@
 |st-skills、st-fx、st-repeat|六招演出，含 e69e9630、a90e20e1|036f2857 補圖待本串審|
 |st-cast20|否|b5210e27 主程過，待第十一串複驗晚包|
 |bo-skills、bo-fx|僅核可的部分片段|52816999、50cd659c 隨施放分支驗收|
-|bo-cast20|否|5f650ff2 快射遠端打斷退件，待本串修|
+|bo-cast20|否|680253a5 快射與三重箭打斷修正，待主程及第十一串複驗|
 |cast-try|否|89ca4f4b 僅試合併，弓杖修訂後需重驗|
 |melee-cast20|否|7d1053e6 九招主程過，待第十一串|
-|v020-window、claude/icon-cranes|圖示與獨特頁籤已併|8ec62cdb 兩輪通過，排入整合|
+|v020-window、claude/icon-cranes|8ec62cdb 與圖示已併|五頁預設開啟，舊存檔保留|
 |skill-perf20|否|73a0d705 主程過，待本串續修冷啟再交第十一串|
 |crane-audit20、v020-perf|否|1678e639 假伺服器測試、d8e0248f 效能與舊值比較，僅供審查|

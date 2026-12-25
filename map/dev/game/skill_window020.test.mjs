@@ -56,11 +56,27 @@ test('每一招都有圖示，新舊圖集的格子不重複；舊圖集順序�
   const pos = [...R.IDS, ...Object.keys(R.KEEP)].map(id => { const q = W.iconOf(id); assert.ok(q, id); return q.cls + q.pos }); assert.equal(new Set(pos).size, pos.length)
   const ids = Function('return ' + /const SK_ICONS=(\[[\s\S]*?\])/.exec(src)[1])(); ids.forEach((id, i) => assert.equal(W.iconOf(id).pos, (i / (ids.length - 1)) * 100 + '% 0', id))
 })
-test('遊戲接線：預設關閉，正式畫面不載入；關著時原本的視窗與施放一行都沒被換掉', () => {
-  const i = src.indexOf('// ---------- v0.20 技能視窗'), j = src.indexOf('hbLoad();skPageSet(0);', i), block = src.slice(i, j)
-  assert.ok(i > 0 && j > i); assert.match(block, /if\(window\.RC_SK020&&!SKW2\)Promise\.all/)
-  assert.doesNotMatch(src.replace(block, '') + readFileSync(new URL('../../index.html', import.meta.url), 'utf8').replace(block, ''), /RC_SK020/)
-  const top = block.split('\n').filter(l => l && !l.startsWith(' ') && !l.startsWith('//')); assert.equal(top.length, 2)   // 只有接點物件與這個 if
+test('新版預設啟用，開啟早於模組或模組失敗都只畫新版外框',()=>{
+ const window={},skw={hidden:false}
+ const open=Function('window','skw','skFrame',src.match(/window\.RC_SK020\?\?=true;/)[0]+src.match(/function skwRender\(\)\{[^}]*}/)[0]+';return skwRender')
+ let frames=0
+ const render=open(window,skw,()=>frames++)
+ assert.equal(window.RC_SK020,true)
+ render();render();assert.equal(frames,2)
+ skw.hidden=true;render();assert.equal(frames,2)
+ assert.equal(src.match(/legacySkillPreview/g).length,1)
+ assert.match(src,/if\(!window\.__skw20\).*skFrame\(\)/)
+})
+test('舊角色兩套八格快捷列、點數、天賦球與已學技能在新版初始化後原樣保留',()=>{
+ const before={lv:9,pts:13,orb:4,sk:['dash','fire','cleave'],xtra:{custom:9}},GROW=structuredClone(before),CB={}
+ const data={rc_cid:'p',rc_hotbar_p:'[null,{"t":"sk","id":"dash"}]',rc_hotbar2_p:'[{"t":"it","id":"pot"},null,{"t":"sk","id":"fire"}]'}
+ const init=Function('localStorage','LO','R','GROW','CB',src.slice(src.indexOf('const HB=[]'),src.indexOf('import(',src.indexOf('const HB=[]')))+src.slice(src.indexOf('function hbLoad'),src.indexOf('function hbSave'))+src.slice(src.indexOf(' const grow=()=>R.growView'),src.indexOf(' const commit=n=>'))+'sync();hbLoad();return HB')
+ for(const on of [0,1]){
+  const bar=init({getItem:k=>data[k]},{on},R,GROW,CB)
+  const old=JSON.parse(on?data.rc_hotbar2_p:data.rc_hotbar_p)
+  assert.deepEqual(bar,[...old,...Array(20-old.length).fill(null)])
+  assert.deepEqual(GROW,before)
+ }
 })
 // 接線的存檔部分直接拿正式程式跑：寫得進去才算學會，寫不進去整筆還原
 test('遊戲接線：學會、升階寫進 rc_grow；存檔失敗時球、技能、階級都不動', () => {

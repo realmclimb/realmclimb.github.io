@@ -8462,6 +8462,15 @@ let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV='',hbLeftV=''
 function hbMeasureTop(){
  const r=skBar.getBoundingClientRect()
  if(!r.height)return
+ if(!skw.hidden){
+  // 量到的是螢幕像素。換回技能視窗的 CSS 座標，縮放後仍留出快捷列。
+  const zoom=Number(getComputedStyle(document.body).zoom)||1
+  const fit=Math.min(zoom,innerWidth/1140,r.top/555)
+  if(fit>0){
+   skw.style.zoom=String(fit/zoom)
+   skw.style.setProperty('--room',Math.floor(r.top/fit)+'px')
+  }
+ }
  const v=Math.round(innerHeight-r.top)+'px'
  if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}
  const x=Math.round(r.left)+'px';if(x!==hbLeftV){hbLeftV=x;document.documentElement.style.setProperty('--skbar-left',x)}   // 聊天框靠它讓位：裝了副武器，快捷列會寬一格
@@ -8671,8 +8680,22 @@ function hbUp(ev){const d=hbDrag;if(!d||ev.pointerId!==d.id)return;hbCancel();if
  else if(d.from>=0)hbSet(d.from,null)}
 // ---- 技能窗（K）----
 const skw=document.createElement('div');skw.id='skWin';skw.hidden=true;skw.setAttribute('role','dialog');document.body.appendChild(skw);let skwTab=0;
-// 正式版沿用地圖解鎖等級。?skw=v2 才顯示提案等級、條件與未實裝技能，禁止學習及拖放。
-const SKW2=new URLSearchParams(location.search).get('skw')==='v2';
+// 所有入口共用同一個對話框。舊的 ?skw=v2 書籤也進正式新版。
+window.RC_SK020??=true;
+let skPending='載入中…';
+function skFrame(){
+ if(!skw.querySelector('[role=status]')){
+  skw.innerHTML='<div class="hd"><strong>技能</strong><button type="button" class="x">關閉</button></div><div role="status" style="margin:auto;padding:2rem"></div>';
+  skw.querySelector('button').onclick=()=>skwToggle(false)
+ }
+ skw.querySelector('[role=status]').textContent=skPending
+}
+skw.classList.add('v20');
+if(!document.getElementById('skw20css')){
+ const css=document.createElement('link');css.id='skw20css';css.rel='stylesheet';
+ css.href=rcVersioned('./dev/game/skill_window.css?v=6def79ca80');document.head.append(css)
+}
+const SKW2=!window.RC_SK020&&new URLSearchParams(location.search).get('skw')==='v2';
 const SKW2_META={
  cleave:{t:'物理',r:'近戰',lv:1,req:{str:12}},dash:{t:'物理',r:'近戰',lv:2,req:{agi:12}},pierce:{t:'物理',r:'近戰',lv:2,req:{}},flurry:{t:'物理',r:'近戰',lv:3,req:{}},
  kick:{t:'物理',r:'近戰',lv:5,req:{}},blade:{t:'物理',r:'遠程',lv:5,req:{acc:15}},quake:{t:'物理',r:'近戰',lv:3,req:{end:28,str:18},rare:1},
@@ -8715,7 +8738,7 @@ function learnSkill(k){
 function refreshLearning(){refreshSkillKeys();if(!skw.hidden)skwRender()}
 window.addEventListener('rc:cosmetics',refreshLearning);
 if(SKW2)window.addEventListener('rc:grow',e=>{if(e.detail?.why==='alloc')refreshLearning()});
-function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
+function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;if(o)hbMeasureTop();panelSound(o);window.RC_MODAL=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
 /* 12-17 T119 A8：學之前就看得到效果（數值取技能資料，Ⅰ 階基礎值） */
 const SK_FX={
  cleave:S=>'朝前方 '+S.len+' m 直線重斬，路上的敵人都會被砍到。',
@@ -8737,7 +8760,9 @@ function learnAndPlace(k){if(!learnSkill(k))return;rca('talent');   /* 12-17 T11
   const had=HB.findIndex(q=>q&&q.t==='sk'&&q.id===k),e=had>=0?had:HB.indexOf(null);if(had<0&&e>=0)hbSet(e,{t:'sk',id:k});else hbRender();skwRender();
   if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在'+hbWhere(e)+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
   else toast('學會「'+SK[k].name+'」：快捷列已滿，把它拖到要替換的格子上')}
-function skwRender(){if(skw.hidden)return;
+function skwRender(){if(skw.hidden)return;return skFrame();
+}
+function legacySkillPreview(){
  const unique=skwTab===4,list=SKW_TABS[skwTab][1],stats=SKW2?growStats():null;
  const rows=list.filter(k=>SK[k]&&(unique||!undiscovered(k))).map(k=>{
   const got=!skLocked(k),m=SKW2_META[k],req=skillRequirement(k),ok=skillEligible(req,stats);
@@ -8846,7 +8871,7 @@ const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&
 window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>trySkill(id)};
 // ===== ENCHANT END =====
 // ---------- v0.20 技能視窗（畫面在 dev/game/skill_window.mjs、規則在 skill_rules.mjs） ----------
-// 開關 window.RC_SK020 沒開就完全是原本的視窗，連檔案都不載。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
+// 新版預設啟用。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
 // 新招式要等動作與施放接好、登記進 SK 才算開放（live）；在那之前視窗看得到、不能學。
 const SW20={arms:()=>LO,swapBar:swapEdit,late:null,post:null,scars:[]};
 if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),import('./dev/game/skill_rules.mjs')]).then(([W,R])=>{
@@ -8958,7 +8983,10 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
   window.__cast20=ST;
  }
- sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
+ sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>{
+ if(!window.__skw20){skPending='技能載入失敗，請重新整理';if(!skw.hidden)skFrame()}
+ console.warn('v0.20 技能模組載入失敗',e)
+});
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）
