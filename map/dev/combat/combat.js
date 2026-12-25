@@ -699,7 +699,7 @@ function bladeGo(){const b=bladeState,cmd=b.request;b.request='';
  if(!cmd||!b.p)return;
  if(cmd==='atk')tryAttack();
  else if(cmd==='heavy'){tryHeavy();if(b.released&&CB.charge)CB.charge.held=false}
- else trySkill(cmd)
+ else {trySkill(cmd);if(cmd==='bowCharge'&&b.released)window.__cast20?.release()}
 }
 function stepBlade(dt){
  const b=bladeState;
@@ -1214,7 +1214,10 @@ function bindCombatControls(input){
  input.onPress('swap',swapWeapon)
  input.onPress('nextTarget',()=>{if(inCombat()&&CB.lock)lockNext()})
  // 12-16 晚 製作人：1～8 是「快捷列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
- for(let i=0;i<20;i++)input.onPress('skill'+(i+1),()=>hbUse(i))   // 12-20：上排 F1～F12 是 skill9～20（HB[8～19]）
+ for(let i=0;i<20;i++){
+  input.onPress('skill'+(i+1),()=>hbUse(i))
+  input.onRelease('skill'+(i+1),()=>{if(HB[i]?.id==='bowCharge')releaseArrow()})
+ }   // 12-20：上排 F1～F12 是 skill9～20（HB[8～19]）
  // 探索時若在蓄力開始前就拖曳鏡頭，取消待判定的點按。
  return ()=>{if(pending&&!inCombat()){clearTimeout(pending);pending=0}}
 }
@@ -1376,7 +1379,7 @@ function stepRings(dt){for(const R of RINGS){if(R.t>=R.L){R.m.visible=false;cont
 // ---------- 玩家被打（照遊戲 hurtMe） ----------
 function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE||window.__a1Hold)return'none';CB.fightT=2.5;
  if(CB.dodgeI>0){perfectDodge(m);return'dodged'}
- if(CB.iframe>0)return'immune';
+ if(CB.iframe>0||window.__cast20?.evades())return'immune';
  let dmg=raw,kb=9,res='hit';const wall=CB.buff&&CB.buff.wall>0;const fa=Math.atan2(m.X-P.X,m.Y-P.Y);const bp=hero.position.clone().add(new THREE.Vector3(Math.sin(fa)*.55,1.1,-Math.cos(fa)*.55));
  if(CB.guard&&Math.abs(ang(P.head-fa))<=GUARD.arc){const need=raw*GUARD.st;
   if(CB.guardT<=GUARD.parry){parry(m,bp);return'parried'}
@@ -4609,6 +4612,10 @@ window.__prepAdvice=prepAdvice;
 function hbSet(i,q){if(i<0||i>=HB_N)return;for(let j=0;j<HB_N;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
 function hbIcon(q){if(!q)return '';if(q.t==='sk')return skIc(q.id);const T=GROW.core&&GROW.core.ITEMS;return ITEMIC&&T?`<s class="ic it">${ITEMIC(q.id,T[q.id])}</s>`:`<s class="ic it">${(T&&T[q.id]&&T[q.id].glyph)||'？'}</s>`}
 function hbName(q){if(!q)return '';if(q.t==='sk')return SK[q.id]?SK[q.id].name:'';const T=GROW.core&&GROW.core.ITEMS;return T&&T[q.id]?T[q.id].name:q.id}
+function releaseArrow(){
+ if(bladeState.request==='bowCharge')bladeState.released=true
+ else window.__cast20?.release()
+}
 function hbUse(i){const q=hbVisible(HB[i]);if(!q){dmgNum(headPos(),'這格是空的（'+skillOpenHint()+'，再把技能拖到這一格）','warn');return}
  if(q.t==='sk'){trySkill(q.id);return}
  const I=hbInv();if(!I||CB.dead||window.RC_MODAL)return;if(!(I.count(q.id)>0)){dmgNum(headPos(),hbName(q)+' 用完了','warn');return}
@@ -4623,7 +4630,7 @@ function undiscovered(k){
  const s=SK[k],m=SKW2_META[k];
  return skLocked(k)&&!!(s?.orbItem||s?.unique||s?.hidden||s?.source==='hidden'||m?.t==='唯一'||m?.hidden||m?.source==='hidden')
 }
-function hbNeed(id){return SK[id]?.wp==='st'?(handKind()==='st'?'':'需要法杖'):WS?.lacks(id,handKind())||''}
+function hbNeed(id){return SK[id]?.wp==='st'?(handKind()==='st'?'':'需要法杖'):SK[id]?.wp==='bo'?(handKind()==='bo'?'':'需要弓'):WS?.lacks(id,handKind())||''}
 function hbVisible(q){return q?.t==='sk'&&undiscovered(q.id)?null:q}
 const hbSlot=(q,i)=>!hbVisible(q)?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
   `<div class="sk${q.t==='it'?' item':hbNeed(q.id)?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&hbNeed(q.id)?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&hbNeed(q.id).replace('需要','需')||hbName(q)}</span></div>`
@@ -4675,7 +4682,7 @@ function hbCancel(ev){
  hbDrag=null;hbGhost.hidden=true;document.body.classList.remove('hb-drag')
 }
 function hbUp(ev){const d=hbDrag;if(!d||ev.pointerId!==d.id)return;hbCancel();if(SKW2&&!skw.hidden)return;
- if(!d.on){if(d.from>=0)hbUse(d.from);else if(d.from===-1){hbPick=d.q;skwRender()}return}   // -2＝從背包拖：沒拖動就交給背包自己的點選
+ if(!d.on){if(d.from>=0){hbUse(d.from);if(d.q.id==='bowCharge')releaseArrow()}else if(d.from===-1){hbPick=d.q;skwRender()}return}   // -2＝從背包拖：沒拖動就交給背包自己的點選
  const el=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('#skBar .sk[data-i]');
  if(el){const i=+el.dataset.i;if(d.from>=0){const o=HB[i];HB[i]=d.q;HB[d.from]=o;hbSave();hbRender()}else{hbSet(i,d.q);hbPick=null;skwRender()}}
  else if(d.from>=0)hbSet(d.from,null)}
@@ -4916,6 +4923,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   M.attachClip(data,await loadJSON('c/gs_sky.json?v=7601907f9d'),'GS_SKY');
   M.attachClip(data,await loadJSON('c/tw_back.json?v=fb0d1a3ee7'),'TW_BACK');
   M.attachClip(data,await loadJSON('c/st_ice.json?v=5731fabf9b'),'ST_ICE');
+  const bows=await Promise.all([loadJSON('c/bo_bind.json?v=fa7dca189f'),loadJSON('c/bo_charge.json?v=cba01b6611'),loadJSON('c/bo_eagle.json?v=b4e08f24d0'),loadJSON('c/bo_hop.json?v=5d9ad46675'),loadJSON('c/bo_pierce.json?v=9182f192d7'),loadJSON('c/bo_quick.json?v=4d3c147707'),loadJSON('c/bo_rain.json?v=984ec809d6'),loadJSON('c/bo_triple.json?v=065025ab57')])
+  for(const b of bows)M.attachClip(data,b,Object.keys(b.clips)[0])
   M.attachClip(data,ST_NOVA,'ST_NOVA');
   M.attachClip(data,ST_CHAIN,'ST_CHAIN');
   M.attachClip(data,ST_BLOOM,'ST_BLOOM');
@@ -4962,7 +4971,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{slow:S.slow?h:null,kind:S.kind==='magic'?'missile':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{slow:S.slow?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
@@ -4982,8 +4991,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
   M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
-  // 法杖施放器、片段與圖示就緒後才開放學習和快捷列。關閉開關時不動舊技能表。
-  for(const id of Object.keys(M.READY))if(R.NEW[id].wp==='st')SK[id]=R.NEW[id];
+  // 弓與法杖施放器、片段與圖示就緒後才開放學習和快捷列。關閉開關時不動舊技能表。
+  for(const id of Object.keys(M.READY))if(['st','bo'].includes(R.NEW[id].wp))SK[id]=R.NEW[id];
   hbRender();if(!skw.hidden)SW.render();
   window.__cast20=ST;
  }

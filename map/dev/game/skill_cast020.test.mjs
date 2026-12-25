@@ -15,6 +15,14 @@ attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.me
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_bind.json',import.meta.url))),'BO_BIND')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_charge.json',import.meta.url))),'BO_CHARGE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_eagle.json',import.meta.url))),'BO_EAGLE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_hop.json',import.meta.url))),'BO_HOP')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_pierce.json',import.meta.url))),'BO_PIERCE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_quick.json',import.meta.url))),'BO_QUICK')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_rain.json',import.meta.url))),'BO_RAIN')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_triple.json',import.meta.url))),'BO_TRIPLE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_chain.json',import.meta.url))),'ST_CHAIN')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_thunder.json',import.meta.url))),'ST_THUNDER')
@@ -578,7 +586,7 @@ test('裂天劍：移動目標只在第 42 格結算一次，送出最後的實�
   assert.equal(w.log.filter(row=>row[0]==='hit').length,1)
   assert.deepEqual(packets.slice(0,2),[['gsSky',1,0,[1000,0,200]],['gsSky',1,3,[0,677]]])
 })
-for(const id of Object.keys(READY).filter(id=>R.NEW[id].shape.t==='spot')){
+for(const id of Object.keys(READY).filter(id=>R.NEW[id].wp==='st'&&R.NEW[id].shape.t==='spot')){
   test(id+'：落點與收據同步，越界、重送不覆蓋，遠端不結算',()=>{
     const sent=[], w=world(R.NEW[id].wp,{visual:(...a)=>{sent.push(a);return true}})
     w.foe.net={id:3,gen:4};w.CB.target=w.foe
@@ -1025,3 +1033,90 @@ test('霜華接冰槍：兩招交疊與霜華到期後各只畫一份腳霜',()=
   assert.equal(count(),0)
   w.C.fx.dispose()
 })
+for(const id of Object.keys(READY).filter(id=>R.NEW[id].wp==='bo')){
+ test(id+' 弓技快捷施放、鎖定、箭數、收據與對端清場',()=>{
+  const sent=[],S=R.NEW[id]
+  const w=world('bo',{visual:(...a)=>!!sent.push(a),cooldown:n=>n*.8})
+  w.host.move=(ds,f)=>{w.host.P.Y+=ds*Math.cos(f)}
+  w.foe.net={gen:2,id:0};w.foe.g=new T.Group();w.CB.target=w.foe
+  w.host.hit=(m,d,s,h)=>w.C.contact(m,1,h.id)
+  assert.equal(world('sw').C.cast(id),false)
+  assert.ok(w.C.cast(id));assert.equal(w.CB.cast.r20.target,w.foe)
+  assert.equal(w.CB.skCd[id],S.cd*.8);assert.equal(w.CB.mp,100-S.mp)
+  if(S.hold){run(w,1.25);assert.equal(w.C.live.hits,0);w.C.release()}
+  run(w,id==='bowRain'?4.8:4)
+  assert.ok(!w.C.live&&!w.C.bow.live)
+  assert.equal(w.C.cast(id),false)
+  assert.ok(sent.length<=3)
+  const rows=sent.find(e=>e[2]===1)[3]
+  assert.deepEqual(rows.map(q=>q[4]),Array.from({length:S.n},(_,i)=>i))
+  if(S.move)assert.deepEqual(sent[1][3],[0,-500])
+  if(id==='bowRain')assert.deepEqual(sent[1][3],[0,200])
+  const {root,hero}=skeleton('f'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'bo',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+  const recv=receiver(w.host,data,()=>1)
+  for(const e of sent)recv(r,[0,'v20',...e],[w.foe])
+  const show=r.show20
+  let seen=false
+  for(let i=0;i<330&&show.pose(1+i*1000/60);i++){
+    show.draw(1/60);seen||=show.fx.live
+  }
+  assert.ok(seen&&!show.fx.live,id)
+  show.dispose()
+  w.C.bow.dispose()
+ })
+}
+
+test('蓄力射短按只中第一隻，滿弦穿一隻，打斷不補箭',()=>{
+  for(const hold of [0,.5,1.2,3,-1]){
+    const w=world('bo'),second={...w.foe,Y:4},third={...w.foe,Y:6}
+    w.host.enemies=()=>[w.foe,second,third]
+    assert.ok(w.C.cast('bowCharge'))
+    run(w,Math.abs(hold))
+    if(hold<0)w.CB.cast=null
+    else w.C.release()
+    run(w,2)
+    assert.equal(w.log.filter(e=>e[0]==='hit').length,hold<0?0:hold>=1.2?2:1)
+    assert.ok(!w.C.bow.live)
+    w.C.bow.dispose()
+  }
+})
+
+for(const id of ['bowQuick','bowTriple','bowRain','bowCharge']) for(const why of ['打斷','翻滾','換武器']){
+ test(id+' '+why+' 後本機與遠端發射數相同，已放出的箭和區域仍播完',()=>{
+  const S=R.NEW[id]
+  for(const seconds of [0.1,.36,...(id==='bowTriple'?[.41]:[]),...(S.hold?[1.65]:[]),...(id==='bowRain'?[S.at+.04]:[])]){
+   const sent=[],w=world('bo',{visual:(...e)=>!!sent.push(e)})
+   w.foe.net={id:0,gen:2};w.foe.g=new T.Group()
+   w.host.hit=(m,d,s,h)=>w.C.contact(m,1,h.id)
+   assert.ok(w.C.cast(id))
+   let local=0,remote=0
+   const track=(fx,add)=>{for(const k of ['shot','mark']){
+    const orig=fx[k];fx[k]=(...a)=>{add();return orig(...a)}
+   }}
+   track(w.C.bow.fx,()=>local++)
+   const {root,hero}=skeleton('f'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'bo',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+   let clock=1000,n=0
+   const recv=receiver(w.host,data,()=>clock)
+   const deliver=()=>{while(n<sent.length)recv(r,[1,'v20',...sent[n++]],[w.foe])}
+   deliver();const show=r.show20
+   track(show.rig.fx,()=>remote++)
+   let ended=false
+   for(let i=0;i<360;i++){
+    clock=1000+i*1000/60
+    if(S.hold&&i===72)w.C.release()
+    if(i===Math.round(seconds*60)){
+     if(why==='換武器'){w.host.hand=()=> 'gs';r.armIn='gs'}
+     else {w.CB.cast=null;if(why==='翻滾')w.CB.dodge={kind:'roll'}}
+    }
+    run(w,1/60);deliver()
+    if(!ended&&show.pose(clock))show.draw(1/60)
+    else if(!ended){ended=true;show.dispose()}
+   }
+   if(id==='bowQuick'&&seconds===.36)assert.equal(local,1)
+   assert.equal(remote,local,id+' '+why+' '+seconds)
+   assert.ok(sent.length<=3)
+   assert.ok(!show.fx.live&&!w.C.bow.live)
+   w.C.bow.dispose()
+  }
+ })
+}

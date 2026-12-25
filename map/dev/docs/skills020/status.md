@@ -24,8 +24,8 @@
 |tw-whirl-fx|否|643fc0b1 待動作對位及兩輪審查|
 |st-skills、st-fx、st-repeat|六招演出，含 e69e9630、a90e20e1|036f2857 補圖二審過|
 |st-cast20|b5210e27|已整合，含第 73 格晚包與非首領減速|
-|bo-skills、bo-fx|僅核可的部分片段|52816999、50cd659c 隨施放分支驗收|
-|bo-cast20|否|680253a5 快射與三重箭打斷修正，待主程及第十一串複驗|
+|bo-skills、bo-fx|八招|隨 680253a5 整合|
+|bo-cast20|680253a5|已整合，含快射與三重箭打斷修正|
 |cast-try|否|89ca4f4b 僅試合併，弓杖修訂後需重驗|
 |melee-cast20|否|7d1053e6 九招主程過，待第十一串|
 |v020-window、claude/icon-cranes|8ec62cdb 與圖示已併|五頁預設開啟，舊存檔保留|
