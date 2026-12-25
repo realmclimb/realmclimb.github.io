@@ -31,7 +31,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { iceSpear:staff('ST_ICE'), chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -167,7 +167,7 @@ export function createCaster(host, data) {
     if (host.draw(id)) return true
     const name = clip(id); if (!name) return false
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
-    P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier),id); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
@@ -282,7 +282,7 @@ export function receiver(host, data, now = () => performance.now()) {
       pose(rt) {
         const t = (rt - at) / 1000
         this.released = false
-        if (cut || t > time.cast + (S.slow?.dur || 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
+        if (cut || t > (S.slow ? expiry + S.slow.dur : time.cast + 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
         if (t < 0) return true
         c.t = t
         if (!started) {

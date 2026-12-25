@@ -4601,9 +4601,10 @@ function undiscovered(k){
  const s=SK[k],m=SKW2_META[k];
  return skLocked(k)&&!!(s?.orbItem||s?.unique||s?.hidden||s?.source==='hidden'||m?.t==='唯一'||m?.hidden||m?.source==='hidden')
 }
+function hbNeed(id){return SK[id]?.wp==='st'?(handKind()==='st'?'':'需要法杖'):WS?.lacks(id,handKind())||''}
 function hbVisible(q){return q?.t==='sk'&&undiscovered(q.id)?null:q}
 const hbSlot=(q,i)=>!hbVisible(q)?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':WS?.lacks(q.id,handKind())?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&WS?.lacks(q.id,handKind())?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&WS?.lacks(q.id,handKind()).replace('需要','需')||hbName(q)}</span></div>`
+  `<div class="sk${q.t==='it'?' item':hbNeed(q.id)?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&hbNeed(q.id)?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&hbNeed(q.id).replace('需要','需')||hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
  skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用" aria-label="遊戲全螢幕"></button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
@@ -4873,7 +4874,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
-  const [M,data,tw,ST_NOVA,ST_THUNDER,ST_BLOOM,ST_CHAIN,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_thunder.json?v=43a03cfb96'),loadJSON('c/st_bloom.json?v=873a06900b'),loadJSON('c/st_chain.json?v=45b10972b1'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
+  const [M,data,tw,ST_NOVA,ST_THUNDER,ST_BLOOM,ST_CHAIN,ST_ICE,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_thunder.json?v=43a03cfb96'),loadJSON('c/st_bloom.json?v=873a06900b'),loadJSON('c/st_chain.json?v=45b10972b1'),loadJSON('c/st_ice.json?v=5731fabf9b'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
+  M.attachClip(data,ST_ICE,'ST_ICE');
   M.attachClip(data,ST_NOVA,'ST_NOVA');
   M.attachClip(data,ST_CHAIN,'ST_CHAIN');
   M.attachClip(data,ST_BLOOM,'ST_BLOOM');
@@ -4890,7 +4892,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    g.setIndex(src.index);g.applyMatrix4(mesh.matrixWorld);g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(p),k=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);return{geometry:g,material:mesh.material}};
   const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
    hand:()=>SW20.arms()?.kind()||window.__mpHost?.weaponTrial?.choice||'sw',tier:id=>window.RC_SK020==='all'?Math.max(1,R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id)):R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id),
-   aim:aimAt,move:(ds,dir)=>tryMoveSwept(P.X+Math.sin(dir)*ds,P.Y+Math.cos(dir)*ds),enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
+   aim:aimAt,move:(ds,dir)=>tryMoveSwept(P.X+Math.sin(dir)*ds,P.Y+Math.cos(dir)*ds),enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:(s,id)=>castCooldown[id]=cooldown(s),
    // 原式 skillHit 一字不改：結算那一下借用同樣是物理刀招的重斬（攻擊力、刀刃命中聲），僵直招式力換成這一招自己的
    // later＝迴身橫掃：扣血、僵直照舊當下結算；火花、亮邊、接觸閃光、附魔光、跳字、叫聲、命中聲交給它，等劍掃到那一隻才播。三隻的份不再擠在命中那一格
    visual:(...a)=>window.RC_SK020&&window.__mobSync?.visual(...a),hitPoint,
@@ -4921,6 +4923,9 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
   M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
+  // 法杖施放器、片段與圖示就緒後才開放學習和快捷列。關閉開關時不動舊技能表。
+  for(const id of Object.keys(M.READY))if(R.NEW[id].wp==='st')SK[id]=R.NEW[id];
+  hbRender();if(!skw.hidden)SW.render();
   window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));

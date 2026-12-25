@@ -11,6 +11,7 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_chain.json',import.meta.url))),'ST_CHAIN')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_thunder.json',import.meta.url))),'ST_THUNDER')
@@ -696,4 +697,57 @@ test('連鎖的結算同格，四段亮邊相隔三格',()=>{
   for(frame=1;frame<=50;frame++)run(w,1/60)
   assert.deepEqual(hit,[26,26,26,26])
   assert.deepEqual(light,[26,29,32,35])
+})
+test('冰槍：出手後晚於收招命中，命中才留霜，目標換代就停',()=>{
+  const w=world('st')
+  const actual=w.host.hit
+  w.host.hit=(m,dmg,S,h)=>{actual(m,dmg,S,h);w.C.contact(m,1,h.id)}
+  w.foe.net={id:1,gen:1};w.foe.Y=19
+  w.C.cast('iceSpear');run(w,.7)
+  assert.ok(!w.C.live&&!w.log.some(a=>a[0]==='hit'))
+  run(w,.7)
+  assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
+  const m=w.host.scene.getObjectByName('staff-fx')
+  assert.ok(m.visible)
+  w.foe.net.gen++;run(w,.05)
+  assert.ok(!m.visible)
+})
+test("冰槍 21 m 遠端留霜 3 s",()=>{
+ const sent=[],w=world('st',{visual:(...e)=>!!sent.push(e)})
+ w.foe.net={gen:1,id:0};w.foe.g=new T.Group();w.foe.Y=21;w.host.hit=(m,d,S,h)=>w.C.contact(m,1,h.id)
+ w.C.cast('iceSpear');run(w,1.5)
+ const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+ w.host.hitPoint=()=>new T.Vector3();const recv=receiver(w.host,data,()=>1000)
+ recv(r,[1,'v20',...sent[0]],[w.foe])
+ const show=r.show20
+ const until=sent[1][3][0][3]/1000+R.NEW.iceSpear.slow.dur
+ const mesh=()=>w.host.scene.children.findLast(o=>o.name==='staff-fx')
+ for(let i=0;i<until*60;i++){
+   if(i===62)show.read(1,sent[1][3],2020)
+   assert.ok(show.pose(1000+i*1000/60),'提前收尾 '+i)
+   show.draw(1/60)
+   if(i===235)assert.ok(mesh().visible)
+ }
+ assert.equal(show.pose(1000+(until+.25)*1000),false)
+ show.dispose()
+})
+
+test('法杖六招：武器、學習、指定目標、實際耗魔和減免後冷卻',()=>{
+ const ids=Object.keys(R.NEW).filter(id=>R.NEW[id].wp==='st')
+ assert.equal(ids.length,6)
+ for(const id of ids){
+  assert.equal(world('tw').C.cast(id),false,id)
+  assert.equal(world('st',{tier:()=>0}).C.cast(id),false,id)
+  const w=world('st',{tier:()=>3,cooldown:(v,k)=>{assert.equal(k,id);return v*.8}})
+  w.CB.target=w.foe
+  assert.ok(w.C.ready(id)&&w.C.cast(id),id)
+  assert.equal(w.CB.cast.r20.target,w.foe)
+  assert.equal(w.CB.mp,100-R.NEW[id].mp)
+  assert.equal(w.CB.skCd[id],R.cdOf(id,3)*.8)
+  run(w,2.5)
+  assert.ok(w.log.some(([name])=>name==='hit'),id)
+  assert.equal(w.CB.cast,null,id)
+  w.CB.gcd=0
+  assert.equal(w.C.cast(id),false,id)
+ }
 })
