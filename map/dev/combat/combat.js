@@ -4723,7 +4723,7 @@ function skFrame(){
 skw.classList.add('v20');
 if(!document.getElementById('skw20css')){
  const css=document.createElement('link');css.id='skw20css';css.rel='stylesheet';
- css.href=rcVersioned('./dev/game/skill_window.css?v=6def79ca80');document.head.append(css)
+ css.href=rcVersioned('./dev/game/skill_window.css?v=fa48a67560');document.head.append(css)
 }
 const SKW2=!window.RC_SK020&&new URLSearchParams(location.search).get('skw')==='v2';
 const SKW2_META={
@@ -4941,22 +4941,22 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
-  const [M,data,tw,ST_NOVA,ST_THUNDER,ST_BLOOM,ST_CHAIN,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json?v=2bdfbecb7c'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_thunder.json?v=43a03cfb96'),loadJSON('c/st_bloom.json?v=873a06900b'),loadJSON('c/st_chain.json?v=45b10972b1'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
-  M.attachClip(data,await loadJSON('c/gs_sky.json?v=7601907f9d'),'GS_SKY');
-  M.attachClip(data,await loadJSON('c/tw_back.json?v=fb0d1a3ee7'),'TW_BACK');
-  M.attachClip(data,await loadJSON('c/st_ice.json?v=5731fabf9b'),'ST_ICE');
-  M.attachCleave(data,await loadJSON('c/gs_cleave.json?v=7db85c9e66'));
-  const bows=await Promise.all([loadJSON('c/bo_bind.json?v=fa7dca189f'),loadJSON('c/bo_charge.json?v=cba01b6611'),loadJSON('c/bo_eagle.json?v=b4e08f24d0'),loadJSON('c/bo_hop.json?v=5d9ad46675'),loadJSON('c/bo_pierce.json?v=9182f192d7'),loadJSON('c/bo_quick.json?v=4d3c147707'),loadJSON('c/bo_rain.json?v=984ec809d6'),loadJSON('c/bo_triple.json?v=065025ab57')])
-  for(const b of bows)M.attachClip(data,b,Object.keys(b.clips)[0])
-  M.attachClip(data,ST_NOVA,'ST_NOVA');
-  M.attachClip(data,ST_CHAIN,'ST_CHAIN');
-  M.attachClip(data,ST_BLOOM,'ST_BLOOM');
-  M.attachClip(data,ST_THUNDER,'ST_THUNDER');
-  M.attachClip(data,ST_METEOR,'ST_METEOR');
-  M.attachLunge(data,lunge);
-  M.attachWave(data,wave);
-  M.attachGuard(data);
-  data.clips.TW_FLURRY=tw.clips.TW_FLURRY;
+  const initial=await entryHands
+  if(!initial.some(k=>['bo','gs','tw','st'].includes(k)))await afterReveal
+  window.__rcPackMode=true
+  const [M,{skillPacks}]=await Promise.all([import('./dev/game/skill_cast020.mjs'),import('./dev/game/skill_load020.mjs')])
+  const urls={gs:'c/cast_gs.json?v=d6825a8f01',tw:'c/cast_tw.json?v=64b1573895',bo:'c/cast_bo.json?v=8c918eda8d',st:'c/cast_st.json?v=4254c0aad7'}
+  const {request,data}=skillPacks(M,loadJSON,urls)
+  data.request=window.__rcSkillPack=request
+  await Promise.allSettled(initial.map(request))
+  // 沒有裝備的武器在揭幕後逐把預備，換手或遠端先進視野可直接插隊。
+  afterReveal.then(async()=>{
+   for(const k of Object.keys(urls)){
+    if(initial.includes(k))continue
+    await new Promise(ok=>setTimeout(ok,120))
+    await Promise.allSettled([request(k),weaponTrial?.prepare?.(k,CCH?.api.S?.sex==='f'?'f':'m')])
+   }
+  })
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
   // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
   // 不走 loadGLB 的排隊：進場時前面排著上百棟建築，等輪到它早就放完第一招了；三顆合計不到 1 MB
@@ -5020,7 +5020,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   hbRender();if(!skw.hidden)SW.render();
   window.__cast20=ST;
  }
- sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>{
+ sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return skillBoot=castInit(R)}).catch(e=>{
  if(!window.__skw20){skPending='技能載入失敗，請重新整理';if(!skw.hidden)skFrame()}
  console.warn('v0.20 技能模組載入失敗',e)
 });

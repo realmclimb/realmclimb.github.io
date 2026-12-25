@@ -1,16 +1,5 @@
-import {gsGuard,guardPulse} from './fx_gs_guard.mjs'
-import {gsSever} from './fx_gs_cleave.mjs'
-import {iceSpear} from './fx_st_ice.mjs'
-import {twBack} from './fx_tw_back.mjs'
-import { gsSky } from './fx_gs_sky.mjs'
-import { chainBolt } from './fx_st_chain.mjs'
-import { meteor } from './fx_st_meteor.mjs'
-import { lavaRock } from './fx_st_meteor.mjs'
-import { frostBloom } from './fx_st_bloom.mjs'
-import { thunder } from './fx_st_thunder.mjs'
-import { nova } from './fx_st_nova.mjs'
+import {layers,spells} from '../game/skill_layers020.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { gsGuard, gsSever, iceSpear, twBack, gsSky, chainBolt, meteor, frostBloom, thunder, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -26,7 +15,7 @@ export function withStaff(base,T,scene,opt){
   let mesh,pos,rgba,count=0,prime=0
   function init(needRock=true){
     if(needRock && !brush.rock){
-      brush.rock=lavaRock(T,tier)
+      brush.rock=layers.lavaRock(T,tier)
       scene.add(brush.rock)
     }
     if(mesh)return
@@ -120,7 +109,7 @@ export function withStaff(base,T,scene,opt){
         s.exit=V(x,opt.height?.(x,z)??p.y,z).clone()
         s.blink=c.t
       }
-      if(name==='guardPulse'&&c.id==='gsGuard')guardPulse(s,d)
+      if(name==='guardPulse'&&c.id==='gsGuard')layers.guardPulse(s,d)
       if(name==='mark'){
         const x=d.x-600,z=550-d.y
         s.target=(s.mark??=new T.Vector3()).set(x,opt.height?.(x,z)??p.y,z)
