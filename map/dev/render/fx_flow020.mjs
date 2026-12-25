@@ -15,26 +15,24 @@ void main(){
   #include <skinnormal_vertex>
   #include <skinning_vertex>
   vec4 q=modelMatrix*vec4(transformed,1.);n=normalize(mat3(modelMatrix)*objectNormal);
-  // 背對前進方向的那一面往後拉長，一縷一縷長短不同
-  float back=max(0.,-dot(n,dir)),row=.5+.5*sin(q.y*41.+seed*7.)*sin(q.y*17.+seed);q.xyz-=dir*back*back*smear*(.25+.95*row);
+  q.xyz-=dir*max(0.,-dot(n,dir))*smear;
   w=q.xyz;e=cameraPosition-q.xyz;gl_Position=projectionMatrix*viewMatrix*q;
 }`
 const ghostF = (noise) => noise + `
-uniform vec3 hot,body,deep,dir,me;uniform float age,seed,power,day,apart;varying vec3 n,w,e;
+uniform vec3 hot,body,deep,dir,me;uniform float age,power,day,apart,secondary;varying vec3 n,w,e;
 void main(){
-  float s=dot(w,dir),far=length(e),rim=pow(1.-abs(dot(normalize(n),e/far)),1.5),silk=.62*noise(vec2(w.y*21.+seed,s*2.3+age*3.))+.38*noise(vec2(w.y*52.,s*5.+seed));
-  #ifdef FINE
-  silk=clamp(silk*(.45+1.05*noise(vec2(w.y*150.+seed*5.,s*11.+age*8.))),0.,1.);
-  #endif
-  // 先是一整個看得出姿勢的人影，後半段才一縷縷散開
-  float eat=fbm(vec2(w.y*5.+seed,s*2.2)),gone=smoothstep(age*1.5-.72,age*1.5-.36,eat*.70+.30*rim),line=abs(dot(e/far,dir));
-  line=smoothstep(.55,.95,line); // 從背後看只留輪廓，不把本人蓋掉
-  float a=power*gone*pow(1.-age,.75)*clamp((.30+.24*silk)*(1.+.35*day)*mix(1.,mix(.18,.55,day),line)+rim*(.40+.34*silk)*(1.+.3*day),0.,.94)*smoothstep(.9,2.1,far)*apart;
+  float far=max(.001,length(e)), rim=1.-abs(dot(normalize(n),e/far));
+  float line=smoothstep(.22,.60,abs(dot(e/far,dir)));
+  // 斜視時隔一個樣本留空，正側仍保留六道。整體減淡，不用噪聲打洞。
+  float edge=smoothstep(.46,.91,rim);
+  float a=power*apart*(1.-smoothstep(.32,.97,age))*smoothstep(.85,1.95,far);
+  a*=mix(1.,1.-line,secondary)*(.57+.29*edge+.10*day);
   // 畫面上正好疊在本人身上的那一塊讓開（量視線離本人多遠），從背後看主角永遠是清楚的
   vec3 look=-e/far,to=me+vec3(0.,.72,0.)-cameraPosition,gap=cross(look,to);gap=cross(gap,look);if(length(to)>far)a*=mix(.16,1.,smoothstep(.34,.72,length(gap*vec3(1.,.52,1.)))); // 靠近鏡頭、還貼著本人的都淡掉
   if(a<.012)discard;
-  vec3 c=mix(deep*.75,body,clamp(-.05+rim*1.05+.42*silk+.12*(1.-day),0.,1.));c=mix(c,hot,clamp(pow(rim,2.6)*(1.-age)*.85,0.,1.));
-  gl_FragColor=vec4(c*a*(1.+.25*rim),a*mix(.80,.94,day));
+  vec3 c=mix(deep,body,.39+.41*rim);
+  c=mix(c,hot,.89*edge);
+  gl_FragColor=vec4(c*a,a);
 }`
 // 刀尖走過的流光：寬度方向永遠轉向鏡頭，從背後看也不會只剩一條線
 const WAKE_V = `
@@ -94,7 +92,7 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
   let run = null, shown = 0
 
   // ---------- 人形殘影 ----------
-  const N = FLOW.ghosts[tier], slots = Array.from({ length: N }, (_, i) => ({ t: 9, life: 1, n: 0, meshes: [], bones: new Map(), u: { ...tone(), dir: { value: dir }, me: { value: here }, day, smear: { value: 0 }, age: { value: 1 }, seed: { value: 3.7 * i + 1 }, power: { value: 1 }, apart: { value: 0 } }, x: 0, z: 0 }))
+  const N = FLOW.ghosts[tier], slots = Array.from({ length: N }, (_, i) => ({ t: 9, life: 1, n: 0, meshes: [], bones: new Map(), u: { ...tone(), dir: { value: dir }, me: { value: here }, day, secondary: { value: N >= 4 && (N-1-i)%2 ? 1 : 0 }, smear: { value: 0 }, age: { value: 1 }, seed: { value: 3.7 * i + 1 }, power: { value: 1 }, apart: { value: 0 } }, x: 0, z: 0 }))
   for (const g of slots) for (const [k, skinning] of [['skin', true], ['hard', false]]) g[k] = paint(GHOST_V, ghostF(noise), g.u, { skinning, side: T.FrontSide, depthWrite: true, defines: { ...fine } })
   let sources = [], owner = null
   // 看得見的本體：身體、頭髮、衣物、兩把刀。半透明的光效、睫毛一類的小片不算
@@ -121,11 +119,11 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
       m.visible = true
     })
     for (let j = sources.length; j < g.meshes.length; j++) g.meshes[j].visible = false
-    g.n = sources.length; g.x = here.x - dir.x * extra; g.z = here.z - dir.z * extra; g.t = 0; g.life = (0.30 + 0.24 * (i / N)) * (rich ? 1.25 : 1); g.u.power.value = 0.55 + 0.45 * ((i + 1) / N)
+    g.n = sources.length; g.x = here.x - dir.x * extra; g.z = here.z - dir.z * extra; g.t = 0; g.life = (0.30 + 0.24 * (i / N)) * (rich ? 1.25 : 1); g.u.power.value = 0.68 + 0.32 * ((i + 1) / N)
   }
   function stepGhosts(dt) {
     const cut = run?.cut ?? -1
-    for (const g of slots) { if (g.t > g.life) continue; g.t += dt * (cut >= 0 ? 5 : 1); const on = g.t < g.life, f = clamp(g.t / g.life); for (let j = 0; j < g.n; j++) g.meshes[j].visible = on; g.u.age.value = f; g.u.apart.value = smooth(0.50, 1.0, Math.hypot(here.x - g.x, here.z - g.z)); g.u.smear.value = (rich ? 0.55 : low ? 0.14 : 0.32) * (0.15 + 0.85 * f) }
+    for (const g of slots) { if (g.t > g.life) continue; g.t += dt * (cut >= 0 ? 5 : 1); const on = g.t < g.life, f = clamp(g.t / g.life); for (let j = 0; j < g.n; j++) g.meshes[j].visible = on; g.u.age.value = f; g.u.apart.value = smooth(0.50, 1.0, Math.hypot(here.x - g.x, here.z - g.z)); g.u.smear.value = 0.038 * f }
   }
 
   // ---------- 刀尖流光與風幕：一串取樣點，越舊越淡 ----------
@@ -154,11 +152,11 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
   }
   function stepTrails(dt, blades, on, far) {
     wakes.forEach((q, i) => {
-      const b = on && blades[i]?.tip; record(q, b ? b.x : null, b?.y, b?.z, 0, dt, LIFE); q.u.power.value = run?.cut >= 0 ? 1 - run.cut / 0.12 : 1
+      const b = on && blades[i]?.tip; record(q, b ? b.x : null, b?.y, b?.z, 0, dt, LIFE); q.u.power.value = run?.cut >= 0 ? 1 - run.cut / 0.12 : .7
       draw(q, LIFE, (j, r, t, a, c) => { const { position, uv, run: d } = q.at; for (let e = 0; e < 2; e++) { position.setXYZ(2 * j + e, r.x, r.y, r.z); uv.setXY(2 * j + e, e, t); d.setXYZ(2 * j + e, a.x - c.x, a.y - c.y, a.z - c.z) } normal(d, j) })
     })
     veils.forEach((q, i) => {
-      const k = i ? 1 : -1, w = 0.66 + 0.10 * Math.sin(far * 2.1 + i); record(q, on && far > 0.1 ? here.x + side.x * k * w : null, here.y, here.z + side.z * k * w, far, dt, VEIL); q.u.power.value = (top ? 1.35 : 0.8) * (run?.cut >= 0 ? 1 - run.cut / 0.12 : 1)
+      const k = i ? 1 : -1, w = 0.66 + 0.10 * Math.sin(far * 2.1 + i); record(q, on && far > 0.1 ? here.x + side.x * k * w : null, here.y, here.z + side.z * k * w, far, dt, VEIL); q.u.power.value = (top ? .46 : .38) * (run?.cut >= 0 ? 1 - run.cut / 0.12 : .7)
       for (const r of q.rows) r.g ??= height(r.x, r.z)
       draw(q, VEIL, (j, r, t) => { const { position, uv, along } = q.at, g = r.g, o = k * t * 0.35, tall = (top ? 1.15 : 0.9) * (0.55 + 0.45 * Math.min(1, t * 3)); for (let e = 0; e < 2; e++) { position.setXYZ(2 * j + e, r.x + side.x * o, g + 0.12 + e * tall, r.z + side.z * o); uv.setXY(2 * j + e, e, t); along.setX(2 * j + e, r.s) } })
     })
@@ -212,6 +210,14 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
         for (run.dust += d * [1.2, 2.4, 3, 4.5, 6][tier]; run.dust >= 1; run.dust--) { const f = rand(), k = rand() < 0.5 ? -1 : 1, v = 1.2 + 1.5 * rand(); dust(x0 + (at.x - x0) * f + side.x * k * 0.22, z0 + (at.z - z0) * f + side.z * k * 0.22, side.x * k * v + dir.x * 1.2, side.z * k * v + dir.z * 1.2, 0.13 + 0.08 * rand(), 0.40) }
         for (run.bits += d * [2, 5, 7, 11, 18][tier]; run.bits >= 1; run.bits--) { const b = blades[rand() < 0.5 ? 0 : 1]; if (!b) break; p.copy(b.tip); p.y += (rand() - 0.5) * 0.1; const v = 1.2 + 2.4 * rand(); spark(p, dir.x * v + (rand() - 0.5) * 0.9, (rand() - 0.2) * 0.9, dir.z * v + (rand() - 0.5) * 0.9, 0.013 + 0.016 * rand(), 0.22 + (top ? 0.45 : 0.22) * rand(), rand() < 0.3 ? PALE : ROSE, 0.8, 3) }
         if (!run.land && t > 0.232 && far > 0.6) { run.land = true; for (let i = 0; i < [3, 7, 9, 13, 18][tier]; i++) { const w = (rand() - 0.5) * 2.8, v = 2 + 2.6 * rand(); dust(at.x + dir.x * 0.45, at.z + dir.z * 0.45, dir.x * v + side.x * w, dir.z * v + side.z * w, 0.15 + 0.09 * rand(), 0.5) } }
+        // 收刀時塵土慣性向前扇開，不增加停幀或延長位移。
+        if (!run.brake && t >= .315 && far > .6) {
+          run.brake = true
+          for (let i=0; i<4+tier*2; i++) {
+            const w=(i%2 ? 1 : -1)*(.5+rand()*1.4), v=1.6+rand()*1.8
+            dust(at.x+.14*side.x*w,at.z+.14*side.z*w,dir.x*v+side.x*w,dir.z*v+side.z*w,.16,.68)
+          }
+        }
         run.far = far
       }
       stepTrails(dt, blades, go && t > 0.03 && t < 0.40, run.far)

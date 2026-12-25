@@ -379,3 +379,50 @@ test('流影步：武器資料裡的兩臂和片段是同一份（片段重新�
     for (let i = 0; i <= n; i++) at.forEach((k, j) => { let d = 0; for (let c = 0; c < 4; c++) d += (D[(from + i) * w + 4 * j + c] / 16000) * C.rot[k][4 * i + c] * 1e-4; assert.ok(Math.abs(d) > 0.9999, `${sex} 第 ${i} 格第 ${j} 根骨頭不同`) })
   }
 })
+
+test('翻滾每個相位接流影步，右大腿世界轉角每格不超過 35 度',()=>{
+  const roll=JSON.parse(readFileSync(new URL('../../c/hero_meshy.json',import.meta.url))).MH_ROLL
+  for (const sex of 'mf') {
+    const rig=skeleton(sex), mix=new T.AnimationMixer(rig.root)
+    const src=mix.clipAction(T.AnimationClip.parse(roll))
+    const dst=mix.clipAction(clipsOf(T,data,rig.root,rig.hero,sex).find(c=>c.name==='TW_FLOW'))
+    let peak=0
+    for(let k=0;k<=67;k++){
+      mix.stopAllAction()
+      src.reset().play();src.time=k/60;src.timeScale=roll.duration/.56;mix.update(0)
+      const leg=rig.get('RightUpLeg'),prev=leg.getWorldQuaternion(new T.Quaternion())
+      const w=slide({acts:()=>({Dodge_Forward:src}), hold:(n,t,fd)=>{
+        if (!dst.isScheduled()){
+          src.fadeOut(fd);dst.reset().fadeIn(fd).play();dst.timeScale=0
+        }
+        dst.time=t
+      }})
+      w.CB.dodge={kind:'roll'}
+      assert.ok(w.C.cast('twFlow'))
+      for(let i=0;i<12;i++){
+        w.C.step(1/60);mix.update(1/60)
+        const q=leg.getWorldQuaternion(new T.Quaternion())
+        peak=Math.max(peak,prev.angleTo(q)*180/Math.PI);prev.copy(q)
+      }
+      w.C.fx.dispose()
+    }
+    console.log('翻滾切入',sex,peak)
+    assert.ok(peak<=35)
+  }
+})
+
+test('四招每次取日光原值，夜色不重複乘、白天不變',()=>{
+  for(const id of ['twFlow','gsCrag','gsSweep','twCross']) {
+    const sun=new T.Color(1,1,1), ambient=sun.clone()
+    for (const night of [1,0]) {
+      const w=world(R.NEW[id].wp,{night:()=>night,light:()=>({dir:new T.Vector3(0,1,0),sun,ambient})})
+      assert.ok(w.C.cast(id))
+      run(w,R.NEW[id].at+.03)
+      const u=w.C.fx.group.children.find(o=>o.material?.uniforms?.sunCol).material.uniforms
+      assert.equal(u.sunCol.value.r,1-.8*night)
+      assert.equal(u.ambient.value.g,1-.72*night)
+      assert.equal(sun.r,1);assert.equal(ambient.g,1)
+      w.C.fx.dispose()
+    }
+  }
+})

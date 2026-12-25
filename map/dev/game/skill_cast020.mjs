@@ -45,6 +45,14 @@ export const MODELS = ['RK1', 'RK2', 'RK3']
 export const scarsOf = (from) => { const L = []; for (const f of from) for (const q of f() || []) if (q.k > 0) L.push(q); return L.sort((a, b) => a.t - b.t).slice(0, SCARS) }
 // 把一位玩家的草痕掛進名單，回傳「拿掉」的函式：玩家離線時先呼叫它，再 fx.dispose()
 export const joinScars = (from, get) => { from.push(get); return () => { const i = from.indexOf(get); if (i >= 0) from.splice(i, 1) } }
+// 翻滾髖骨會越過 180 度，兩邊都在動時球面插值可能突然改走另一側。
+// 固定來源與淡入結束時的姿勢；判定、位移、收招照原時鐘。
+function rollEntry(c, action) {
+  if (c.id !== 'twFlow' || !action) return
+  action.timeScale = 0
+  c.fade = Math.min(.15, c.time.at)
+  c.entry = c.fade / c.time.k
+}
 export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
@@ -123,19 +131,21 @@ export function createCaster(host, data) {
     if (CB.mp < S.mp) return host.say('魔力不足'), false
     if (host.draw(id)) return true
     const name = clip(id); if (!name) return false
+    const rolling = CB.dodge?.kind === "roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
     P.head = host.aim(S.shape.len || S.shape.range || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
+    if (rolling) rollEntry(c, host.acts().Dodge_Forward)
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
     out = host.visual?.(id, c.cast, 0, Math.round(c.time.k * 1000)) ? { c, rows: [] } : null
-    owner = host.root(); host.name(S.name); host.hold(name, 0, READY[id].fade); return true
+    owner = host.root(); host.name(S.name); host.hold(name, c.entry || 0, c.fade || READY[id].fade); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c), READY[c.id].fade)
+    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, Math.max(c.entry || 0,R.clipTime(c)), c.fade || READY[c.id].fade)
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
@@ -212,14 +222,15 @@ export function receiver(host, data, now = () => performance.now()) {
         if (!started) {
           if (t >= time.cast) return false
           started = this.posing = true
-          r.cur?.fadeOut(G.fade || .05)
-          act.reset().setLoop(T.LoopOnce, 1).fadeIn(G.fade || .05).play()
+          if (/^(Dodge_Forward|MH_ROLL)$/.test(r.cur?.getClip?.().name)) rollEntry(c,r.cur)
+          r.cur?.fadeOut(c.fade || G.fade || .05)
+          act.reset().setLoop(T.LoopOnce, 1).fadeIn(c.fade || G.fade || .05).play()
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
         }
         if (this.posing) {
-          act.time = Math.min(clip.duration, t / time.k)
+          act.time = Math.min(clip.duration, Math.max(c.entry || 0, t / time.k))
           while (swings < S.n && t >= time.at + time.gap * swings)
             fx.cue('swing', c, swings++, r.g.position, r.f)
           if (t >= time.cast) {

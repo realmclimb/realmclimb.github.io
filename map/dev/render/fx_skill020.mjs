@@ -301,7 +301,17 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   const puff = (x, y, z, vx, vy, vz, size, life, a) => { if (puffs.list.length < puffs.n) puffs.list.push({ x, y, z, vx, vy, vz, s: size, l: life, t: 0, a, r: rand() * 6.28, w: (rand() - 0.5) * 1.1, k: rand() }) }
   const spark = (p, vx, vy, vz, size, life, c, g = 7, drag = 3.2) => { if (sparks.list.length < sparks.n) sparks.list.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s: size, l: life, t: 0, c, g, drag }) }
 
-  const lightNow = () => { const L = light?.(); if (!L) return; sunDir.copy(L.dir).normalize(); pu.sunCol.value.copy(L.sun); pu.ambient.value.copy(L.ambient); crack.u.lit.value.copy(L.ambient).add(L.sun); day.value = smooth(0.12, 0.42, L.sun.r * 0.3 + L.sun.g * 0.6 + L.sun.b * 0.1) }
+  // 出招時場景尚未套用晝夜光，每次從原值算以免重複衰減。
+  function lightNow() {
+    const L = light?.()
+    if (!L) return
+    const k = Math.max(0, Math.min(1, night?.() || 0))
+    sunDir.copy(L.dir).normalize()
+    pu.sunCol.value.copy(L.sun).multiplyScalar(1 - .80 * k)
+    pu.ambient.value.copy(L.ambient).multiplyScalar(1 - .72 * k)
+    crack.u.lit.value.copy(pu.ambient.value).add(pu.sunCol.value)
+    day.value = smooth(.12,.42,L.sun.r*.3 + L.sun.g*.6 + L.sun.b*.1) * (1-k)
+  }
   const p1c = C(0), GOLD = C(0xffb43c), EMBER = C(0xff7a22), PALE = C(0xffe2ae), RED = C(0xff2f55), PINK = C(0xff8fa6), VIOLET = C(0x8d6cff), LILAC = C(0xd9ccff)
 
   // ============================== 崩山斬 ==============================
@@ -473,7 +483,6 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   function cue(name, c, data, at, dir) {
     if (gone || !LOOK[c?.id]) return false
     lightNow(); group.visible = true
-    if (c.id === 'twFlow' && night) { const k = night(); day.value *= 1 - k; pu.sunCol.value.multiplyScalar(1 - 0.80 * k); pu.ambient.value.multiplyScalar(1 - 0.72 * k) } // 0.80、0.72＝實測夜裡與中午的光照差
     if (at) { here.copy(at); facing = dir || 0 }
     if (name === 'start') { cast = c; last = c.id; const thin = c.id === 'gsSweep' || c.id === 'twFlow'; pu.airy.value = thin ? day.value : 0; if (thin) pu.tint.value.setHex(0x9c9484).lerp(p1c.setHex(0xa89f8b), day.value); else pu.tint.value.setHex(0xf2cf86) // 橫掃的塵繞一整圈：白天是受光的淺土黃薄塵，夜裡維持灰土色
       chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } if (c.id === 'twFlow') { sound('glide', 1); if (at) { survey(at, dir, 5.2, 1.3); flow.start(here, dir) } return true } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.5, life: 1.4, up: 0, keep: V().set(here.x, here.y + 0.95, here.z), keepR: 1.85 } } }
