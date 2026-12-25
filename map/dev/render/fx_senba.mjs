@@ -1,6 +1,7 @@
 import {serverClock,nightness} from '../game/gametime.mjs'
 import {wristLimit} from '../animation/weapon_gs.mjs'
 import {paper} from './letter_mesh.mjs'
+import {createSenba,senbaKit} from './fx_senba020.mjs'
 const clamp=v=>Math.max(0,Math.min(1,v))
 const ease=v=>clamp(v)**2*(3-2*clamp(v))
 
@@ -249,12 +250,12 @@ function gild(T,parent){
       print(page,mail,r,a+lift*3.6,alpha,Math.cos(a)*(.87+lift),0)
     }
   }
-  function marks(s,C){
+  function marks(s,C,only){
     for(const k of s.cranes){
       if(!k?.landed)continue
       const t=s.t-k.t-C.fly
       if(t<0)continue
-      if(t<1.24)strike(k,t,C)
+      if(t<1.24&&!only)strike(k,t,C)
       if(k.burst||k.m.cb.st==='dead'||k.m.net?.gen!==k.gen)continue
       const same=q=>q?.landed&&(k.key!=null?q.key===k.key:q.m===k.m&&q.gen===k.gen)
       let num=0,next=null
@@ -299,7 +300,10 @@ function gild(T,parent){
 }
 
 // 預烘的紙面同批畫，只有翼根和封口轉動。所有位置為場景公尺。
-export function letterFlock(T,scene,C){
+export function letterFlock(T,scene,C,view=null){
+  // 超高、極致換成 CC2 的紙鶴模型與筆刷。模型沒到、或這輪已用舊畫法起手，就照舊
+  let ink=null,level=-1,mode=0
+  const land=new T.Vector3(),hitAt=new T.Vector3()
   const g=new T.BufferGeometry(),material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})
   const N=3*(paper.paper.length+paper.seal.length+paper.lid.length+C.cranes*(paper.bird.length+2*paper.wing.length))
   const attr=()=>new T.BufferAttribute(new Float32Array(3*N),3).setUsage(T.DynamicDrawUsage)
@@ -340,7 +344,8 @@ export function letterFlock(T,scene,C){
   const angle=(i,t)=>(i%2?-1:1)*t*1.7+slots[i]*Math.PI*2/C.cranes
   function orbit(i,t,p,out){
     const a=angle(i,t)
-    return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.04:1.03)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
+    const r=ink?1.78:1.31
+    return out.set(p.x+Math.sin(a)*r,p.y+(i%2?2.04:1.03)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*r)
   }
   function launch(k,p){
     orbit(k.i,k.t,p,point)
@@ -389,8 +394,53 @@ export function letterFlock(T,scene,C){
   const folds=[0xbcbac7,0x808295,0x615971,0x322942].map(c=>new T.Color(c))
   // 只留落點、落地高度和時刻。不保留怪物、施法狀態或命中回呼。
   let tail=null
+  function paint(p,yaw,s,t,dt,day){
+    ink.begin(p,t,dt,day>.5)
+    ink.rite(p,t,C.dur)
+    const sin=Math.sin(yaw),cos=Math.cos(yaw)
+    if(t<.62){
+      origin.set(p.x+sin*.62,p.y+.98+ease((t+.25)/.27)*.32,p.z+cos*.62)
+      const k=ease((t+.25)/.09)*(1-ease((t-.42)/.18))
+      ink.letter(origin,.62*k,yaw+Math.PI+.42,-.34,0,t>-.06)
+      ink.halo(origin,1.25,.95*k*ease((t+.12)/.14));ink.halo(origin,.5,.9*k*ease((t+.1)/.14))
+    }
+    for(let i=0;i<C.cranes;i++){
+      const k=s?.cranes[i]?.t<=t+1e-9?s.cranes[i]:null
+      if(k?.done||k&&(k.m.cb.st==='dead'||k.gen!==k.m.net?.gen)||!k&&t>=C.dur)continue
+      const h=clamp((t-.05-i*.035)/.42)
+      if(!h)continue
+      if(k){
+        const u=clamp(((t-k.t)/C.fly-.10)/.90),end=k.m.g.position,top=end.y+(k.m.cb.h||.6)
+        rootEdge.set(k.sx,k.sy,k.sz);land.set(end.x,top,end.z)
+        point.copy(rootEdge).lerp(land,u);point.y+=Math.sin(u*Math.PI)*.81
+        ink.trail(rootEdge,land,u,.98,.62)
+        ink.crane(point,.54*(1+.35*ease(u/.4)),Math.atan2(end.x-k.sx,end.z-k.sz),-Math.atan2(top-k.sy+2.54*Math.cos(u*Math.PI),Math.hypot(end.x-k.sx,end.z-k.sz)),.12*Math.sin(t*9+i),u,'dive')
+        continue
+      }
+      orbit(i,t,p,point)
+      const a=angle(i,t)+(i%2?-1:1)*Math.PI/2,out=ease(h)
+      if(h<1){origin.set(p.x+sin*.62,p.y+1.3,p.z+cos*.62);point.lerp(origin,1-out);point.y+=.5*Math.sin(out*Math.PI)}
+      const size=.54*Math.min(1,.35+.65*out)*(1-ease((t-C.dur+.25)/.25))
+      if(h<.999)ink.crane(point,size,a,.04,0,h,'fold')
+      else ink.crane(point,size,a,.05*Math.sin(t*2+i),(i%2?-1:1)*-.26,t*1.55+i*.31)
+    }
+    if(s)for(const k of s.cranes){
+      if(!k?.landed)continue
+      const x=t-k.t-C.fly
+      if(x<0||x>1.6)continue
+      hitAt.copy(k.landed)
+      if(k.burst){land.copy(k.landed);land.y-=k.m.cb.h||.6;hitAt.y+=.5;ink.burst(k.i,hitAt,land,x,C.burstR)}
+      else if(x<.34){hitAt.y+=.1;ink.hit(k.i,hitAt,x)}
+    }
+    if(s)foil.marks(s,C,true)
+    foil.finish(s?0:1);g.setDrawRange(0,0);mesh.visible=true
+    ink.end()
+  }
   function frame(p,yaw,s,pre,actor,dt=0){
     count=0
+    const want=view?.grade?.()??0
+    if(ink&&want!==level){ink.dispose();ink=null}
+    if(!ink&&want>=3&&senbaKit(T)&&(s==null&&pre!=null||s&&s.t<.1)){ink=createSenba(T,scene,{tier:want,camera:view.camera,height:view.height});level=want}
     const t=s?.t??pre
     if(s&&s.t>=C.dur&&dt>0&&!tail){
       const q=s.cranes.find(k=>k?.landed&&k.burst&&k.t+C.fly>=C.dur-.61)
@@ -399,6 +449,14 @@ export function letterFlock(T,scene,C){
     else tail=null
     if(t==null||s&&!s.active||tail){
       mesh.visible=false;rim(null,0)
+      if(ink){
+        const x=tail?tail.clock-tail.t-C.fly:9
+        if(tail&&x<1.6){
+          land.copy(tail.landed);land.y-=tail.m.cb.h||.6;hitAt.copy(tail.landed);hitAt.y+=.5
+          ink.begin(p,tail.clock,dt,!((globalThis.__gameTime?.hour??12)<6||(globalThis.__gameTime?.hour??12)>19));ink.burst('tail'+tail.t,hitAt,land,x,C.burstR);ink.end()
+        }else{ink.hide();tail=null}
+        return
+      }
       if(tail&&tail.clock<C.dur+.6){
         foil.strike(tail,tail.clock-tail.t-C.fly,C)
         foil.finish((tail.clock-C.dur)/.6)
@@ -410,6 +468,7 @@ export function letterFlock(T,scene,C){
     const day=Number.isFinite(hour)?1-nightness(hour):0
     for(let i=0;i<2;i++)colors[1+i].copy(folds[i]).lerp(folds[i+2],day)
     rim(actor,t,p,yaw)
+    if(ink){paint(p,yaw,s,t,dt,day);return}
     const sin=Math.sin(yaw),cos=Math.cos(yaw)
     if(t<.52){
       origin.set(p.x+sin*.68,p.y+.96+ease((t+.25)/.27)*.39,p.z+cos*.68)
@@ -502,7 +561,7 @@ export function letterFlock(T,scene,C){
     foil.finish(s?.cranes.some(k=>k?.burst&&k.landed&&k.t+C.fly>=C.dur-.61)?0:(t-C.dur+.17)/.17);g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
     if(count)pos.needsUpdate=col.needsUpdate=true
   }
-  return {frame,launch,dispose(){rim(null,0);scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
+  return {frame,launch,dispose(){ink?.dispose();rim(null,0);scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
 }
 
 // 遠端只重播已發生的放飛。沒有目標資料時飛向送出的位置，絕不自行選怪或結算。
@@ -512,7 +571,7 @@ export function flightPacket(k,localId){
   return [Math.round(p.x*100),Math.round((p.y+(k.m.cb.h||.6)-.6)*100),Math.round(p.z*100),
     k.m.net?.id??-1,k.gen??Math.max(0,localId??0),Math.round(k.t*1000),Math.round(k.sx*100),Math.round(k.sy*100),Math.round(k.sz*100)]
 }
-export function peerLetters(T,scene,C,peers,now=letterStart){
+export function peerLetters(T,scene,C,peers,now=letterStart,view=null){
   const live=new Map(),seen=new WeakMap()
   function read(id,seq,k,value,mobs){
     const actor=peers()?.get(id)
@@ -524,7 +583,7 @@ export function peerLetters(T,scene,C,peers,now=letterStart){
       if(t>=C.dur||value>now()+2000)return
       seen.set(actor,seq)
       s?.fx.dispose()
-      live.set(id,{actor,seq,active:true,t,cranes:[],fx:letterFlock(T,scene,C)})
+      live.set(id,{actor,seq,active:true,t,cranes:[],fx:letterFlock(T,scene,C,view)})
       return
     }
     if(!s||s.actor!==actor||seq!==s.seq)return

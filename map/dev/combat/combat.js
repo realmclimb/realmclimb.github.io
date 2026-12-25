@@ -226,8 +226,9 @@ function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!
 function orbGot(a,b){if(a||b)toast('獲得'+(a?'天賦球 ×1':'')+(a&&b?'、':'')+(b?'稀有天賦球 ×1':''))}
 // ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴與信封共用一批紙面 ----
 let SEN=null,SW=null,CRANE=null,LETTER_PEERS=null;
+const SEN_VIEW={grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),camera:()=>camera,height:(x,z)=>walkTop(x+600,550-z,P.y+.4)};
 function v2Setup(){const id=SV2.SENBA_ID;
- LETTER_PEERS=SV2.peerLetters(THREE,scene,SV2.V2.senba,()=>window.RCMP?.remotes);
+ LETTER_PEERS=SV2.peerLetters(THREE,scene,SV2.V2.senba,()=>window.RCMP?.remotes,undefined,SEN_VIEW);
  window.__peerLetter=LETTER_PEERS.read;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
  SW={lock:null,enemies:()=>cbEnemies().filter(m=>!townShield(m)),alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
   damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{CRANE.launch(k,hero.position);
@@ -255,7 +256,7 @@ function v2LearnFix(){const L=GROW.lrn,I=window.__inv?.INV;if(!L||!I||!GROW.core
  if(I.hasReceipt?.(L.r)){if(!GROW.sk.includes(L.id))GROW.sk.push(L.id)}   // 球已扣：補完學習
  GROW.lrn=null;growSave('learn');if(!skw.hidden)skwRender();hbRender();return true}   // 沒扣：回復成沒學（球還在）
 function v2SenbaCast(c,pose){
- if(!CRANE)CRANE=SV2.letterFlock(THREE,scene,SV2.V2.senba);
+ if(!CRANE)CRANE=SV2.letterFlock(THREE,scene,SV2.V2.senba,SEN_VIEW);
  const u=c.t/c.S.cast;
  if(heroActs.SENBA_OPEN)hHold('SENBA_OPEN',u*.5);else pose(c.S.fb,c.S.at);
  if(!c.done&&c.t>=c.S.at){c.done=true;SEN=SV2.senbaStart();window.__mobSync?.visual?.(c.id,SEN.seq,0,SV2.letterStart());rca('talent')||sfx('perfect',.5)}
