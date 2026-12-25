@@ -16,30 +16,37 @@ function plumage(T){
     colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v))
     return g
   }
-  const ivory='#fffde2',honey='#ffc348',amber='#a25109'
+  const ivory='#fffde2',honey='#ffc348',amber='#713206'
   c.lineJoin='round'
-  const plume='M22 217 Q120 152 244 129 L214 153 Q360 94 543 105 L495 124 Q740 72 1003 22 Q852 95 747 164 L789 125 Q665 207 468 237 L512 211 Q318 266 190 237 L238 222 Q120 240 22 217Z'
-  path(plume,wash(0,91,23,255,ivory,honey,'#d37710','#ffe585',ivory),amber,12)
-  path(plume,null,ivory,6)
+  // 寬飛羽。先鋪琥珀外線，再畫羽緣、分叉的羽枝和貫穿羽軸。
+  const plume='M32 159 Q133 61 395 44 L367 66 Q568 16 811 22 Q931 23 995 45 Q968 92 882 124 L905 103 Q837 156 643 184 L677 155 Q542 210 345 215 L365 195 Q168 236 32 159Z'
+  path(plume,wash(0,39,10,222,ivory,honey,'#db7209','#ffc537','#fff4a3'),amber,32)
   c.save();c.clip(new Path2D(plume))
-  for(let i=0;i<68;i++){
-    const x=i*13+60,y=216-.00018*x*x
-    path('M'+x+' '+y+'q46 -16 119 -95 M'+x+' '+y+'q55 1 130 56',null,i%4?'#fff5b746':'#88410951',2+i%3)
+  for(let i=0;i<36;i++){
+    const x=i*23+60,y=160-.00011*x*x
+    path('M'+x+' '+y+'q56 -24 122 -112 M'+x+' '+y+'q70 11 122 69',null,i%4?'#fff5b765':'#8e410d5e',4)
+  }
+  path(plume,null,ivory,20)
+  path('M31 165 Q594 143 988 45 Q621 175 31 165',ivory)
+  c.restore()
+  c.translate(0,270)
+  // 喙尖、眉骨和胸羽共用一個側影，避免縮小後眼睛淹沒在羽緣內。
+  const neck='M41 540 Q6 366 163 302 Q227 123 505 102 L472 77 Q635 102 776 48 L690 133 L983 102 L819 231 L979 231 L850 342 L996 407 L808 438 L920 547 L746 513 L827 645 L644 565 L666 655 Q459 615 350 434 L256 398 Q80 391 41 540Z'
+  path(neck,wash(372,102,452,604,ivory,'#fff8b8',honey,'#ca6409','#ffe687'),amber,31)
+  c.save();c.clip(new Path2D(neck))
+  path(neck,null,ivory,18)
+  for(let i=0;i<7;i++){
+    const y=242+i*43,dx=285+67*Math.sin(i*7),dy=i*49-163
+    path('M'+(414+i*13)+' '+y+'q127 5 '+dx+' '+dy+'q-173 '+(47-dy)+' '+(-dx)+' '+(-dy),i%2?'#ffffddec':'#d16c0796',ivory,6)
   }
   c.restore()
-  path('M12 220 Q698 160 995 26 Q676 185 12 220',ivory)
-  c.translate(0,270)
-  const neck='M38 540 Q14 389 149 333 Q239 150 475 153 L410 124 Q625 133 805 46 L691 147 L981 65 L730 236 L955 208 L704 323 L993 390 L663 402 L853 542 L564 478 L670 628 L426 506 L456 598 Q271 472 207 422 Q82 410 38 540Z'
-  path(neck,wash(256,134,388,517,ivory,'#fff3a1','#fcbf36','#c76a09',honey),amber,15)
-  path(neck,null,ivory,8)
-  for(let i=0;i<9;i++){
-    const y=318+i*13,dx=295+80*Math.sin(i*7),dy=i*55-212
-    path('M'+(282+i*9)+' '+y+'q127 5 '+dx+' '+dy+'q-173 '+(30-dy)+' '+(-dx)+' '+(-dy),i%2?'#fffde5cd':'#e6860b88',ivory,3)
-  }
-  path('M38 540 Q13 384 149 333 Q213 361 230 413 Q91 397 38 540Z',wash(76,351,168,470,ivory,honey,amber),ivory,6)
-  path('M160 304 L388 265 Q255 379 160 304','#663305',ivory,8)
-  path('M233 302 q17 44 51 -7Z',ivory)
-  path('M136 335 Q221 234 485 227 L336 272Z',ivory)
+  path('M41 540 Q6 366 163 302 Q238 310 275 398 Q85 386 41 540Z',wash(60,333,159,477,ivory,honey,'#ad4a00'),amber,15)
+  path('M45 476 Q46 353 171 317 Q76 366 45 476 M96 398 Q224 334 340 416 Q239 381 96 398',amber)
+  path('M185 268 L468 201 Q327 391 185 268','#502004',ivory,12)
+  path('M282 254 a42 39 0 1 0 84 -13Z','#ffae12')
+  path('M294 256 a26 26 0 1 0 52 -9Z','#301408')
+  path('M304 266 a11 11 0 1 0 22 0 a11 11 0 1 0 -22 0',ivory)
+  path('M156 293 Q241 171 537 154 L419 205Z',ivory)
   paper=new T.CanvasTexture(canvas);paper.anisotropy=4
   return paper
 }
@@ -74,6 +81,13 @@ void main(){
   }else if(uvw.z<3.5){
     vec4 b=inkLong(p,1.);
     c*=inkTone(b,vec3(1.,1.,.89),vec3(1.,.66,.12),vec3(.64,.27,.024));
+  }else if(uvw.z>4.5){
+    vec4 b=inkLong(p,1.);
+    float d=abs(2.*p.y-1.);
+    float edge=.53+.16*b.g;
+    c.rgb=mix(vec3(1.,.73,.15),vec3(.4,.145,.012),smoothstep(edge-.15,edge,d));
+    c.rgb=mix(c.rgb,vec3(1.,1.,.83),(1.-smoothstep(.08,.32,d))*(.65+.35*b.r));
+    c.a*=smoothstep(0.,.14,p.x)*(1.-smoothstep(.73,1.,p.x))*(1.-smoothstep(.77,1.,d))*(.76+.24*b.a);
   }else{
     float d=abs(2.*p.y-1.);
     c.rgb=mix(vec3(1.,1.,.96),c.rgb,smoothstep(.06,.42,d));
@@ -114,32 +128,34 @@ export function eagleInk(T,scene,height){
   function ring(x,y,w,h,tilt,phase,z,k){
     let a,b
     for(let i=0;i<=28;i++){
-      const u=i/28,t=u*5.42+phase,s=Math.sin(t),c=Math.cos(t),r=.069*Math.sin(u*Math.PI)
+      const u=i/28,t=u*5.42+phase,s=Math.sin(t),c=Math.cos(t),r=.053*Math.sin(u*Math.PI)
       const at=d=>[x+(w+d)*c+tilt*s,y+(h+d)*s]
       const A=at(-r),B=at(r)
-      if(i)quad(3,a,b,A,B,z,white,k,(i-1)/28,u)
+      if(i)quad(5,a,b,A,B,z,white,k,(i-1)/28,u)
       a=A;b=B
     }
   }
   function wing(x,y,size,lift,z,k){
     // 三層覆羽，外排長飛羽先畫，翼根的短羽最後覆上。
     for(let row=0;row<3;row++){
-      const count=10-row*2
+      const count=7-row
       for(let j=0;j<count;j++){
-        const u=j/(count-1),a=lift-.92+u*.98
-        const length=size*(1.41+.49*u+.09*Math.cos(9*u))*(1-row*.246)
-        const X=x+size*(.15+.25*u),Y=y+size*(u-.5)*.26
-        stroke(0,X,Y,X+length*Math.cos(a),Y+length*Math.sin(a),size*(.17-row*.029),
-          z-.22*u,row===1?0xffe398:white,k)
+        const u=(j+.47*row)/6
+        const a=lift-1.04+u*1.11
+        const span=size*(1.36+.39*u-.09*Math.cos(8*u))*(1-row*.273)
+        const X=x+size*(.08+.15*u),Y=y+size*(u-.5)*.32
+        stroke(0,X,Y,X+span*Math.cos(a),Y+span*Math.sin(a),size*(.286-row*.035),
+          z-.16*u,row===1?0xffdf98:white,k)
       }
     }
   }
   function bird(x,y,s,fold,z,k){
-    glow(x+.88*s,y+.23*s,1.8*s,.84*s,z-.2,k*.66)
-    wing(x+.57*s,y+.03*s,s*.84,.12-fold*.32,z-.23,k*.81)
-    for(let i=-2;i<=2;i++)feather(x+.42*s,y,i*.13,s*1.6,z-.07,k)
-    wing(x+.48*s,y+.06*s,s,1.03-fold*.54,z,k)
-    stroke(1,x,y,x+s,y,s*.35,z+.05,white,k)
+    glow(x+1.12*s,y+.23*s,1.8*s,.84*s,z-.2,k*.54)
+    wing(x+.79*s,y+.04*s,s*.84,.18-fold*.28,z-.23,k*.84)
+    for(let i=-1;i<=1;i++)feather(x+.64*s,y,i*.16-.12,s*1.96,z-.07,k)
+    wing(x+.78*s,y+.09*s,s,1.16-fold*.48,z,k)
+    // 長約 2.6 m。頭部佔頭胸圖前 55%，即喙尖至後腦約 0.66 m。
+    stroke(1,x,y,x+1.21*s,y,.453*s,z+.05,white,k)
   }
   function draw(pose,u,t){
     p=pose.tip
@@ -151,7 +167,7 @@ export function eagleInk(T,scene,height){
     stroke(4,.42,0,-.27,0,.069,0,gold,k,0)
     if(!pose.base)return
     p=pose.base
-    bird(-.84,1.82+.17*u,.83+.15*u,.22+.1*Math.sin(6*t),-.64,.59*k)
+    bird(-.98,1.92+.17*u,1,.22+.1*Math.sin(6*t),-.64,.76*k)
     glow(0,.045,1.27,.19,-.08,k*.8)
     for(let i=0;i<3;i++)ring(0,.14+.49*i,1.24-.12*i,.21,.15,t*5+i*2,-.31,k*(1-i*.19))
     for(let j=0;j<9;j++){
@@ -165,13 +181,12 @@ export function eagleInk(T,scene,height){
     p=a.pose.tip
     for(let i=0;i<2;i++)ring(-.19,0,.34+.07*i,.77+i*.14,.19,9*t+3*i,0,fade*sat(1-t/.38))
     p=front.p
-    const s=.76+.16*sat(front.d/3)
     for(let i=0;i<9;i++){
       const h=Math.sin(i*2.4)
       stroke(3,.13,h*.09,Math.min(front.d,2.5+i%4*.64),h*(.25+.066*i),.058,-.18,
         i%3?white:0x99edff,.9*fade,.019)
     }
-    bird(0,0,s,1+.19*Math.sin(t*29),.03,fade)
+    bird(0,0,1,1+.19*Math.sin(t*29),.03,fade)
   }
   function impact(e,primary){
     const {t}=e,k=sat(1-t/.44),after=sat((1.34-t)/.48)
