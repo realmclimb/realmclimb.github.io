@@ -30,6 +30,7 @@ function decode(code, defaults) {
 }
 
 async function json(path) {
+  if (path === 'cc/h/h2.json') return (await import('../cc/hair_pair.mjs')).hairPair()
   const r = await fetch(path, { signal: AbortSignal.timeout(30000) })
   if (!r.ok) throw Error(path)
   return r.json()
