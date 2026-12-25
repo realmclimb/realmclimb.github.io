@@ -31,7 +31,28 @@ void main(){
 
 // ---------- 迴身橫掃的刀光：照劍尖每一格的方位、高度鋪成的一圈 ----------
 // v.x：0 內緣 → 1 外緣；v.y：0 劍剛經過 → 1 快消失；arc：從起掃算起轉了幾弧度。筆觸順著掃的方向拉長
-const RING_V = 'attribute float side;varying vec2 v;varying float arc,facing;void main(){facing=dot(normal.xz,normalize(cameraPosition-position).xz);v=uv;arc=side;vec4 p=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.45,-.3),1.);gl_Position.z=near.z/near.w*gl_Position.w;}'
+const RING_V = `
+attribute float side;
+varying vec2 v;
+varying float arc,facing;
+#ifdef WIND
+attribute vec3 foot;
+#endif
+void main(){
+  vec3 point=position;
+  facing=1.;
+  #ifdef WIND
+  // 真正可見的左右輪廓在切線上。上下共用腳點計算視線，沿弧線把頂點壓回腳點。
+  facing=dot(normal.xz,normalize(cameraPosition-foot).xz);
+  float h=smoothstep(.04,.84,abs(facing));h*=h;
+  point=mix(foot,position,h);
+  #endif
+  v=uv;arc=side;
+  vec4 p=viewMatrix*vec4(point,1.);
+  gl_Position=projectionMatrix*p;
+  vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.45,-.3),1.);
+  gl_Position.z=near.z/near.w*gl_Position.w;
+}`
 const RING_F = NOISE + `
 uniform vec3 hot,body,deep;uniform float seed,power,thin,wall;uniform vec2 ends;varying vec2 v;varying float arc,facing;
 void main(){
@@ -54,7 +75,7 @@ void main(){
     float edge=min(ends.x-arc,arc-ends.y);
     float softness=smoothstep(.0,.28,u)*smoothstep(.0,.55,edge-.18*pow(1.-u,2.));
     // 弧線中段與鏡頭相切時，也會投影出垂直輪廓。
-    softness*=smoothstep(.025,.49,abs(facing));
+    softness*=smoothstep(.10,.63,abs(facing));
     a=softness*min(.92,power*live*lead)*gust*smoothstep(-.10+.45*t,.62,u+.40*(lean-.5))*(1.-smoothstep(.72,1.,u))*(.55+.45*tear);c=mix(body,hot,.25*gust);
   }
   gl_FragColor=vec4(c*a*(1.+.35*lip*(1.-wall)),a*.93);
@@ -260,9 +281,9 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     const g = new T.BufferGeometry(), n = RN + 1, attr = (size) => new T.BufferAttribute(new Float32Array(n * 2 * size), size).setUsage(T.DynamicDrawUsage), pos = attr(3), uv = attr(2), side = attr(1), idx = []
     for (let i = 0; i < RN; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
-    if (q.wall) g.setAttribute('normal', attr(3))
+    if (q.wall) g.setAttribute('normal', attr(3)).setAttribute('foot', attr(3))
     const u = { hot: { value: C(LOOK.gsSweep.hot) }, body: { value: C(k === 2 ? 0xa892ff : LOOK.gsSweep.body) }, deep: { value: C(LOOK.gsSweep.deep) }, seed: { value: 2 + k * 5.7 }, power: { value: q.power }, thin: { value: q.thin }, wall: { value: q.wall ? 1 : 0 }, ends: { value: new T.Vector2() } }
-    return { ...q, u, m: add(g, paint(RING_V, RING_F, u, { defines: { ...fine } }), k === 2 ? 5 : 6), pos, uv, side }
+    return { ...q, u, m: add(g, paint(RING_V, RING_F, u, { defines: q.wall ? { ...fine, WIND: 1 } : { ...fine } }), k === 2 ? 5 : 6), pos, uv, side }
   }), LONG = Math.max(...rings.map((q) => q.life))
   const swept = { rows: [], arc: 0, az: 0, on: false, dust: 0, spark: 0, mote: 0, cut: -1, scar: null }
 
@@ -421,7 +442,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
         if (!i) q.u.ends.value.set(L[0].arc, L[end].arc)
         const g = height(here.x + s * out, here.z + c * out)
         // 兩端在實際弧線上收成同一點，短弧剛起步時兩側一起展開。
-        const taper = smooth(0, .72, Math.min(i, RN - i) * span / RN)
+        const taper = smooth(0, .25, Math.min(i, RN - i) / RN)
         const h = q.wall * e * (0.45 + 0.55 * Math.sin(Math.min(1, age * 2.2) * 1.5708))
         const top = out + 0.22 * age * taper
         q.pos.setXYZ(2 * i, here.x + s * top, g + .20 + (.02 + h) * taper, here.z + c * top)
@@ -431,14 +452,15 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     }
     if (q.wall) {
       // 取實際風帶切線，含劍尖半徑在起收招時的變化。
-      const N = q.m.geometry.attributes.normal
+      const { normal: N, foot } = q.m.geometry.attributes
       for (let i = 0; i <= RN; i++) {
         const a = 2 * Math.max(0, i - 3) + 1, b = 2 * Math.min(RN, i + 3) + 1
         const x = q.pos.getZ(b) - q.pos.getZ(a), z = q.pos.getX(a) - q.pos.getX(b)
         const d = Math.max(1e-6, Math.sqrt(x*x + z*z))
+        foot.copyAt(2*i, q.pos, 2*i+1); foot.copyAt(2*i+1, q.pos, 2*i+1)
         N.setXYZ(2*i, x/d, 0, z/d); N.setXYZ(2*i+1, x/d, 0, z/d)
       }
-      N.needsUpdate = true
+      foot.needsUpdate = N.needsUpdate = true
     }
     q.pos.needsUpdate = q.uv.needsUpdate = q.side.needsUpdate = true
   }
