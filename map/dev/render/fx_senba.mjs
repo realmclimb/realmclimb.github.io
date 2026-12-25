@@ -33,6 +33,83 @@ export function openLetter(T,acts,mix){
   acts.SENBA_OPEN=mix.clipAction(new T.AnimationClip('SENBA_OPEN',.5,tracks))
 }
 
+// 金箔、墨痕與尾光共用一批。用一般透明混色，避免夜裡多道光帶疊白。
+function gild(T,parent){
+  const g=new T.BufferGeometry(), N=4608
+  const attr=n=>new T.BufferAttribute(new Float32Array(N*n),n).setUsage(T.DynamicDrawUsage)
+  const pos=attr(3),col=attr(4)
+  g.setAttribute('position',pos);g.setAttribute('color',col)
+  const mat=new T.MeshBasicMaterial({transparent:true,vertexColors:true,side:T.DoubleSide,toneMapped:false,depthWrite:false})
+  const mesh=new T.Mesh(g,mat)
+  parent.add(mesh);mesh.frustumCulled=false;mesh.renderOrder=18
+  let n=0
+  const gold=new T.Color(0xff9a08),shine=new T.Color(0xffed87),ink=new T.Color(0xb34403)
+  function put(p,c,k){
+    pos.setXYZ(n,p.x,p.y,p.z);col.setXYZW(n++,c.r,c.g,c.b,k)
+  }
+  const pool=Array.from({length:96},()=>new T.Vector3())
+  let j=0
+  const off=(p,x,y,z)=>pool[j++%pool.length].set(p.x+x,p.y+y,p.z+z)
+  function strip(p,q,h,w,c,k,e){
+    const a=off(p,0,h,0),b=off(q,0,w,0)
+    put(p,c,k);put(q,c,e);put(a,c,k)
+    put(a,c,k);put(q,c,e);put(b,c,e)
+  }
+  function shower(p,t,big,open=false){
+    const u=t/(open ? .8:big ? .58:.39)
+    if(u<0||u>=1)return
+    const fade=1-ease((u-.46)/.54),size=open?1.33:big?1.92:.88
+    if(big||open){
+      const r=size*(1-(1-u)**3),at=a=>off(p,r*Math.cos(a),.18*Math.sin(3*a+u*5),r*Math.sin(a))
+      for(let i=0;i<48;i++){
+        const b=i*Math.PI/24+u,h=i=>.086*Math.sin((i%12)*Math.PI/12)
+        strip(at(b),at(b+Math.PI/24),h(i),h(i+1),gold,fade*.87,fade*.87)
+        strip(at(b),at(b+Math.PI/24),-.019,-.019,shine,fade*.96,fade*.96)
+      }
+    }
+    for(let i=0;i<(open?32:big?42:16);i++){
+      const a=i*2.4+u*(open?1.72:.66),r=size*(1-(1-u)**3)*(.74+.24*Math.sin(i*12))
+      const x=Math.sin(a),z=Math.cos(a)
+      const y=size*(u*(1.2+.86*Math.cos(i*4))-1.54*u*u)
+      const v=off(p,x*r,y,z*r)
+      if(i%2===0){
+        const l=size*(.106+.061*Math.sin(i*8))
+        const dx=l*Math.sin(a+u*7),dz=l*Math.cos(a+u*7)
+        const b=off(v,dx,l*.46,dz),c=off(v,-dz*.53,-l,dx*.53)
+        put(v,ink,fade);put(b,shine,fade);put(c,gold,fade)
+        put(c,gold,fade);put(b,shine,fade);put(off(c,dx,l*.62,dz),shine,fade)
+      }else{
+        // 三筆斷墨，不使用字形。開信時收成水滴。
+        const l=.125*size
+        let q=v
+        for(let b=0;b<3;b++){
+          const d=open ? .26:.76*Math.cos(i+2*b)
+          const next=off(q,l*(z*d+x*.2),l*(open?1:.48+.4*Math.sin(i*b)),l*(z*.2-x*d))
+          strip(q,next,l*(b===1?.56:.26),b===2?0:l*.55,b===1?shine:gold,fade,fade)
+          q=next
+        }
+      }
+    }
+  }
+  function trail(path,k){
+    for(let i=1;i<path.length;i++){
+      const a=(i-1)/(path.length-1),b=i/(path.length-1)
+      strip(path[i-1],path[i],.105*a,.105*b,gold,a*a*k,b*b*k)
+      strip(path[i-1],path[i],-.032*a,-.032*b,shine,a*k,b*k)
+    }
+  }
+  function finish(){
+    mesh.visible=n>0;g.setDrawRange(0,n)
+    if(n)for(const a of [pos,col]){a.updateRange.count=n*a.itemSize;a.needsUpdate=true}
+    n=0
+  }
+  function edge(l,r){
+    strip(l,r,.017,.009,shine,.98,1)
+    strip(l,r,-.013,-.006,gold,.94,.8)
+  }
+  return {edge,shower,trail,finish,dispose(){g.dispose();mat.dispose()}}
+}
+
 // 預烘的紙面同批畫，只有翼根和封口轉動。所有位置為場景公尺。
 export function letterFlock(T,scene,C){
   const g=new T.BufferGeometry(),material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})
@@ -42,12 +119,15 @@ export function letterFlock(T,scene,C){
   g.setAttribute('position',pos);g.setAttribute('color',col)
   const mesh=new T.Mesh(g,material)
   mesh.name='senba-letter';mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh)
-  const colors=[0xffe5ae,0xf5ad48,0xb96624,0x782814,0xbb3322,0x7d2010].map(k=>new T.Color(k))
+  const foil=gild(T,mesh),path=Array.from({length:15},()=>new T.Vector3())
+  const edge=new T.Color(0xff9702)
+  const colors=[0xffdf78,0xf59312,0xa63c05,0x631e08,0xbb3322,0x7d2010].map(k=>new T.Color(k))
   const v=new T.Vector3(),origin=v.clone(),point=v.clone(),rot=new T.Euler(),m=new T.Matrix4()
   let count=0
   function stamp(part,p,scale,yaw,pitch,roll,side=0,wing=0){
     m.makeRotationFromEuler(rot.set(pitch,yaw,roll,'YXZ'))
     const a=Math.sin(wing),b=Math.cos(wing)
+    const start=count
     for(const f of paper[part]){
       const c=colors[f[9]]
       for(let j=0;j<9;j+=3){
@@ -55,13 +135,20 @@ export function letterFlock(T,scene,C){
         if(side)v.set(side*(.08+(x-.08)*b-(y-.1)*a),.1+(x-.08)*a+(y-.1)*b,f[j+2])
         else v.set(x,y,f[j+2])
         v.applyMatrix4(m).multiplyScalar(scale).add(p)
-        pos.setXYZ(count,v.x,v.y,v.z);col.setXYZ(count++,c.r,c.g,c.b)
+        pos.setXYZ(count,v.x,v.y,v.z);const dye=side&&x>.72?edge:c
+        col.setXYZ(count++,dye.r,dye.g,dye.b)
       }
     }
+    if(side){
+      const tip=pointEdge.fromBufferAttribute(pos,start+1)
+      foil.edge(rootEdge.fromBufferAttribute(pos,start),tip)
+      foil.edge(rootEdge.fromBufferAttribute(pos,start+3),tip)
+    }
   }
+  const pointEdge=v.clone(),rootEdge=v.clone()
   function orbit(i,t,p,out){
     const a=t*1.7+i*Math.PI*2/C.cranes
-    return out.set(p.x+Math.sin(a)*1.31,p.y+1.34+.22*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
+    return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.21:1.02)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
   }
   function launch(k,p){
     orbit(k.i,k.t,p,point)
@@ -75,7 +162,7 @@ export function letterFlock(T,scene,C){
     if(t<.52){
       origin.set(p.x+sin*.68,p.y+.96+ease((t+.25)/.27)*.39,p.z+cos*.68)
       const facing=yaw+Math.PI+.59-.34*ease((t+.23)/.46),dx=Math.sin(facing),dz=Math.cos(facing)
-      const size=.58*ease((t+.25)/.12)*(1-ease((t-.28)/.24))
+      const size=.75*ease((t+.25)/.12)*(1-ease((t-.28)/.24))
       stamp('paper',origin,size,facing,-.18,0)
       const open=ease((t+.12)/.24)*2.96
       point.copy(origin);point.y+=size*.295;point.x-=size*.054*dx;point.z-=size*.054*dz
@@ -83,12 +170,20 @@ export function letterFlock(T,scene,C){
       point.copy(origin);point.y+=size*.02;point.x+=size*.067*dx;point.z+=size*.067*dz
       stamp('seal',point,size*(1-ease((t+.15)/.08)),facing,-.18,0)
     }
+    if(s&&t<.8){
+      point.set(p.x+sin*.68,p.y+1.35,p.z+cos*.68)
+      foil.shower(point,t,false,true)
+    }
     if(s)for(let i=0;i<C.cranes;i++){
       const k=s.cranes[i]
-      if(k?.done||!k&&t>=C.dur)continue
+      if(k?.done){
+        if(k.landed)foil.shower(k.landed,t-k.t-C.fly,k.burst)
+        continue
+      }
+      if(!k&&t>=C.dur)continue
       const h=ease((t-i*.012)/.36)
       if(!h)continue
-      let a=t*1.7+i*Math.PI*2/C.cranes+Math.PI/2,tilt=-.1,scale=.277
+      let a=t*1.7+i*Math.PI*2/C.cranes+Math.PI/2,tilt=-.1,scale=.486
       if(k){
         const u=clamp((t-k.t)/C.fly),end=k.m.g.position,y=end.y+(k.m.cb.h||.6)
         point.set(k.sx,k.sy,k.sz).lerp(end,u);point.y+=u*(y-end.y)+Math.sin(u*Math.PI)*.81
@@ -99,14 +194,29 @@ export function letterFlock(T,scene,C){
         if(h<1){point.lerp(origin,1-h);point.y+=.46*Math.sin(h*Math.PI)}
         scale*=h*(1-ease((t-C.dur+.2)/.2))
       }
+      // 以軌跡回推尾光，長度不依螢幕格率。離手後沿同一拋物弧。
+      const u=k?clamp((t-k.t)/C.fly):0
+      for(let j=0;j<path.length;j++){
+        const back=1-j/(path.length-1)
+        const q=path[j]
+        if(k){
+          const r=Math.max(0,u-.86*back)
+          q.set(k.sx,k.sy,k.sz).lerp(k.m.g.position,r)
+          q.y+=r*(k.m.cb.h||.6)+Math.sin(r*Math.PI)*.81
+        }else{
+          orbit(i,t-.48*back,p,q)
+          if(h<1)q.lerp(origin,1-h).y+=.46*Math.sin(h*Math.PI)
+        }
+      }
+      foil.trail(path,h)
       const roll=.16*Math.sin(t*4+i),wing=.32+.51*Math.sin(t*(k?22:13)+i*1.72)
       stamp('bird',point,scale,a,tilt,roll)
       for(const side of [-1,1])stamp('wing',point,scale,a,tilt,roll,side,wing)
     }
-    g.setDrawRange(0,count);mesh.visible=!!count
+    foil.finish();g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
     if(count)pos.needsUpdate=col.needsUpdate=true
   }
-  return {frame,launch,dispose(){scene.remove(mesh);g.dispose();material.dispose()}}
+  return {frame,launch,dispose(){scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
 }
 
 // 遠端只重播已發生的放飛。沒有目標資料時飛向送出的位置，絕不自行選怪或結算。

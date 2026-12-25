@@ -92,12 +92,17 @@ function land(s, w) {
     if (k.done || s.t + 1e-9 < k.t + C.fly) continue
     k.done = true
     if (!w.alive(k.m) || k.gen !== k.m.net?.gen) continue
+    if (k.m.g?.position?.clone) {
+      k.landed = k.m.g.position.clone()
+      k.landed.y += k.m.cb.h || .6
+    }
     const d = w.damage(k.m)
     if (w.submit?.(s.seq, k, d)) continue
     w.hit(k.m, d)
     const n = (s.hits.get(k.m) || 0) + 1
     if (n >= C.burstEvery && s.bursts < C.burstMax) {
       s.hits.set(k.m, 0)
+      k.burst = true
       s.bursts++
       const victims = []
       for (const m of w.enemies()) if (w.alive(m) && w.distTo(m, k.m) <= C.burstR) victims.push(m)

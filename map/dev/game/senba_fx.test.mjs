@@ -39,3 +39,20 @@ test('遠端只接同一輪，離線清場',async()=>{
  assert.equal(mesh.geometry.drawRange.count,n*11/12)
  peers.clear();remote.step(.01);assert.equal(scene.children.length,0)
 })
+test('金箔隨命中展開，同一目標第四擊放大，失效後整批隱藏',()=>{
+ const scene=new T.Scene(),p=new T.Vector3(),fx=letterFlock(T,scene,V2.senba)
+ const s=senbaStart(),m={cb:{h:1},g:new T.Group()},batch=scene.children[0].children[0]
+ const w={enemies:()=>[m],dist:()=>3,alive:()=>true,launch:k=>fx.launch(k,p),
+   hit(){},damage:()=>1,poise(){},burst(){},distTo:()=>0}
+ let peak=0
+ for(let i=0;i<510;i++){
+   senbaStep(s,1/60,w);fx.frame(p,0,s)
+   const g=batch.geometry
+   assert.ok(g.drawRange.count<=g.attributes.position.count)
+   peak=Math.max(peak,g.drawRange.count)
+ }
+ assert.equal(s.cranes.filter(k=>k.landed).length,12)
+ assert.deepEqual(s.cranes.filter(k=>k.burst).map(k=>k.i),[3,7,11])
+ assert.ok(peak>0);assert.equal(scene.children[0].visible,false)
+ fx.dispose()
+})
