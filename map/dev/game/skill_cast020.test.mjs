@@ -334,7 +334,8 @@ test('亂舞五檔空揮仍有五道交替刀光與金色雙斬，斷招不補�
       for(const [j,o] of g.children.entries()) if(g.visible&&o.visible){
         const u=o.material.uniforms,n=Math.round(u.phase.value/1.87)
         assert.equal(u.finish.value,+(n===5))
-        if(n!==5)assert.equal(n%2,j)
+        if(n!==5)assert.equal(n,j)
+        else assert.ok(j===5||j===6)
         seen.add(n+':'+j)
       }
     }
@@ -364,4 +365,19 @@ test('遠端亂舞第二刀中斷，之後即使收到舊收據也不復播', ()
   assert.equal(band.visible,false)
   show.dispose()
   assert.equal(band.parent,null)
+})
+
+test('亂舞第五刀保留前三道扇面，末刀雙刃同亮、照明會退去',()=>{
+  const w=world('tw',{grade:()=>4})
+  const band=w.host.scene.getObjectByName('TW_FLURRY')
+  for(const name of READY.twFlurry.gear){const o=new T.Group();o.name=name;w.host.root().add(o)}
+  w.C.cast('twFlurry')
+  run(w,45/60)
+  assert.ok(band.children.slice(2,5).every(o=>o.visible))
+  run(w,12/60)
+  assert.ok(band.children.slice(5).every(o=>o.visible&&o.material.uniforms.finish.value===1))
+  assert.ok(w.C.fx.lamp.k>2)
+  run(w,.6)
+  assert.equal(band.visible,false)
+  assert.equal(w.C.fx.lamp,null)
 })

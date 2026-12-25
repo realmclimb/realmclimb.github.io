@@ -1,57 +1,61 @@
 // 亂舞只取武器掛點，與施放者共用同一個時間軸。每條帶只連同一刀的樣本。
-// uv.x 沿刃根到尖，uv.y 是這段刀光的壽命。一般混色先壓住草色，再畫亮芯。
+// uv.x 沿刃根到尖，uv.y 沿單刀的取樣順序。一般混色先壓住草色，再畫亮芯。
 const vertexShader = `
 varying vec2 st;
+uniform float finish;
+attribute vec3 across;
 void main(){
   st=uv;
-  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  vec4 eye=viewMatrix*vec4(position,1.);
+  // 金色雙刃近乎側對鏡頭時，只把亮芯兩旁撐開，兩邊各最多 6 cm。
+  vec2 a=mat2(viewMatrix)*across.xy+viewMatrix[2].xy*across.z;
+  float n=length(a);
+  eye.xy+=a/max(.0001,n)*clamp(.47-n,0.,.12)*(uv.x-.5)*finish;
+  gl_Position=projectionMatrix*eye;
 }`
 const fragmentShader = `
 varying vec2 st;
-uniform float finish, phase;
+uniform float phase, finish, fade;
 void main(){
-  float x=st.x, a=st.y, t=1.-a;
-  float s=sin(10.*a+phase);
-  float edge=.88-.28*a*a+.017*s;
-  float v=x-edge;
-  float taper=smoothstep(0.,.13,t)*smoothstep(-.63,-.06,v);
-  float mask=(1.-smoothstep(.01,.115,v))*taper;
-  vec3 dark=mix(vec3(.30,.008,.28),vec3(.78,.19,.012),finish);
-  vec3 dye=mix(vec3(.98,.036,.47),vec3(1.,.66,.035),finish);
-  vec3 core=mix(vec3(1.,.79,.99),vec3(1.,1.,.86),finish);
-  float hot=1.-smoothstep(.012,.084+.031*finish,abs(v+.046));
-  vec3 col=mix(dark,dye,smoothstep(-.44,-.08,v));
-  col=mix(col,core,hot);
-  float alpha=mask*(.74+.26*t);
-  #if DETAIL >= 1
-    float inner=1.-smoothstep(.006,.025,abs(v+.21+.07*sin(4.*a+phase)));
-    col=mix(col,core,inner*.66*t);
+  float u=st.y;
+  float fan=pow(max(0.,sin(3.14159*u)),.57);
+  float brush=sin(23.*u+phase)+.5*sin(47.*u-phase);
+  float axis=.68+.13*(1.-u)+.025*brush;
+  float d=(st.x-axis)/max(.008,fan);
+  float grain=sin(89.*d+4.*brush)+.6*sin(137.*d+7.*u);
+  float radius=.25+.046*finish+.029*grain;
+  float a=abs(d);
+  float mask=1.-smoothstep(radius-.075,radius+.025,a);
+  vec3 deep=mix(vec3(.19,.006,.29),vec3(.77,.20,.006),finish);
+  vec3 dye=mix(vec3(.72,.035,.91),vec3(1.,.66,.008),finish);
+  vec3 hot=mix(vec3(1.,.77,1.),vec3(1.,1.,.85),finish);
+  vec3 col=mix(dye,deep,smoothstep(.04,.26,a));
+  float glow=exp(-10.*a);
+  float core=1.-smoothstep(.012,.075+.026*finish,a);
+  #if DETAIL>=1
+    col+=dye*.16*grain;
+    mask=max(mask,.55*glow);
   #endif
-  #if DETAIL >= 2
-    float glint=1.-smoothstep(.004,.023,abs(v-.086+.08*a));
-    col=mix(col,core,glint);
-    alpha=max(alpha,glint*t*.95);
-    float cloud=exp(-7.*abs(v+.09))*taper;
-    alpha=max(alpha,cloud*.7);
+  #if DETAIL>=2
+    float fiber=1.-smoothstep(.002,.019,abs(a-.15-.025*brush));
+    col+=hot*fiber*.53;
+    mask=max(mask,.38*(1.-smoothstep(.22,.38,a)));
   #endif
-  #if DETAIL >= 3
-    float split=abs(x-(.32+.12*s+.26*t));
-    float filament=1.-smoothstep(.006,.028,split);
-    float brush=smoothstep(.25,.9,sin(90.*v+4.*s+phase));
-    col=mix(col,dye,brush*(1.-hot)*.34);
-    col=mix(col,core,filament*.88);
-    alpha=max(alpha,filament*t*.93);
-    float aura=exp(-9.*abs(v-.02))*t;
-    col+=dye*aura*.43;
-    alpha=max(alpha,aura*.7);
+  #if DETAIL>=3
+    float rake=sin(177.*d+7.*brush+phase);
+    float chip=smoothstep(.4,1.,rake)*smoothstep(.15,.31,a);
+    mask*=1.-chip;
+    col+=hot*glow*.65+dye*.19*rake;
+    float split=1.-smoothstep(.003,.014,abs(d+.31-.035*brush));
+    mask=max(mask,split*.88);
+    col+=dye*split;
   #endif
-  #if DETAIL >= 4
-    float echo=1.-smoothstep(.003,.014,abs(v+.37+.06*cos(a*7.+phase)));
-    float nib=pow(max(0.,sin(18.*a+phase)),5.)*hot;
-    col+=core*(echo*.75+nib*.48);
-    alpha=max(alpha,echo*t*t*.85);
+  #if DETAIL>=4
+    float silk=smoothstep(.55,1.,sin(235.*d+18.*u+brush*3.));
+    col+=dye*.42*silk+hot*.2*glow;
+    mask=max(mask,silk*.7*(1.-smoothstep(.13,.34,a)));
   #endif
-  gl_FragColor=vec4(col,alpha*smoothstep(0.,.14,x)*smoothstep(0.,.24,t));
+  gl_FragColor=vec4(mix(col,hot,core),fade*mask*smoothstep(0.,.16,fan));
 }`
 
 export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
@@ -64,9 +68,11 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
   function ribbon() {
     const n=cap*fine+1, g=new T.PlaneGeometry(1,1,1,n-1)
     const {position:p,uv}=g.attributes
+    const across=new T.BufferAttribute(new Float32Array(p.array.length),3).setUsage(T.DynamicDrawUsage)
+    g.setAttribute('across',across)
     p.setUsage(T.DynamicDrawUsage)
     uv.setUsage(T.DynamicDrawUsage)
-    const uniforms={finish:{value:0},phase:{value:0}}
+    const uniforms={fade:{value:1},finish:{value:0},phase:{value:0}}
     const m=new T.ShaderMaterial({vertexShader,fragmentShader,defines:{DETAIL:tier},uniforms,
       transparent:true,depthWrite:false,side:T.DoubleSide})
     const mesh=new T.Mesh(g,m)
@@ -101,8 +107,12 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
         q.t=elapsed
       }
       if(blade) { tail.a.copy(blade.root); tail.b.copy(blade.tip); prev=elapsed }
-      const last=swing===5, life=last?.195:.12
-      while(count && elapsed-rows[0].t>life) { rows.push(rows.shift()); count-- }
+      const last=swing===5, life=last?.26:.30
+      if(count){
+        const age=(elapsed-rows[count-1].t)/life
+        uniforms.fade.value=1-T.MathUtils.smoothstep(age,0,1)
+        if(age>=1) clear()
+      }
       mesh.visible=count>=2
       if(!mesh.visible) return count>0
       // 寬帶兩端沿刀軸延展，亮芯留在刀尖一側，收尾兩刃分別取樣。
@@ -110,26 +120,31 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
       for(let j=0;j<count-1;j++) {
         const k=j+1
         for(let h=0;h<fine+(k===count-1?1:0);h++) {
-          const u=h/fine, age=(elapsed-T.MathUtils.lerp(rows[j].t,rows[k].t,u))/life
+          const u=h/fine, along=(j+u)/(count-1)
           w.copy(point('a',j,k,u))
           point('b',j,k,u).sub(w)
-          const size=last?1.46:1.16
-          w.addScaledVector(v,last?-.21:-.06)
+          const size=last?1.13:1.06
+          w.addScaledVector(v,-.03)
+          if(last){
+            across.setXYZ(index,v.x,v.y,v.z)
+            across.setXYZ(index+1,v.x,v.y,v.z)
+          }
           p.setXYZ(index,w.x,w.y,w.z)
-          uv.setXY(index++,0,age)
+          uv.setXY(index++,0,along)
           w.addScaledVector(v,size)
           p.setXYZ(index,w.x,w.y,w.z)
-          uv.setXY(index++,1,age)
+          uv.setXY(index++,1,along)
         }
       }
       g.setDrawRange(0,(index/2-1)*6)
+      if(last)across.needsUpdate=true
       p.needsUpdate=uv.needsUpdate=true
       return true
     }
-    return {step,clear,warm(){mesh.visible=true;p.array.fill(0);p.needsUpdate=true;g.setDrawRange(0,6)},dispose(){g.dispose();m.dispose()}}
+    return {step,clear,lit:()=>swing===5&&mesh.visible,warm(){mesh.visible=true;p.array.fill(0);p.needsUpdate=true;g.setDrawRange(0,6)},dispose(){g.dispose();m.dispose()}}
   }
-  const bands=[ribbon(),ribbon()]
-  const clear=()=>{cast=lamp=null;prime=group.visible=false;for(const b of bands)b.clear()}
+  const bands=Array.from({length:7},ribbon)
+  const clear=()=>{cast=lamp=null;pulse.k=0;prime=group.visible=false;for(const b of bands)b.clear()}
   const pulse={at:V(),col:new T.Color(),far:3,k:0}
   const fx=Object.create(base)
   Object.defineProperties(fx,{
@@ -165,15 +180,21 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
       const on=i>=0&&i<=5&&delta>-(final?.075:.067)&&delta<(final?.072:.055)
       let visible=!!cast
       lamp=null
-      for(let j=0;j<2;j++){
-        const active=on&&(final||j===i%2)&&blades?.[j]&&blades[j].root.distanceToSquared(blades[j].tip)>.001
-        if(bands[j].step(active?i:-1,blades?.[j]))visible=true
-        if(active&&tier>=3){
-          pulse.at.copy(blades[j].tip)
+      for(let k=0;k<bands.length;k++){
+        const j=k===5?0:k===6?1:k%2
+        const active=on&&(k===i||final&&k===6)&&blades?.[j]&&blades[j].root.distanceToSquared(blades[j].tip)>.001
+        if(bands[k].step(active?i:-1,blades?.[j]))visible=true
+        if(active&&(tier>=3||final)){
+          if(final&&at) pulse.at.copy(at).lerp(blades[j].root,.54)
+          else pulse.at.copy(blades[j].tip)
           pulse.col.setHex(final?0xffbe40:0xff3298)
-          pulse.k=(final?2.2:.9)*Math.max(0,1-Math.abs(delta)*13)
+          pulse.k=(final?4.6:.9)*Math.max(0,1-Math.abs(delta)*(final?6:13))
           lamp=pulse
         }
+      }
+      if(!lamp&&bands[5].lit()&&at){
+        pulse.k*=Math.exp(-dt*19)
+        if(pulse.k>.03)lamp=pulse
       }
       group.visible=visible
     },
