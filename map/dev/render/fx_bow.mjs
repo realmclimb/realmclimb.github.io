@@ -1,3 +1,4 @@
+import { eagleInk } from './fx_bow_eagle.mjs'
 // 弓技專用演出。每位角色一個實例，shot 保留規則的飛箭參照，只有 hit 會點亮命中。
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
@@ -227,6 +228,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
+  let gold = null
   let chains = null,
     launch = null,
     rain = null
@@ -247,6 +249,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     ;({serial, style, S, age, effects, rain, shots, count, launch} = state)
   }
   function clear() {
+    gold?.begin()
     if (chains) chains.mesh.count = 0
     launch = null
     rain = null
@@ -274,6 +277,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     id = name
     S = NEW[id]
     style = styles[id]
+    if (style.eagle && level >= 3 && typeof document !== "undefined") gold ??= eagleInk(T,scene,height)
     if (style.bind) chains ??= chainMesh(T, scene, level)
     if (style.hop && point(base)) launch = base.slice()
     active = true
@@ -683,6 +687,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
     const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
+    if (style.eagle && gold) { gold.fly(a,trail.at(-1),fade); return true }
     const front = trail.at(-1),
       prev = trail.at(-2),
       tangent = prev && front.p.map((x, i) => x - prev.p[i])
@@ -773,6 +778,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (key !== serial) return
     if ((!active && !areas.length) || !Number.isFinite(dt) || dt < 0) return
     if (chains) chains.mesh.count = 0
+    gold?.begin()
     if (areas.length) {
       const current = snapshot()
       for (let i = areas.length - 1; i >= 0; i--) {
@@ -784,6 +790,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       load(current)
     }
     if (active) draw(dt,pose)
+    gold?.finish()
     pen.flush()
   }
   function draw(dt,pose) {
@@ -797,8 +804,9 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       const u = sat(age / S.at)
       const p = pose.tip,
         d = pose.string
-      focus(p, u, style.color)
-      if (point(d) && u > 0.23)
+      if (gold) gold.draw(pose,u,age)
+      else focus(p, u, style.color)
+      if (!gold && point(d) && u > 0.23)
         eagle(plus(p, 0, 0.16, 0.32), Math.atan2(p[0] - d[0], p[2] - d[2]), 0.62 * u, 0.84, u * 0.82)
     }
     if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
@@ -812,6 +820,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
+      if (style.eagle && gold) return gold.impact(e,e === effects[0])
       if (style.charge || style.eagle || style.quick || style.fan) {
         impact(e, style.color)
         return e.t < 0.36
@@ -866,6 +875,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     dispose() {
       areas.length = 0
       clear()
+      gold?.dispose()
       chains?.dispose()
       pen.dispose()
       disposed = true
