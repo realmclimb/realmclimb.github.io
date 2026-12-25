@@ -127,3 +127,15 @@ for (const id of bowIds)
     assert.ok(!f.mesh.visible)
     f.dispose()
   })
+test('蓄力最低與拉滿的箭光強度', () => {
+  const f = createBowFX(T, new T.Scene()),
+    id = 'bowCharge'
+  function light(serial, x) {
+    f.start(id, serial)
+    f.shot(serial, { id, hit: { i: 0, x }, dir: 0, d: 2, x: 0, y: 2 }, pose)
+    f.update(0.05, pose)
+    return f.mesh.geometry.attributes.ink.getW(0)
+  }
+  assert.ok(light(1, R.NEW[id].min) < light(2, R.NEW[id].x))
+  f.dispose()
+})

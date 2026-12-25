@@ -68,6 +68,7 @@ export async function render({ key, frames, n: counts, poses, shots }) {
     for (let t = 0; t < time - 1e-7;) {
       const dt = Math.min(1 / 120, time - t)
       t += dt
+      if (c.S.hold && t > 1.200001) R.release(c)
       R.stepCast(c, dt, W)
       for (const q of W.shots) {
         R.stepShot(q, q.first ?? dt, W)

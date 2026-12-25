@@ -2,6 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowCharge: { color: [1, 0.41, 0.012], length: 3.4, width: 0.145, charge: true },
   bowPierce: {
     color: [0.15, 0.56, 1],
     length: 4.9,
@@ -139,7 +140,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       !Number.isFinite(q.dir)
     )
       return
-    shots.push({ q, pose, trail: [], i: count++, age: 0 })
+    const power = S.hold ? sat(((q.hit.x ?? S.x) - S.min) / (S.x - S.min)) : 1
+    shots.push({ q, pose, power, trail: [], i: count++, age: 0 })
   }
   function hit(key, p, extra = {}) {
     if (!active || key !== serial || !point(p) || effects.length >= 16) return
@@ -182,7 +184,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   }
   function flight(a, dt) {
     const { q, pose, trail } = a
-    const { color: col, width: w, length } = style
+    const { color: col, width, length } = style
+    const w = width * (style.charge ? 0.48 + 0.52 * a.power : 1)
     a.age += dt
     if (!a.done) {
       if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
@@ -208,7 +211,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         r = sat(1 - (front.d - A.d) / length),
         s = sat(1 - (front.d - B.d) / length)
       const from = r ? A.p : mix(A.p, B.p, sat((front.d - length - A.d) / (B.d - A.d)))
-      line(from, B.p, w * r, col, 1.4 * fade, w * s)
+      line(from, B.p, w * r, col, (style.charge ? 0.59 + 1.1 * a.power : 1.4) * fade, w * s)
       for (let k = 0; k < level; k++) {
         const dy = (k % 2 ? 1 : -1) * (0.045 + 0.036 * (k >> 1))
         line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
@@ -225,11 +228,30 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function update(dt, pose) {
     if (!active || !Number.isFinite(dt) || dt < 0) return
     age += dt
+    if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
+      const u = sat(age / S.hold.full)
+      focus(pose.tip, 0.12 + 0.88 * u, style.color)
+      if (u === 1) {
+        const p = pose.tip,
+          r = 0.32 + 0.05 * Math.cos(age * 22)
+        for (const s of [-1, 1]) {
+          line(p, plus(p, s * r, 0, 0), 0.049, style.color, 1.4, 0.002)
+          line(p, plus(p, 0, s * r, 0), 0.049, style.color, 1.4, 0.002)
+        }
+      }
+    }
     if (style.focus && !count && point(pose?.tip) && age < 3.5) focus(pose.tip, sat(age / S.at), style.color)
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
       burst(e.p, e.t, style.impact || style.color)
+      if (style.charge && e.t < 0.28) {
+        const r = 0.61 * Math.sqrt(e.t / 0.28)
+        for (let i = 0; i < 24; i++) {
+          const at = (a) => plus(e.p, r * Math.sin((a * pi) / 12), r * Math.cos((a * pi) / 12), 0)
+          line(at(i), at(i + 1), 0.067, style.color, 1 - e.t / 0.28)
+        }
+      }
       if (style.metal && e.t < 0.32) {
         for (let j = 0; j < 6 + level * 2; j++) {
           const a = j * 2.4,
