@@ -343,6 +343,26 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     spin.identity().slerp(dq, w).premultiply(cq).multiply(par.copy(cq).invert()); hand.getWorldQuaternion(q).premultiply(spin)
     hand.quaternion.copy(hand.parent.getWorldQuaternion(par).invert().multiply(q)); hand.updateWorldMatrix(false, true); reach(i, pt.set(0, 0, 0), hit, 1)
   }
+  // 換動作後，搭弦與扶杖的 IK 會再轉一次手。以胸口為基準限制最後的轉量，
+  // 超出時繞指腹／掌心轉，再解一次手肘，避免握點跟著飄。
+  const previous = Q(), relative = Q(), chestQ = Q(), anchor = V()
+  function settle(dt) {
+    const hand = arms[shaft ? 7 : 3], grip = shaft ? hook : palmL
+    hand.updateWorldMatrix(true, false)
+    chest.getWorldQuaternion(chestQ)
+    relative.copy(chestQ).invert().multiply(hand.getWorldQuaternion(q))
+    const step = dt * 60 * 34.5 * Math.PI / 180
+    if (fresh || api.instant || dt <= 0 || previous.angleTo(relative) <= step) {
+      previous.copy(relative)
+      return false
+    }
+    anchor.copy(grip).applyMatrix4(hand.matrixWorld)
+    previous.rotateTowards(relative, step)
+    hand.quaternion.copy(hand.parent.getWorldQuaternion(par).invert()).multiply(chestQ).multiply(previous)
+    hand.updateWorldMatrix(false, true)
+    reach(shaft ? 4 : 0, grip, anchor, 1)
+    return true
+  }
   let drew = 9
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
@@ -380,8 +400,9 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       }
       if (clip.both) plant(key, u, dt, k >= 1)
       const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || (near1 > 0 && clip.gear[0] === 'sword')
+      const settled = (shaft || clip.both) && settle(dt)
       fresh = false
-      return moved
+      return moved || settled
     },
   }
   return api
