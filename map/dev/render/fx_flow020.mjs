@@ -29,7 +29,7 @@ void main(){
   // 先是一整個看得出姿勢的人影，後半段才一縷縷散開
   float eat=fbm(vec2(w.y*5.+seed,s*2.2)),gone=smoothstep(age*1.5-.72,age*1.5-.36,eat*.70+.30*rim),line=abs(dot(e/far,dir));
   line=smoothstep(.55,.95,line); // 從背後看只留輪廓，不把本人蓋掉
-  float a=power*gone*pow(1.-age,.75)*clamp((.46+.24*silk)*(1.+.35*day)*mix(1.,mix(.18,.55,day),line)+rim*(.40+.34*silk)*(1.+.3*day),0.,.94)*smoothstep(.9,2.1,far)*apart;
+  float a=power*gone*pow(1.-age,.75)*clamp((.30+.24*silk)*(1.+.35*day)*mix(1.,mix(.18,.55,day),line)+rim*(.40+.34*silk)*(1.+.3*day),0.,.94)*smoothstep(.9,2.1,far)*apart;
   // 畫面上正好疊在本人身上的那一塊讓開（量視線離本人多遠），從背後看主角永遠是清楚的
   vec3 look=-e/far,to=me+vec3(0.,.72,0.)-cameraPosition,gap=cross(look,to);gap=cross(gap,look);if(length(to)>far)a*=mix(.16,1.,smoothstep(.34,.72,length(gap*vec3(1.,.52,1.)))); // 靠近鏡頭、還貼著本人的都淡掉
   if(a<.012)discard;
@@ -206,7 +206,7 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
       if (go) {
         aim(head, at); const x0 = here.x, z0 = here.z; here.copy(at); const far = Math.hypot(at.x - from.x, at.z - from.z), d = Math.max(0, far - run.far); run.t = t
         if (far > FLOW.reach + 2.5) return clear() // 被瞬移：不拉一條橫跨地圖的光
-        if (!run.kick && t > 0.03) { run.kick = true; for (let i = 0; i < [4, 8, 10, 14, 20][tier]; i++) { const w = (rand() - 0.5) * 2.4, v = 1.5 + 2.6 * rand(); dust(from.x - dir.x * 0.1, from.z - dir.z * 0.1, -dir.x * v + side.x * w, -dir.z * v + side.z * w, 0.16 + 0.10 * rand(), 0.34) } }
+        if (!run.kick && t > 0.03) { run.kick = true; for (let i = 0; i < [4, 8, 10, 14, 20][tier]; i++) { const w = (rand() - 0.5) * 5.2, v = 1.0 + 4.2 * rand(); dust(from.x - dir.x * 0.1, from.z - dir.z * 0.1, -dir.x * v + side.x * w, -dir.z * v + side.z * w, 0.12 + 0.07 * rand(), 0.24) } }
         // 殘影照走過的距離留，不照時間：撞牆停住就不會在原地疊一堆
         const due = 0.12 + (shown * (FLOW.reach - 1.0)) / Math.max(1, N - 1); if (shown < N && t < 0.30 && far >= due) snap(shown++, Math.min(far - due, 0.6))
         for (run.dust += d * [1.2, 2.4, 3, 4.5, 6][tier]; run.dust >= 1; run.dust--) { const f = rand(), k = rand() < 0.5 ? -1 : 1, v = 1.2 + 1.5 * rand(); dust(x0 + (at.x - x0) * f + side.x * k * 0.22, z0 + (at.z - z0) * f + side.z * k * 0.22, side.x * k * v + dir.x * 1.2, side.z * k * v + dir.z * 1.2, 0.13 + 0.08 * rand(), 0.40) }

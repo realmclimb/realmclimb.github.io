@@ -15,7 +15,7 @@ test('抓得到第一版交叉斬扭過頭的手臂（製作人指出的那一�
   const L = await judge(JSON.parse(readFileSync(new URL('./arm_twisted_v1.json', import.meta.url))).rows.map((r) => r.map((v) => v * 1e-4)), 'm')
   assert.ok(bad(L, '上臂扭').length, '上臂扭過頭沒抓到'); assert.ok(bad(L, '肘向').length, '手肘翻向沒抓到'); assert.ok(bad(L, '肘速').length, '手肘甩太快沒抓到')
 })
-test('現在的交叉斬每一格都在原生範圍內', async () => { for (const s of 'mf') { const L = await judge(skillRows('TW_CROSS', s), s); assert.equal(say(L), '', s) } })
+test('現在的交叉斬、流影步每一格都在原生範圍內', async () => { for (const n of ['TW_CROSS', 'TW_FLOW']) for (const s of 'mf') { const L = await judge(skillRows(n, s), s); assert.equal(say(L), '', n + s) } })
 test('崩山斬、迴身橫掃每一格都在原生雙手範圍內，頭尾也不例外', async () => { for (const n of ['GS_CRAG', 'GS_SWEEP']) for (const s of 'mf') assert.equal(say(await judge(skillRows(n, s), s, 60, true)), '', n + s) })
 test('崩山斬劈到底停住時兩臂伸直（肘角 130 度以上），至少停 4 格', async () => {
   for (const s of 'mf') { const M = await measure(skillRows('GS_CRAG', s), s, 60, false); for (const h of ['Left', 'Right']) for (let i = 31; i <= 35; i++) assert.ok(180 - M[h][i].肘彎 >= 130, `${s} ${h} 第 ${i} 格 ${(180 - M[h][i].肘彎).toFixed(0)} 度`) }

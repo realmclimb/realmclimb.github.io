@@ -372,3 +372,10 @@ test('流影步：被打斷、換武器 0.16 秒內收乾淨；離線當格清�
 test('流影步：30、60、144 格率，流光都蓋到整段路，不因更新率高就變短', () => {
   for (const hz of [30, 60, 144]) { const w = slide({ grade: () => 2 }); body3(w); w.sync(); const o = new T.Group(); o.name = 'trial-right'; w.host.root().add(o); let long = 0; w.C.cast('twFlow'); go(w, 0.34, 1 / hz, () => { o.position.copy(new T.Vector3(0, 0.6, 0)); for (const m of w.C.fx.group.children) if (m.visible && m.geometry.attributes.run) { const p = m.geometry.attributes.position, k = m.geometry.drawRange.count / 6; long = Math.max(long, Math.abs(p.getZ(0) - p.getZ(2 * k))) } }); assert.ok(long > 3, `${hz} 格率只有 ${long.toFixed(1)} 公尺`) }
 })
+test('流影步：武器資料裡的兩臂和片段是同一份（片段重新匯出後要再跑 skill_track.py）', () => {
+  for (const sex of 'mf') {
+    const t = tracks['tw' + sex], D = new Int16Array(new Uint8Array(readFileSync(new URL(`../weapons/tw${sex}.bin`, import.meta.url))).buffer), [from, n] = t.ranges['up:TW_FLOW'], C = data.clips.TW_FLOW[sex], w = 34 + 7 * t.gear.length; assert.equal(n + 1, C.hips.length / 3)
+    const at = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((b) => data.parts.indexOf(s + b)))
+    for (let i = 0; i <= n; i++) at.forEach((k, j) => { let d = 0; for (let c = 0; c < 4; c++) d += (D[(from + i) * w + 4 * j + c] / 16000) * C.rot[k][4 * i + c] * 1e-4; assert.ok(Math.abs(d) > 0.9999, `${sex} 第 ${i} 格第 ${j} 根骨頭不同`) })
+  }
+})

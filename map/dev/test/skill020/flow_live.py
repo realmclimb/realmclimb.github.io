@@ -21,18 +21,23 @@ SETUP = """()=>{const d=__dbg,C=d.CB;window.FL={
   return{steep,x:+X.toFixed(2),y:+Y.toFixed(2),h:+h.toFixed(2),L:+L.toFixed(3),drop:+drop.toFixed(2),air:+air.toFixed(2),bad,fall:+(d.walkTop(X,Y,y0+.4)-d.walkTop(P.X,P.Y,P.y+.4)).toFixed(2),end:[+P.X.toFixed(2),+P.Y.toFixed(2)],swim:!!P.swim}}}}"""
 
 
+def enter(a, files, port, sex, q, hour=12):
+    """開遊戲、裝上雙刀（背包裡沒有也當作有）、把野獸都收起來"""
+    for src in files: a.route(src, lambda r: r.fulfill(path=files[r.request.url], content_type='application/javascript'))
+    a.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css')); a.route('**/map/m/**', lambda r: r.continue_() if r.request.url.split('?')[0].endswith('.json') or any(k in r.request.url for k in KEEP) else r.abort())
+    a.add_init_script("window.RC_SK020='all';localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_grow=JSON.stringify({lv:10,exp:0,st:{str:20,agi:25,acc:5,int:20,luk:5,end:15},pts:0,kc:{},sk:['twCross','twFlow'],orb:0});localStorage.rc_look=btoa(JSON.stringify({sex:'%s'}))" % sex)
+    a.goto(f'http://127.0.0.1:{port}/map/index.html?go&q={q}&mp=0&nopos&gt={hour}&wx=clear&weapons=1', wait_until='domcontentloaded')
+    a.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual)return false;d.manual(true);return d.heroRoot&&window.__grow&&d.heroActs?.Idle&&__mpHost.weaponTrial&&window.__inv&&window.__cast20}", polling=500, timeout=560000)
+    a.evaluate("()=>{window.R0=__dbg.renderer.render.bind(__dbg.renderer);__dbg.renderer.render=()=>{};__dbg.teleport(250,385);__dbg.frame(3,1/60);__inv.SHOP.toggleEquip()}"); a.evaluate("()=>{document.querySelector('[data-trial=\"tw\"]').click();__inv.SHOP.close();__inv.INV.ownsKind=()=>true;if(__inv.arms.kind()!=='tw')__inv.arms.put(0,'tw')}")
+    a.wait_for_function("()=>{__dbg.frame(1,1/60);return __inv.arms.kind()==='tw'&&__mpHost.weaponTrial.choice==='tw'&&!!__dbg.heroRoot.getObjectByName('trial-right')}", polling=200, timeout=90000); a.evaluate(SETUP); a.evaluate("()=>{FL.far();__dbg.frame(60,1/60);FL.slide(250,385,0)}")
+
+
 def main(out, sex='m', q='low', shots=False):
     out = Path(out); out.mkdir(parents=True, exist_ok=True); http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT))); threading.Thread(target=http.serve_forever, daemon=True).start(); files = scripts()
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--js-flags=--max-old-space-size=1800']); a = b.new_page(viewport={'width': 960, 'height': 540}); logs = []
         a.on('pageerror', lambda x: logs.append('頁面錯誤 ' + str(x)[:300])); a.on('console', lambda m: logs.append(m.text[:600]) if m.type == 'error' and 'net::' not in m.text and 'Failed to load' not in m.text else None)
-        for src in files: a.route(src, lambda r: r.fulfill(path=files[r.request.url], content_type='application/javascript'))
-        a.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css')); a.route('**/map/m/**', lambda r: r.continue_() if r.request.url.split('?')[0].endswith('.json') or any(k in r.request.url for k in KEEP) else r.abort())
-        a.add_init_script("window.RC_SK020='all';localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_grow=JSON.stringify({lv:10,exp:0,st:{str:20,agi:25,acc:5,int:20,luk:5,end:15},pts:0,kc:{},sk:['twCross','twFlow'],orb:0});localStorage.rc_look=btoa(JSON.stringify({sex:'%s'}))" % sex)
-        a.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&q={q}&mp=0&nopos&gt=12&wx=clear&weapons=1', wait_until='domcontentloaded')
-        a.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual)return false;d.manual(true);return d.heroRoot&&window.__grow&&d.heroActs?.Idle&&__mpHost.weaponTrial&&window.__inv&&window.__cast20}", polling=500, timeout=560000); print('進場', flush=True)
-        a.evaluate("()=>{window.R0=__dbg.renderer.render.bind(__dbg.renderer);__dbg.renderer.render=()=>{};__dbg.teleport(250,385);__dbg.frame(3,1/60);__inv.SHOP.toggleEquip()}"); a.evaluate("()=>{document.querySelector('[data-trial=\"tw\"]').click();__inv.SHOP.close();__inv.INV.ownsKind=()=>true;if(__inv.arms.kind()!=='tw')__inv.arms.put(0,'tw')}")
-        a.wait_for_function("()=>{__dbg.frame(1,1/60);return __inv.arms.kind()==='tw'&&__mpHost.weaponTrial.choice==='tw'&&!!__dbg.heroRoot.getObjectByName('trial-right')}", polling=200, timeout=90000); a.evaluate(SETUP); a.evaluate("()=>{FL.far();__dbg.frame(60,1/60);FL.slide(250,385,0)}")
+        enter(a, files, http.server_port, sex, q); print('進場', flush=True)
         res = {'空地': a.evaluate("()=>FL.slide(250,385,0)")}; print(res, flush=True)
         # 碰撞：只挑四周有東西或有落差的點，一直抽到夠為止
         spots = a.evaluate("""()=>{const d=__dbg,L=[];let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;const T={wall:[],tree:[],cliff:[]};
