@@ -1,5 +1,32 @@
+import {inkAtlas,inkGLSL} from './fx_ink020.mjs'
+
+// 石板碎塊的頂面比底面窄，五側各有不同的切角。顏色是頂點線性色。
+function chip({polar,band,vertex},p,r,angle,alpha,moon){
+  const dark=moon>.5?0x110e0e:0x211815,mid=moon>.5?0x241c19:0x4e392d
+  const lit=moon>.5?0x48352c:0x926c4a,cap=moon>.5?0x644937:0xb78f66
+  const top=polar(p,r*.14,angle,r*.63),bottom=polar(p,r*.09,angle+3,-r*.54)
+  let first,prev
+  for(let i=0;i<=5;i++){
+    const a=angle+i*Math.PI*.4
+    const w=r*(1+.19*Math.cos(i*5+angle))
+    const q=i===5?first:{
+      hi:polar(top,w*.85,a,r*.23*Math.sin(a)),
+      lo:polar(bottom,w,a+.12)
+    }
+    if(prev){
+      const face=Math.sin(a+.5)>.35?lit:Math.cos(a)<0?dark:mid
+      band(prev.hi,q.hi,q.lo,prev.lo,face,alpha)
+      vertex(top,cap,alpha);vertex(prev.hi,cap,alpha);vertex(q.hi,cap,alpha)
+      vertex(bottom,dark,alpha);vertex(prev.lo,dark,alpha);vertex(q.lo,dark,alpha)
+    }else first=q
+    prev=q
+  }
+}
+
 // 地裂的兩岸共用折點，末端沿裂口縮窄。石片在弧刃經過時離地。
-function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
+function rubble(B,s,t,front,moon){
+  const {V,polar,band,vertex,tier,ground,ink}=B
+  const heat=1-Math.min(1,Math.max(0,(t-.14)/.89))
   const {yaw,p}=s,N=30+6*tier,side=yaw+Math.PI/2
   const shade=moon>.5?[0x473c39,0x785949,0x977665]:[0x75584b,0xb99379,0xffdfae]
   const dry=Math.max(0,Math.min(1,(1.32-t)/.48))
@@ -8,10 +35,17 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
   function banks(m,b,w,a,i){
     const offset=x=>polar(m,x*w,b)
     return {l:offset(1+.52*noise(i+3)),h:offset(-.9-.61*noise(i+6)),m,
-      g:offset(.23+.15*noise(i+1)),a}
+      g:offset((ink ? .52 : .23)+.15*noise(i+1)),a}
   }
   function join(q,r){
     if(!q||!(q.a||r.a)||Math.abs(q.m.y-r.m.y)>.38)return
+    if(ink){
+      band(q.l,q.h,r.h,r.l,0x160f0c,.81*q.a,0x160f0c,.81*r.a)
+      band(q.l,r.l,r.m,q.m,0x029970,0,0x03c590,heat*.88*Math.min(q.a,r.a))
+      band(q.h,r.h,r.g,q.g,0x016351,0,0x009a71,heat*.74*Math.min(q.a,r.a))
+      band(q.m,q.g,r.g,r.m,0x73ffcb,heat*q.a,0x16daa0,heat*r.a)
+      return
+    }
     band(q.l,q.h,r.h,r.l,0x030201,q.a,0x030201,r.a)
     band(q.l,q.m,r.m,r.l,0x241004,.33*q.a,0x140902,.08*r.a)
     band(q.m,q.g,r.g,r.m,0x75ffd5,.94*q.a,0x12bc96,.9*r.a)
@@ -23,7 +57,7 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
     const m=polar(p,d,yaw);m.x+=Math.sin(side)*x;m.z+=Math.cos(side)*x
     m.y=(ground?.(m.x,m.z)??p.y)+.047
     const a=dry*k*Math.max(0,Math.min(1,(front-Math.hypot(x,d))/.6))
-    const w=(.285+.079*noise(i))*a*(1-.45*Math.abs(u))
+    const w=(ink ? .5 : 1)*(.285+.079*noise(i))*a*(1-.45*Math.abs(u))
     const row=banks(m,yaw,w,Math.sqrt(a),i)
     join(prev,row)
     prev=row
@@ -44,6 +78,10 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
     const mid=polar(m,(i%2?-1:1)*(.14+.56*f)*k,yaw,b*(.42+.25*Math.sin(i*7)))
     mid.y+=(ground?.(mid.x,mid.z)??p.y)-m.y+.04
     const angle=3.7*i+f*4
+    if(ink){
+      if(i%3!==1)chip(B,mid,size*(.73+.19*noise(i)),angle,a,moon)
+      continue
+    }
     const top=polar(mid,size*.52,angle,size*(1.42+b)),base=polar(mid,size*.5,angle+3,-size*.6)
     let v=polar(mid,size,angle)
     for(let j=1;j<=4;j++){
@@ -139,7 +177,7 @@ export function severInk(T,scene,opt){
   const pos=attribute('position',3),uv=attribute('mark',3),tint=attribute('dye',4)
   const mat=new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false,
-    uniforms:{paper:{value:atlas}},
+    uniforms:{ink:{value:inkAtlas(T)},paper:{value:atlas}},
     vertexShader:`
       attribute vec3 mark;attribute vec4 dye;
       varying vec3 m;varying vec4 c;
@@ -153,11 +191,15 @@ export function severInk(T,scene,opt){
         }
         gl_Position=p;
       }`,
-    fragmentShader:`
+    fragmentShader:inkGLSL+`
       varying vec3 m;varying vec4 c;uniform sampler2D paper;
       void main(){
         vec4 q=c;
-        if(m.z>=0.){
+        if(m.z< -1.5 && m.z> -2.5){
+          vec4 b=inkLong(m.xy,2.);
+          vec4 brush=inkTone(b,vec3(1.,1.,.94),vec3(.006,.77,.48),vec3(.001,.091,.066));
+          q=vec4(brush.rgb,brush.a*c.a);
+        }else if(m.z>=0.){
           vec2 cell=vec2(mod(m.z,2.),floor(m.z*.5));
           vec2 st=(cell+.014+.972*m.xy)*vec2(.5,.25);
           vec4 b=texture2D(paper,vec2(st.x,1.-st.y));
@@ -260,36 +302,53 @@ function paintSever(B,s){
         quad(point(u,1),point(u,-1),point(v,-1),point(v,1),i%8,0xffffff,k,u,v)
       }
       const stone=polar(p,r+.39,theta*.6,.06+load*(.25+.19*Math.cos(i)))
-      const top=polar(stone,.042,theta,.075),lo=polar(stone,.05,theta,-.04)
-      band(top,stone,lo,polar(stone,.086,theta+2),0xb99c75,k,0x482f29,k)
+      chip(B,stone,.066,theta,k,night)
       stamp(stone,.7,.43,0xe5ceae,k*.22)
     }
     light.at.lerpVectors(a,b,.44);light.col.setHex(jade);light.k=3.1*k
   }
-  // 由劍尖當下的水平投影向外展開；整段受招式的扇角和半徑限制。
+  // 只用一條乾筆。圓心在持劍者，前端略低，筆頭從左後越過正前方。
   if(cast>0&&fade>0){
-    const h=Math.max(.64,Math.min(1.2,s.tip.y-p.y))
-    const lead=arc*(2*cast-1)
-    const angle=u=>yaw+lead-(arc+lead)*u
-    const R=range*(.29+.71*ease(cast*1.38))
-    const at=(u,r)=>polar(p,r,angle(u),h)
-    const k=fade*power*ease(cast*5)
-    const near=at(0,R)
-    streak(s.tip,near,.035,0xffffff,k,.24,ice,k)
-    streak(s.tip,near,.125,jade,.62*k,.48,jade,.31*k)
-    for(let i=0;i<72;i++){
-      const u=i/72,v=(i+1)/72
-      const radius=z=>R-.21-.28*z
-      const row=(z,f)=>at(z,radius(z)+f*(.86-.75*z))
-      const opacity=k*(1-ease((u-.62)/.38))
-      const strip=(a,b,col,alpha,end=col,beta=alpha)=>band(row(u,a),row(v,a),row(v,b),row(u,b),col,opacity*alpha,end,opacity*beta)
-      strip(-1.85,-.22,jade,0,jade,.92)
-      strip(-.22,.02,jade,.92,0xffffff,1)
-      strip(.02,.17,0xffffff,1)
-      strip(.17,.33,ice,1,0x03816c,.58)
-      for(const z of [-.94,.54])strip(z,z+.019,gold,.85)
-      const j=Math.floor(u*6),x=u*6-j,y=v*6-j
-      quad(row(u,.52),row(u,-.18),row(v,-.18),row(v,.52),j,0xffffff,opacity,x,y)
+    const radius=range*.5
+    const height=a=>.98-.26*Math.cos(a)
+    const center=a=>polar(p,radius,yaw+a,height(a))
+    // 從正前方往兩端找安全邊界。先收短弧長，再沿弧長收尖，不在畫面邊裁切。
+    const limit=end=>{
+      if(!cam?.projectionMatrix)return end
+      const visible=a=>{
+        const v=center(a).applyMatrix4(cam.matrixWorldInverse)
+        if(v.z>-.6)return false
+        v.applyMatrix4(cam.projectionMatrix)
+        return Math.max(Math.abs(v.x),Math.abs(v.y))<.89
+      }
+      if(!visible(0))return end
+      let last=0
+      for(let i=1;i<=24;i++){
+        const a=end*i/24
+        if(!visible(a)){
+          let outside=a
+          for(let j=0;j<6;j++){
+            const mid=(last+outside)*.5
+            if(visible(mid))last=mid
+            else outside=mid
+          }
+          return last
+        }
+        last=a
+      }
+      return end
+    }
+    const left=limit(1.94),rightEnd=limit(-1.6)
+    const head=left+(rightEnd-left)*cast
+    const strength=fade*power*ease(cast*4)
+    let prev
+    for(let i=0;i<=80;i++){
+      const u=i/80,a=head+(left-head)*u
+      const width=.73*Math.sin(Math.PI*u)**.53*Math.sqrt(cast)*(.7+.3*fade)
+      const row={inner:polar(p,radius-width,yaw+a,height(a)-width*.26),
+        outer:polar(p,radius+width,yaw+a,height(a)+width*.26)}
+      if(prev)quad(prev.outer,prev.inner,row.inner,row.outer,-2,0xffffff,strength,(i-1)/80,u)
+      prev=row
     }
   }
   if(t<0)return true
