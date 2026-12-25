@@ -160,3 +160,36 @@ test('站住以後：放手再按、轉向、跳起，下一格就解除', { ski
   }
   assert.ok(n > 20, `只遇到 ${n} 次站住`); assert.deepEqual(fail, [])
 })
+// 12-25：沿來路退的時候，腳不低於腳下的石面（台階邊），也不會切換成游泳往下沉、不被翻滾帶出去
+test('沿來路退：不低於腳下那層面、不下沉、不被翻滾帶走', { skip, timeout: 600000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { fall } = await import('../../tools/collide/falls.mjs'), { spawn, tick, RUN } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE; w.WALKERS.length = 0
+  for (const fps of [60, 30, 20]) for (let a = 0; a < 24; a++) assert.equal(fall(w, [564.75, 310.75, 6.582409144823284], a * Math.PI / 12 + .17, RUN, 1, 1 / fps), null, `${fps} 幀 ${a * 15 + 10} 度`)
+  const u = Math.cos(50 * Math.PI / 180), v = Math.sin(50 * Math.PI / 180); let n = 0; spawn(w, 916.5, 1013, 11.31)
+  for (let i = 0; i < 90; i++) { const back = F.go?.back, h = P.y, to = F.go?.h, X = P.X, Y = P.Y; tick(w, u, v, i < 34 ? 7.75 : 0, undefined, true); if (!back) continue; n++; assert.ok(!P.swim && P.y >= Math.min(h, to) - .02 && Math.hypot(P.X - X, P.Y - Y) < .06, `第 ${i} 格 高 ${h.toFixed(2)}→${P.y.toFixed(2)}`) }
+  assert.ok(n > 5, `只退了 ${n} 格`)
+})
+// 12-25：退路只能走真的到過的地方。走、翻滾、跳跑、被撞退、從水裡觸發都查：每格最多 3 公尺／秒、不到沒去過的高處、不超過 2 秒、退完站在地上或水裡
+test('沿來路退：不瞬移、不浮空、不能爬上沒到過的地方（走、翻滾、跳跑、被撞退、水邊）', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = [], got = {}; w.WALKERS.length = 0
+  const ground = () => w.landingFloor(P.X, P.Y, P.y, w.heroFloor(P.X, P.Y, P.y + .05))   // 和正式一格相同：側邊有支撐也算站住
+  const S = JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))
+  S.forEach(([, a, x, y, h], j) => { for (const how of ['走', '翻滾', '跳跑', '撞退', '水']) {
+    const fps = [60, 30, 15][(j + how.length) % 3], dt = 1 / fps, A = a * Math.PI / 180, u = Math.cos(A), v = Math.sin(A), H = []; let run = 0, top = -99, air = 0, kx = 9 * u, ky = 9 * v
+    spawn(w, x, y, h, how === '水'); if (how === '跳跑') jump(w)
+    for (let i = 0; i < fps * 3; i++) {
+      const X = P.X, Y = P.Y, y0 = P.y, was = F.go?.back
+      if (how === '撞退') { w.tryMoveSwept(P.X + kx * dt, P.Y + ky * dt); kx *= Math.exp(-3 * dt); ky *= Math.exp(-3 * dt) }
+      tick(w, u, v, i < fps * 1.5 ? how === '翻滾' ? 7.75 : how === '跳跑' ? 9.94 : 5.04 : 0, dt, how === '翻滾')
+      if (was) {
+        run += dt; got[how] = (got[how] || 0) + 1; const f = ground(); air = P.y - f > .4 && !P.swim && !w.solidHit(P.X, P.Y, f, f) ? air + dt : 0   // 正下方就能站還浮著才算；跨回剛跳過的倒木、矮牆不算
+        const why = Math.hypot(P.X - X, P.Y - Y) > 3 * dt + .001 ? '瞬移' : run > 2 ? '退超過 2 秒' : P.y > top + .02 ? '高過到過的地方' : air > .4 ? '浮空' : !H.some(q => Math.hypot(q[0] - P.X, q[1] - P.Y) < .35 && Math.abs(q[2] - P.y) < .6) ? '走到沒去過的地方' : ''
+        if (why) { fail.push(`${how} ${fps} 幀 ${a} 度 (${x},${y},${h}) 第 ${i} 格 ${why}`); break }
+      } else { run = 0; air = 0 }
+      H.push([P.X, P.Y, P.y]); top = Math.max(top, P.y, y0)
+    }
+    let X = 0, Y = 0, z = 0; for (let i = 0; i < fps; i++) { X = P.X; Y = P.Y; z = P.y; tick(w, u, v, 0, dt) }
+    if (Math.hypot(P.X - X, P.Y - Y, P.y - z) > .001) continue   // 還在陡坡往下滑，不算停下
+    const f = ground(); if (!P.swim && P.y - f > .1) fail.push(`${how} ${fps} 幀 ${a} 度 (${x},${y},${h}) 停下後懸空 ${(P.y - f).toFixed(2)} 公尺`)
+  } })
+  assert.ok(Object.values(got).every(n => n > 20) && Object.keys(got).length === 5, JSON.stringify(got)); assert.deepEqual(fail, [])
+})
