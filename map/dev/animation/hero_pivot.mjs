@@ -41,7 +41,7 @@ export function turningFeet(T, root) {
     bone.quaternion.premultiply(rot).normalize()
     bone.updateWorldMatrix(true, false)
   }
-  function place(foot, shift, angle, reserve = 0.001) {
+  function place(foot, shift, angle, reserve = 0.001, incline=false) {
     const shin = foot.parent,
       thigh = shin.parent
     foot.getWorldQuaternion(facing)
@@ -58,7 +58,9 @@ export function turningFeet(T, root) {
     hint.subVectors(b, a)
     hint.addScaledVector(u, -hint.dot(u))
     axis.add(shift)
-    const scale = Math.min(1, radius / (Math.hypot(axis.x, axis.z) || 1))
+    // 夠不到下一個坡面落點時屈腿提腳，不能把腳掌橫拖回身體下方。
+    if(incline)axis.y=Math.max(axis.y,-Math.sqrt(Math.max(0,span*span-axis.x*axis.x-axis.z*axis.z)))
+    const scale = incline ? Math.min(1,span/(axis.length()||1)) : Math.min(1, radius / (Math.hypot(axis.x, axis.z) || 1))
     axis.x *= scale
     axis.z *= scale
     p.addVectors(a, axis)
@@ -93,6 +95,7 @@ export function turningFeet(T, root) {
     let done = true
     for (let j = 0; j < 2; j++) {
       const shift = shifts[j].multiplyScalar(fade)
+      shift.y=0
       if (shift.lengthSq() < 1e-8) continue
       feet[j].updateWorldMatrix(true, false)
       place(feet[j], shift, 0)
@@ -102,7 +105,7 @@ export function turningFeet(T, root) {
     root.position.add(u.copy(coast).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale))
     if (done && coast.lengthSq() < 1e-8) reset()
   }
-  function apply(dt, group, steps, turn, moving, reversing, walk = false) {
+  function apply(dt, group, steps, turn, moving, reversing, walk = false, slope = null) {
     // 切步後跑姿很快騰空，走姿則經過兩次雙腳承重。短暫將腿長以外的殘差分給重心。
     if (previousWalk !== undefined && previousWalk !== walk) transfer = walk ? 0.9 : 0.24
     else transfer = Math.max(0, transfer - dt)
@@ -131,11 +134,15 @@ export function turningFeet(T, root) {
           shift.x -= delta.x
           shift.z -= delta.z
           wanted.copy(shift)
-          shift.clampLength(0, reversing ? 0.125 : transfer > 0 ? 0.063 : 0.042)
+          shift.y=0;shift.clampLength(0, slope ? .14 : reversing ? 0.125 : transfer > 0 ? 0.063 : 0.042)
         } else shift.multiplyScalar(Math.exp(-dt * 20))
         if (shift.lengthSq() < 1e-8) continue
         // 走路承重時保留膝彎，不讓鎖腳在伸直極限上停住再突然屈膝。
-        place(foot, shift, 0, walk && !reversing ? 0.015 : 0.001)
+        if(slope){
+          foot.getWorldPosition(c)
+          shift.y=slope(c.x+shift.x,c.z+shift.z)-slope(c.x,c.z)
+        }else shift.y=0
+        place(foot, shift, 0, slope ? .001 : walk && !reversing ? 0.015 : 0.001, !!slope)
         if (delta.y && (reversing || transfer > 0)) {
           goal.add(wanted.sub(shift))
           contacts++
@@ -165,6 +172,14 @@ export function turningFeet(T, root) {
   return {
     apply,
     settle,
+    anchor(i, delta, surface) {
+      feet[i].getWorldPosition(c)
+      delta.y = 0
+      delta.clampLength(0, .08)
+      delta.y = surface(c.x + delta.x, c.z + delta.z) - surface(c.x, c.z)
+      place(feet[i], delta, 0, .001, true)
+      shifts[i].add(delta)
+    },
     reset,
     get turning() {
       return mix > 0
