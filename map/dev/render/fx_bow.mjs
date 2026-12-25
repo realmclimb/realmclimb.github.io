@@ -48,11 +48,13 @@ function brush(T, scene) {
     premultipliedAlpha: true,
     vertexShader: `
  attribute vec3 other; attribute vec4 ink;attribute vec2 edge;
- varying vec4 tone;varying vec2 coord; varying float mode;
+ varying vec4 tone;varying vec2 coord; varying float mode;varying float radius;
  void main(){
  vec4 p=modelViewMatrix*vec4(position,1.);
- tone=ink; mode=0.;
- if(abs(edge.y)>1.5){
+ tone=ink;mode=0.;radius=1.;
+ if(edge.y>4.5){
+ mode=3.;coord=vec2(edge.x,edge.y-5.);
+ }else if(abs(edge.y)>1.5){
  mode=abs(edge.y)>2.5?2.:1.;
  coord=vec2(edge.x,sign(edge.y));
  if(mode>1.5)p=modelViewMatrix*vec4(position+vec3(coord.x,0.,coord.y)*other.x,1.);
@@ -60,12 +62,20 @@ function brush(T, scene) {
  }else{
  vec2 d=(modelViewMatrix*vec4(other,1.)).xy-p.xy;
  p.xy+=vec2(-d.y,d.x)/max(.00001,length(d))*edge.x*2.8;
- coord=vec2(0.,edge.y);
+ radius=abs(edge.x);coord=vec2(0.,edge.y*radius);
  }
  gl_Position=projectionMatrix*p;}`,
-    fragmentShader: `varying vec4 tone;varying vec2 coord; varying float mode;
+    fragmentShader: `varying vec4 tone;varying vec2 coord; varying float mode;varying float radius;
  void main(){
- float r=length(coord),power=tone.a;
+ if(mode>2.5){
+ float h=coord.y,v=coord.x;
+ float fringe=pow(v,5.)+.7*pow(1.-h,5.)+.72*pow(h,7.);
+ float strands=.5+.5*sin(v*19.+h*6.);
+ float f=(.48+.13*strands+.37*fringe)*tone.a;
+ vec3 color=mix(vec3(.99,.29,.013),vec3(1.,.89,.38),clamp(.21+fringe*.69,0.,1.));
+ gl_FragColor=vec4(color*f*1.14,min(.84,f*.84));return;
+ }
+ float r=length(coord)/max(.000001,radius),power=tone.a;
  if(r>=1.)discard;
  float core=exp(-20.*r);
  float rim=exp(-13.*r*r);
@@ -116,9 +126,22 @@ function brush(T, scene) {
       i += 12
     }
   }
+  function feather(a, b, c, d, t0, t1, span, alpha) {
+    if (i >= buf.length) return
+    let j = 0
+    for (const p of [a, b, c, d]) {
+      buf.set(p, i)
+      buf[i + 9] = alpha * (0.47 + 0.53 * span)
+      buf[i + 10] = j % 2
+      buf[i + 11] = 5 + (j < 2 ? t0 : t1)
+      j++
+      i += 12
+    }
+  }
   return {
     line,
     glow,
+    feather,
     mesh,
     flush() {
       mesh.visible = i > 0
@@ -275,9 +298,9 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     const spine = at(0, 0.075, -0.42),
       tail = at(0, -0.09, -0.91)
     ray(tail, spine, 0.091, amber, 1, 0.2)
-    ray(spine, p, 0.119, hot, 1, 0.043)
+    ray(spine, p, 0.119, hot, 1, 0.001)
     glow(spine, 0.51, gold, 0.83 * alpha)
-    ray(at(0, 0.095, -0.19), p, 0.105, hot)
+    ray(at(0, 0.095, -0.19), p, 0.105, hot, 1, 0.001)
     for (let i = -2; i <= 2; i++)
       ray(tail, at(i * 0.096, -0.14 - 0.044 * Math.abs(i), -1.51 + 0.084 * Math.abs(i)), 0.062, gold)
     for (const s of [-1, 1]) {
@@ -286,6 +309,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       const wrist = at(s * 0.74, 0.48 + beat * 0.2, -0.33)
       ray(root, elbow, 0.135, gold, 1, 0.089)
       ray(elbow, wrist, 0.104, hot, 1, 0.063)
+      let previous = null
       const n = 5 + level
       for (let j = 0; j < n; j++) {
         const t = j / (n - 1),
@@ -298,12 +322,26 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         )
         const middle = plus(mix(q, tip, 0.5), 0.065 * x * s * u, 0.125 * u, -0.065 * z * s * u)
         const curve = (t) => mix(mix(q, middle, t), mix(middle, tip, t), t)
-        for (let k = 0; k < 5; k++)
-          ray(curve(k / 5), curve((k + 1) / 5), 0.052 - 0.009 * k, k < 2 ? amber : gold, 0.99, 0.043 - 0.009 * k)
-        if (level >= 1) {
-          ray(q, curve(0.57), 0.025, hot, 0.91)
-          ray(curve(0.42), tip, 0.081, gold, 0.55)
+        if (previous) {
+          // 兩條相鄰弧線間的羽面沿實際翼骨彎曲。亮度往翼端、羽緣遞增，末端留下細分叉。
+          const a = (k) => (k < 0.81 ? previous(k) : mix(previous(k), curve(k), (0.59 * (k - 0.81)) / 0.19))
+          for (let k = 0; k < 8; k++) {
+            const b = k / 8,
+              c = (k + 1) / 8
+            pen.feather(a(b), curve(b), a(c), curve(c), b, c, t, alpha)
+          }
         }
+        previous = curve
+        for (let k = 0; k < 5; k++)
+          ray(
+            curve(k / 5),
+            curve((k + 1) / 5),
+            0.012 + 0.019 * t,
+            k < 2 ? amber : gold,
+            0.4 + 0.43 * t,
+            0.013 + 0.015 * t,
+          )
+        ray(curve(0.74), tip, 0.055, gold, 0.79)
         glow(tip, 0.077, gold, 0.7 * alpha)
       }
       for (let i = 0; i < 2 + level; i++) {
@@ -374,7 +412,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           speed = 32 + 6 * Math.sin(a),
           v = [j * 0.19, 0.908 + 0.06 * Math.sin(a), 0.41 + 0.19 * Math.cos(a)]
         const p = plus(pose.tip, v[0] * t * speed, v[1] * t * speed, v[2] * t * speed)
-        line(pose.tip, p, 0.003, col, 1 - t / 0.27, 0.06)
+        line(pose.tip, plus(p, -v[0] * 0.22, -v[1] * 0.22, -v[2] * 0.22), 0.003, col, 1 - t / 0.27, 0.06)
         arrow(p, v, col, 0.053, 1 - t / 0.27)
       }
     const fade = sat((end + 0.19 - t) / 0.19)
@@ -431,7 +469,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           fade = sat((1.24 - d) / 0.24)
         if (d < 0) {
           const tip = (k) => plus(p, k * s, k, -k * l)
-          line(tip(2.2), p, 0.001, col, 0.95, 0.071)
+          line(tip(2.2), tip(0.17), 0.001, col, 0.95, 0.071)
           for (let j = 1; j <= 3; j++) line(tip(j * 0.58), tip(j * 0.58 - 0.36), 0.001, col, 0.46 / j, 0.059)
         } else if (d < 0.37) {
           const u = d / 0.37
@@ -583,18 +621,15 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       line(at(u * 0.79), at(1), 0.058 * (1 - u), col, 1.6 * (1 - u), 0.001)
     }
   }
+  // 連續梭形箭尖。從箭尾收進軸線，最亮處在尖端後方，不畫橫向翼片。
   function arrow(p, v, col, w, fade) {
-    const at = (z, x = 0, y = 0) =>
-      Math.abs(v[1]) > 0.8
-        ? plus(p, v[0] * z + x, v[1] * z, v[2] * z + y)
-        : plus(p, v[0] * z + v[2] * x, v[1] * z + y, v[2] * z - v[0] * x)
-    line(at(-0.58), p, 0.024, [0.34, 0.17, 0.045], fade)
-    for (const s of [-1, 1]) {
-      line(at(-0.14, s * 0.045), p, 0.037, col, fade, 0.002)
-      line(at(-0.14, 0, s * 0.045), p, 0.037, col, fade, 0.002)
-      line(at(-0.58, 0, s * 0.036), at(-0.47), 0.024, col, fade, 0.004)
-    }
-    line(at(-0.34), p, w * 1.7, col, 0.58 * fade, 0.002)
+    const at = (d) => plus(p, -v[0] * d, -v[1] * d, -v[2] * d)
+    const shaft = at(0.58),
+      neck = at(0.17)
+    line(shaft, neck, 0.001, col, fade, w * 0.54)
+    line(neck, p, w * 0.54, col, fade, 0.0001)
+    line(shaft, p, 0.016, [1, 0.91, 0.72], fade, 0.0001)
+    glow(neck, 0.126, col, 0.6 * fade)
   }
   function flight(a, dt) {
     const { q, pose, trail } = a
@@ -626,24 +661,34 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
     const front = trail.at(-1),
-      v = [Math.sin(q.dir), 0, Math.cos(q.dir)]
+      prev = trail.at(-2),
+      tangent = prev && front.p.map((x, i) => x - prev.p[i])
+    const v =
+      tangent && Math.hypot(...tangent) > 0.001
+        ? tangent.map((x) => x / Math.hypot(...tangent))
+        : [Math.sin(q.dir), 0, Math.cos(q.dir)]
     for (let j = 1; j < trail.length; j++) {
       const A = trail[j - 1],
         B = trail[j],
         r = sat(1 - (front.d - A.d) / length),
         s = sat(1 - (front.d - B.d) / length)
       const from = r ? A.p : mix(A.p, B.p, sat((front.d - length - A.d) / (B.d - A.d)))
-      line(from, B.p, w * r, col, (style.charge ? 0.59 + 1.1 * a.power : 1.4) * fade, w * s)
+      const widthAt = (u) => w * u * sat(((1 - u) * length) / 0.39)
+      line(from, B.p, widthAt(r), col, (style.charge ? 0.59 + 1.1 * a.power : 1.4) * fade, widthAt(s))
       for (let k = 0; k < level; k++) {
         const dy = (k % 2 ? 1 : -1) * (0.045 + 0.036 * (k >> 1))
-        line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
+        line(
+          plus(from, 0, dy * (1 - r), 0),
+          plus(B.p, 0, dy * (1 - s), 0),
+          0.003,
+          col,
+          0.6 * fade,
+          0.012 * sat(((1 - s) * length) / 0.28),
+        )
       }
     }
     if (style.metal) {
       glow(front.p, 0.38, col, fade * 1.6)
-      const o = front.p
-      for (const side of [-1, 1])
-        line(plus(o, -v[0] * 0.64, 0.105 * side, -v[2] * 0.64), o, 0.002, col, fade, 0.047)
     }
     if (style.hop) {
       glow(front.p, 0.38, col, fade)
@@ -654,7 +699,14 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           return plus(mix(trail[0].p, front.p, u), Math.cos(a) * r, Math.sin(a) * r, 0)
         }
         for (let k = 0; k < 11; k++)
-          line(at(k / 11), at((k + 1) / 11), 0.006 + k * 0.001, j % 2 ? col : [0.55, 1, 0.12], fade * 0.9)
+          line(
+            at(k / 11),
+            at((k + 1) / 11),
+            0.006 + k * 0.001,
+            j % 2 ? col : [0.55, 1, 0.12],
+            fade * 0.9,
+            k === 10 ? 0.001 : 0.007 + k * 0.001,
+          )
       }
     }
     if (style.fan) glow(front.p, 0.41, col, fade * 0.85)
@@ -678,7 +730,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
             a = u * 6.28 + j * 2.4 + age * 11
           return plus(mix(start, front.p, u), d * Math.cos(a), d * Math.sin(a), 0)
         }
-        for (let k = 0; k < 18; k++) line(at(k / 18), at((k + 1) / 18), 0.022, col, fade * 0.76)
+        for (let k = 0; k < 18; k++)
+          line(at(k / 18), at((k + 1) / 18), 0.022, col, fade * 0.76, k === 17 ? 0.001 : 0.022)
       }
     }
     if (style.eagle) eagle(front.p, q.dir, 0.7 + 0.3 * sat(front.d / 1.6), Math.sin(a.age * 25 + 0.45), fade)

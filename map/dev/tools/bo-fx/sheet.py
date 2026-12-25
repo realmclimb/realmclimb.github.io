@@ -59,8 +59,24 @@ def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
 
  if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=89)
 
+def heads():
+ keys=['quick','triple','pierce','charge','bind','rain','eagle']
+ times=[.349,.526,.516,1.324,.437,.488,.977]
+ script=Path('map/dev/tools/bo-fx/client.js').read_text()
+ version=str(time.time())
+ out=Image.new('RGB',(420*4,265*len(keys)))
+ for hour in (12,22):
+  for side in (0,1):
+   for i,(k,t) in enumerate(zip(keys,times)):
+    jpg=ev(script,dict(key=k,t=t,side=side,hour=hour,version=version))
+    img=Image.open(io.BytesIO(base64.b64decode(jpg.split(',')[1])))
+    out.paste(img.resize((420,265),Image.Resampling.LANCZOS),(420*(2*side+(hour==22)),265*i))
+   print('尖頭',hour,side,flush=True)
+ out.save('map/dev/docs/skills020/bo-fx/tips.jpg',quality=92)
 frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712],"triple":[0.349,0.437,0.526],"pierce":[0.42,0.516,0.58],"bind":[0.437,0.554,0.938],"rain":[0.488,0.832,0.987,1.917],"hop":[0.095,0.368,0.43]}
 try:
- for name in sys.argv[1:]:sheet(name,frames[name])
+ for name in sys.argv[1:]:
+  if name=="tips":heads()
+  else:sheet(name,frames[name])
 finally:
  b.close();pw.stop()

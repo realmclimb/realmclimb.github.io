@@ -266,3 +266,42 @@ test('八招命中都要有地面光斑、空中閃光、衝擊環，打斷當�
   }
   fx.dispose()
 })
+test('展翼羽面不共平面，羽根到翼梢透光量不同', () => {
+  for (let tier = 0; tier < 5; tier++) {
+    const f = createBowFX(T, new T.Scene(), { tier })
+    f.start('bowEagle', 1)
+    f.shot(1, { id: 'bowEagle', hit: { i: 0 }, d: 3, x: 0, y: 3, dir: 0 }, pose)
+    f.update(0.075, pose)
+    const g = f.mesh.geometry,
+      { edge, position, ink } = g.attributes
+    const shade = new Set(),
+      depth = new Set(),
+      height = new Set()
+    for (let i = 0; i < (g.drawRange.count / 6) * 4; i++)
+      if (edge.getY(i) >= 5) {
+        shade.add(ink.getW(i))
+        depth.add(position.getZ(i))
+        height.add(position.getY(i))
+      }
+    assert.ok(shade.size >= 4 && depth.size > 30 && height.size > 30)
+    f.dispose()
+  }
+})
+test('直射尖端沿箭軸收成一點，無方形截面', () => {
+  for (const id of bowIds.filter((id) => id !== 'bowRain')) {
+    const f = createBowFX(T, new T.Scene())
+    f.start(id, 1)
+    f.shot(1, { id, hit: { i: 0 }, d: 6, x: 0, y: 6, dir: 0 }, pose)
+    f.update(0.13, pose)
+    const g = f.mesh.geometry,
+      { edge, position } = g.attributes
+    let tips = 0
+    for (let i = 0; i < (g.drawRange.count / 6) * 4; i++)
+      if (Math.abs(edge.getY(i)) === 1 && position.getZ(i) === 6) {
+        assert.ok(Math.abs(edge.getX(i)) < 0.005, id)
+        tips++
+      }
+    assert.ok(tips >= 2, id)
+    f.dispose()
+  }
+})
