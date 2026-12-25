@@ -710,8 +710,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         )
       }
     }
+    // 低、中畫質的細藍箭容易和快射混淆。沿用破甲火花的銅色，保留藍尾與既有筆數。
+    const heavyTip = level <= 1 && style.metal
     if (style.metal) {
-      glow(front.p, 0.38, col, fade * 1.6)
+      glow(front.p, 0.38, heavyTip ? style.impact : col, fade * 1.6)
     }
     if (style.hop) {
       glow(front.p, 0.38, col, fade)
@@ -758,7 +760,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       }
     }
     if (style.eagle) eagle(front.p, q.dir, 0.7 + 0.3 * sat(front.d / 1.6), Math.sin(a.age * 25 + 0.45), fade)
-    if (!a.done) arrow(front.p, v, col, w, fade)
+    if (!a.done) arrow(front.p, v, heavyTip ? style.impact : col, heavyTip ? w * 1.7 : w, fade)
     if (a.age < 0.12 && point(pose.string) && pose.ends?.length === 2 && pose.ends.every(point)) {
       const u = a.age / 0.12
       if (style.quick) glow(pose.string, 0.33, col, 1 - u)
