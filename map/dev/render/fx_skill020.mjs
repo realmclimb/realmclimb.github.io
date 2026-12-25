@@ -224,6 +224,25 @@ const ARC = { hot: 0xffffff, body: 0x3f9bff, deep: 0x0b3a9c } // 崩山斬的大
 /* 選項
    height(x, z) 地面高度｜rocks() 回傳 Promise<[{ geometry, material }]>（Meshy 石塊，原點在中心、單位公尺）｜light() 回傳 { dir, sun, ambient }（場景現在的光）
    body() 主角的根節點（流影步抄殘影用）｜night() 0 白天～1 深夜｜camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
+// 相同細度的拓撲只計算一次。每套特效仍有自己的索引緩衝。
+const grids=new Map()
+function gridIndex(T,n,width=1){
+  const key=n*16+width
+  if(!grids.has(key)){
+    const idx=new Uint16Array(n*width*6)
+    let k=0
+    for(let i=0;i<n;i++)for(let j=0;j<width;j++){
+      const a=i*(width+1)+j,b=a+width+1
+      if(width===1){
+        idx[k++]=a;idx[k++]=a+1;idx[k++]=b;idx[k++]=b;idx[k++]=a+1;idx[k++]=b+1
+      }else{
+        idx[k++]=a;idx[k++]=b;idx[k++]=a+1;idx[k++]=a+1;idx[k++]=b;idx[k++]=b+1
+      }
+    }
+    grids.set(key,idx)
+  }
+  return new T.BufferAttribute(grids.get(key).slice(),1)
+}
 export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, body = null, night = null, tier = 1, who = 'me' } = {}) {
   // 畫質：0 低、1 中、2 高（筆觸更細）、3 超高（動態光、有厚度的塵、火星拖尾）、4 極致（空氣扭曲、壓草、餘燼、更多碎屑、裂縫慢慢冷）
   const low = tier === 0, fine = tier >= 2 ? { FINE: 1 } : {}, rich = tier >= 3, top = tier >= 4
@@ -235,15 +254,17 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   group.name = 'fxSkill020'; group.visible = false; scene.add(group)
   const paint = (vertexShader, fragmentShader, uniforms, extra = {}) => { const m = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation, ...extra }); dead.add(m); return m }
   const add = (g, m, order) => { const o = new T.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; group.add(o); dead.add(g); return o }
-  const sunDir = V().set(-0.4, 0.75, 0.52).normalize(), sunView = V(), rand = (() => { let s = 11; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296 })()
+  const sunDir = V().set(-0.4, 0.75, 0.52).normalize(), sunView = V()
+  let randomState = 11
+  const rand = () => (randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0) / 4294967296
   let clock = 0, busy = 0
   const day = { value: 1 } // 1＝白天、0＝夜裡
 
   // 軌跡：兩條（左右手各一），每格取刀根與刀尖，中間補成弧線
   const SUB = low ? 4 : rich ? 12 : 8, MAX = 26
   const trails = [0, 1].map((k) => {
-    const n = MAX * SUB, g = new T.BufferGeometry(), pos = new T.BufferAttribute(new Float32Array(n * 6), 3).setUsage(T.DynamicDrawUsage), uv = new T.BufferAttribute(new Float32Array(n * 4), 2).setUsage(T.DynamicDrawUsage), idx = []
-    for (let i = 0; i < n - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
+    const n = MAX * SUB, g = new T.BufferGeometry(), pos = new T.BufferAttribute(new Float32Array(n * 6), 3).setUsage(T.DynamicDrawUsage), uv = new T.BufferAttribute(new Float32Array(n * 4), 2).setUsage(T.DynamicDrawUsage)
+    const idx=gridIndex(T,n-1)
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setIndex(idx)
     const u = { hot: { value: C(0xffffff) }, body: { value: C(0xffffff) }, deep: { value: C(0xffffff) }, seed: { value: k * 7.3 }, power: { value: 1 } }
     return { m: add(g, paint(WORLD, TRAIL, u, { defines: { ...fine } }), 6), u, pos, uv, rows: [], life: 0.16, on: false }
@@ -268,8 +289,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // 迴身橫掃的一圈：0 主刀光、1 外緣的細線（留得最久，收勢的餘光）、2 從草面捲起來的風牆（超高以上，讓一圈有高度，不是平的盤子）
   const RN = [72, 110, 150, 200, 240][tier], rings = [{ life: [0.34, 0.36, 0.38, 0.46, 0.52][tier], out: 0, wide: 2.35, dy: 0, grow: 0.10, thin: 0, power: 1 }, ...(tier >= 1 ? [{ life: rich ? 0.80 : 0.55, out: 0.12, wide: 0.95, dy: 0.06, grow: 0.55, thin: 1, power: 0.9 }] : []), ...(rich ? [{ life: top ? 0.80 : 0.66, out: 0.05, wide: 0, dy: 0, grow: 0.75, thin: 0, power: top ? 1.5 : 1.1, wall: top ? 1.45 : 1.1 }] : [])].map((q, k) => {
-    const g = new T.BufferGeometry(), n = RN + 1, attr = (size) => new T.BufferAttribute(new Float32Array(n * 2 * size), size).setUsage(T.DynamicDrawUsage), pos = attr(3), uv = attr(2), side = attr(1), idx = []
-    for (let i = 0; i < RN; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
+    const g = new T.BufferGeometry(), n = RN + 1, attr = (size) => new T.BufferAttribute(new Float32Array(n * 2 * size), size).setUsage(T.DynamicDrawUsage), pos = attr(3), uv = attr(2), side = attr(1)
+    const idx=gridIndex(T,RN)
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
     if (q.wall) g.setAttribute('normal', attr(3))
     const u = { hot: { value: C(LOOK.gsSweep.hot) }, body: { value: C(k === 2 ? 0xa892ff : LOOK.gsSweep.body) }, deep: { value: C(LOOK.gsSweep.deep) }, seed: { value: 2 + k * 5.7 }, power: { value: q.power }, thin: { value: q.thin }, wall: { value: q.wall ? 1 : 0 }, ends: { value: new T.Vector2() } }
@@ -287,8 +308,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   // 地裂
   const LIFE = top ? 4.2 : 3.2, LEN = LOOK.gsCrag.len, END = 6.0, SEG = low ? 36 : 72, ACR = 12, HALF = 1.3
   const crack = (() => {
-    const g = new T.BufferGeometry(), n = (SEG + 1) * (ACR + 1), pos = new T.BufferAttribute(new Float32Array(n * 3), 3), uv = new T.BufferAttribute(new Float32Array(n * 2), 2), side = new T.BufferAttribute(new Float32Array(n), 1), idx = []
-    for (let i = 0; i < SEG; i++) for (let j = 0; j < ACR; j++) { const a = i * (ACR + 1) + j, b = a + ACR + 1; idx.push(a, b, a + 1, a + 1, b, b + 1) }
+    const g = new T.BufferGeometry(), n = (SEG + 1) * (ACR + 1), pos = new T.BufferAttribute(new Float32Array(n * 3), 3), uv = new T.BufferAttribute(new Float32Array(n * 2), 2), side = new T.BufferAttribute(new Float32Array(n), 1)
+    const idx=gridIndex(T,SEG,ACR)
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
     const u = { len: { value: LEN }, grow: { value: 0 }, heat: { value: 0 }, fade: { value: 0 }, seed: { value: 1 }, along: { value: V() }, across: { value: V() }, soil: { value: C(0x8a6844) }, lit: { value: C(0xffffff) }, day }
     const m = add(g, paint(CRACK_V, CRACK_F, u, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 2)
@@ -593,6 +614,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     // 被打斷：還沒揮出去的刀光收掉；已經裂開的地、飛出去的石頭照樣播完
     interrupt() { if (cast?.id === 'twFlow') { flow.interrupt(); for (const q of [lamp, haze, blast]) if (q) q.life = Math.min(q.life, q.t + 0.1); for (let i = late.length - 1; i >= 0; i--) if (late[i].flow) late.splice(i, 1) } if (cast?.id === 'gsSweep') { swept.cut = 0; for (const q of [lamp, haze]) if (q?.spin) q.life = q.t + 0.1; for (let i = late.length - 1; i >= 0; i--) if (late[i].spin) late.splice(i, 1) } cast = null; for (const q of trails) q.on = false },
     reset: clear,
+    restartRandom() { randomState = 11 },
     // 拿起武器就先載石塊，並把每種材質先畫兩格（收成一點，看不見）：著色器現在就編好，第一次施放才不會頓
     warm(rocksToo = true) { if (gone) return; if (rocksToo) needRocks(); if (!rocksToo) flow.warm(); if (!group.visible) { prime = 2; group.visible = true } },
     get live() { return group.visible }, get gone() { return gone }, get ghosts() { return flow.count },

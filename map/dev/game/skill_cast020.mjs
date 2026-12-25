@@ -258,10 +258,17 @@ export function receiver(host, data, now = () => performance.now()) {
     let pool=r.skillPool
     if(pool && pool.root===r.root && pool.mix===r.mix && pool.tier===tier)return pool
     pool?.dispose()
-    const fx=createSkill020(T,host.scene,{height:host.height,camera:host.camera,light:host.light,night:host.night,body:()=>r.root,tier,who:r.peer})
+    // 新進視野就收到施放時，只掛本招的額外特效。基底和法杖批次仍由每個角色各自持有。
+    const opts={height:host.height,camera:host.camera,light:host.light,night:host.night,body:()=>r.root,tier,who:r.peer}
+    let fx=withStaff(original(T,host.scene,opts),T,host.scene,opts)
+    function ensure(id){
+      const wrap=id==='twFlurry'?withFlurry:id==='gsWave'?withWave:id==='gsLunge'?withLunge:null
+      if(wrap&&!fx.supports(id))fx=wrap(fx,T,host.scene,opts)
+      return fx
+    }
     const actions=new Map()
     return r.skillPool={
-      root:r.root,mix:r.mix,tier,fx,
+      root:r.root,mix:r.mix,tier,get fx(){return fx},ensure,
       action(name){
         if(!actions.has(name)){
           const [clip]=clipsOf(T,data,r.root,r.g,r.sex,name)
@@ -287,7 +294,9 @@ export function receiver(host, data, now = () => performance.now()) {
     r.nextCast20 = at + 750 // 共用冷卻一秒，留給網路抖動
     r.lastCast20 = serial
     old?.retire?.()
-    const pool=prepare(r),fx=pool.fx,act=pool.action(G.clip)
+    const pool=prepare(r),fx=pool.ensure(id),act=pool.action(G.clip)
+    // 舊版每次遠端起手都建立獨立亂數序列。本機仍連續取樣。
+    fx.restartRandom()
     if(pool.warmed && pool.warmed<=4){fx.reset();pool.warmed=0}
     if(!act)return
     const clip=act.getClip(),time=R.timing(id,{atkSpeed:1000/arg,castMul:arg/1000})
@@ -409,11 +418,14 @@ export function receiver(host, data, now = () => performance.now()) {
     if(!r.root||!r.mix||r.show20||!['gs','tw','st'].includes(r.armIn))return false
     const pool=prepare(r),id=pool.pending()
     if(id){pool.action(READY[id].clip);return true}
-    // 分開兩格預熱共用材質與法杖幾何，不在同格替一群人建材質。
+    // 遠端只有當前武器可信，不猜副手。切換時只補本武器。
+    if(pool.hand!==r.armIn){pool.hand=r.armIn;pool.warmed=0}
     if(!pool.warmed){
-      pool.fx.warm(false)
+      if(r.armIn==='tw')pool.ensure('twFlurry').warm(false)
+      if(r.armIn==='gs'){pool.ensure('gsWave');pool.ensure('gsLunge').warm(true)}
+      if(r.armIn==='st')pool.fx.primeStaff()
       pool.warmed=1
-    }else if(pool.warmed===2)pool.fx.primeStaff()
+    }
     if(pool.warmed<=4){
       pool.fx.update(1/60,[],r.g.position,r.f)
       pool.warmed++

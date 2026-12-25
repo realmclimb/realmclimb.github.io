@@ -837,3 +837,36 @@ test('遠端空檔逐招預備，收招重用材質，換模型或離線才釋�
   assert.ok(again.fx.gone)
   r.skillPool.dispose();assert.equal(r.skillPool,null)
 })
+
+test('遠端連續崩山斬與原版每次獨立建立的裂紋序列相同，雙手劍不預熱雙刀或法杖',()=>{
+  let now=1000
+  const w=world('gs'),recv=receiver(w.host,data,()=>now)
+  const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'m',x:0,y:0,f:0,anim:{}}
+  recv.prepare(r)
+  const fx=r.skillPool.fx
+  fx.primeStaff=()=>assert.fail('不應預熱法杖')
+  for(let i=0;i<14;i++)recv.prepare(r)
+  assert.ok(!r.skillPool.fx.supports('twFlurry'))
+  const scans=[]
+  for(let i=1;i<=3;i++){
+    recv(r,[1,'v20','gsCrag',i,0,1000],[])
+    const seeds=[]
+    for(let n=0;n<45;n++){
+      assert.ok(r.show20.pose(now))
+      r.mix.update(1/60)
+      r.show20.draw(1/60)
+      now+=1000/60
+    }
+    w.host.scene.traverse(m=>{
+      const u=m.material?.uniforms
+      if(u?.seed && u?.grow && u?.len && u.seed.value)seeds.push(u.seed.value)
+    })
+    assert.ok(seeds.length)
+    scans.push(seeds)
+    r.show20.retire();r.show20=null
+    now+=2000
+  }
+  assert.deepEqual(scans[0],scans[1])
+  assert.deepEqual(scans[0],scans[2])
+  r.skillPool.dispose()
+})

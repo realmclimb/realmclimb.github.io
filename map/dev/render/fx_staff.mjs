@@ -34,15 +34,21 @@ export function withStaff(base,T,scene,opt){
     if(brush.rock)return
     brush.rock=lavaRock(T,tier);scene.add(brush.rock)
   }
-  function vertex(p,c,a){
+  function color(c){
+    let k=palette.get(c)
+    if(!k)palette.set(c,k=new T.Color(c))
+    return k
+  }
+  function vertex(p,c,a){ write(p,color(c),Math.min(1,Math.max(0,a))) }
+  function write(p,k,a){
     if(count===capacity)return // 新招優先，極多目標時只裁掉最舊的尾霧
-    if(!palette.has(c))palette.set(c,new T.Color(c))
-    const k=palette.get(c)
-    pos.setXYZ(count,p.x,p.y,p.z);rgba.setXYZW(count++,k.r,k.g,k.b,Math.min(1,Math.max(0,a)))
+    pos.setXYZ(count,p.x,p.y,p.z);rgba.setXYZW(count++,k.r,k.g,k.b,a)
   }
   function band(a,b,c,d,col,k,end=col,e=k){
-    vertex(a,col,k);vertex(b,col,k);vertex(c,end,e)
-    vertex(c,end,e);vertex(d,end,e);vertex(a,col,k)
+    const startColor=color(col),endColor=end===col?startColor:color(end)
+    k=Math.min(1,Math.max(0,k));e=Math.min(1,Math.max(0,e))
+    write(a,startColor,k);write(b,startColor,k);write(c,endColor,e)
+    write(c,endColor,e);write(d,endColor,e);write(a,startColor,k)
   }
   function streak(a,b,w,col,k,tip=0,end=col,e=0){
     dir.subVectors(b,a);side.crossVectors(dir,eye).normalize()

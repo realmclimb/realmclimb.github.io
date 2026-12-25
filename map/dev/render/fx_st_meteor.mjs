@@ -7,7 +7,29 @@ function rockShape(T,tier){
   if(!templates.has(T))templates.set(T,new Map())
   const cache=templates.get(T)
   if(cache.has(tier))return cache.get(tier)
-  const g=new T.IcosahedronGeometry(1,3+tier*2)
+  // 熔岩 shader 只取 position。從 20 個正三角形細分，不生成用不到的法線、貼圖座標。
+  const hull=new T.IcosahedronGeometry(1,0),src=hull.attributes.position
+  const n=4+tier*2, coords=new Float32Array(20*n*n*9)
+  const phi=(1+Math.sqrt(5))/2
+  const axis=x=>Math.sign(x)*(Math.abs(x)>.7?phi:1)
+  const corner=i=>new T.Vector3(axis(src.getX(i)),axis(src.getY(i)),axis(src.getZ(i)))
+  let offset=0
+  const emit=p=>{p.toArray(coords,offset);offset+=3}
+  for(let k=0;k<src.count;k+=3){
+    const a=corner(k+2),b=corner(k),c=corner(k+1)
+    let prev
+    for(let row=0;row<=n;row++){
+      const left=a.clone().lerp(c,row/n),right=b.clone().lerp(c,row/n),m=n-row,line=[]
+      for(let j=0;j<=m;j++)line.push(left.clone().lerp(right,j/(m||1)).normalize())
+      if(prev)for(let j=0;j<=m;j++){
+        emit(prev[j+1]);emit(line[j]);emit(prev[j])
+        if(j<m){emit(prev[j+1]);emit(line[j+1]);emit(line[j])}
+      }
+      prev=line
+    }
+  }
+  hull.dispose()
+  const g=new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(coords,3))
   const pos=g.attributes.position
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)

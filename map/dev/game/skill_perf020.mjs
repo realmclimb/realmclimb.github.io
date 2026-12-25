@@ -1,3 +1,7 @@
+import {PerformanceObserver} from 'node:perf_hooks'
+const peaks=[],gc=[]
+const obs=new PerformanceObserver(list=>gc.push(...list.getEntries()))
+if(process.env.PROFILE)obs.observe({entryTypes:['gc']})
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -90,14 +94,14 @@ function sample(tier,night){
    for(const r of peers){r.armIn=hand;r.y=0}
    const frames=Math.max(65,Math.ceil((R.NEW[id].cast+.1)*60))
    for(let i=0;i<frames;i++){
-    const cpu=process.env.CPU && process.threadCpuUsage()
+    const cpu=(process.env.CPU || process.env.PROFILE) && process.threadCpuUsage()
     const start=performance.now()
     if(!i){assert.ok(w.C.cast(id),id);assert.ok(peers.every(r=>r.show20?.id===id))}
     frame()
     const elapsed=performance.now()-start
     if(cpu && elapsed>16){
      const u=process.threadCpuUsage(cpu)
-     console.error(tier,night,id,j+1,i,elapsed.toFixed(2),((u.user+u.system)/1000).toFixed(2))
+     if(process.env.PROFILE)peaks.push({tier,night,id,j:j+1,i,start,elapsed,cpu:(u.user+u.system)/1000});else console.error(tier,night,id,j+1,i,elapsed.toFixed(2),((u.user+u.system)/1000).toFixed(2))
     }
     if(!i)startMax[id]=Math.max(startMax[id]||0,elapsed)
     if(!max[id]||elapsed>max[id]){max[id]=elapsed;where[id]=[j+1,i]}
@@ -117,3 +121,12 @@ function sample(tier,night){
 }
 for(const t of process.argv[2]?[+process.argv[2]]:[0,1,2,3,4])
  for(const n of process.argv[3]?[+process.argv[3]]:[0,1])sample(t,n)
+
+if(process.env.PROFILE)setImmediate(()=>{
+ gc.push(...obs.takeRecords())
+ obs.disconnect()
+ for(const p of peaks){
+  p.gc=gc.reduce((sum,g)=>sum+Math.max(0,Math.min(p.start+p.elapsed,g.startTime+g.duration)-Math.max(p.start,g.startTime)),0)
+  console.error(JSON.stringify(p))
+ }
+})
