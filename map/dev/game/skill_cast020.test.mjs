@@ -11,6 +11,7 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_meteor.json',import.meta.url))),'ST_METEOR')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 attachLunge(data,JSON.parse(readFileSync(new URL('../../c/gs_lunge.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
@@ -554,3 +555,51 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
     }
   })
 }
+
+for(const id of Object.keys(READY).filter(id=>R.NEW[id].shape.t==='spot')){
+  test(id+'：落點與收據同步，越界、重送不覆蓋，遠端不結算',()=>{
+    const sent=[], w=world('st',{visual:(...a)=>{sent.push(a);return true}})
+    w.foe.net={id:3,gen:4};w.CB.target=w.foe
+    w.host.hit=(m,dmg,S,h)=>w.C.contact(m,1,h.id)
+    w.C.cast(id);run(w,2)
+    const t=R.NEW[id],at=t.at+(t.delay||0)
+    assert.deepEqual(sent.map(e=>e[2]),[0,3,1])
+    assert.deepEqual(sent[1][3],[0,200])
+    assert.deepEqual(sent[2][3],[[3,4,1,Math.round(at*1000)]])
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    const recv=receiver(w.host,data,()=>1000)
+    recv(r,[1,'v20',...sent[0]],[])
+    const show=r.show20
+    show.pose(1100);show.draw(.1)
+    for(const a of [[0,NaN],[0,10000],[0,50,200],sent[1][3],[0,150]])show.read(3,a,1200)
+    show.pose(1000+t.at*1000+1);show.draw(.016)
+    const mesh=w.host.scene.children.findLast(o=>o.name==='staff-fx')
+    assert.ok(mesh.visible)
+    const pos=mesh.geometry.attributes.position
+    let distance=Infinity
+    for(let j=0;j<mesh.geometry.drawRange.count;j++)
+      distance=Math.min(distance,Math.hypot(pos.getX(j)+600,pos.getZ(j)-548))
+    assert.ok(distance<6)
+    assert.equal(sent.length,3)
+    show.dispose()
+  })
+}
+
+test('隕火：吟唱加速不縮短落下的半秒，落點不追蹤，出手後中斷不撤銷',()=>{
+  for(const hz of [30,60,144]){
+    const w=world('st',{D:()=>({castMul:.8})})
+    w.CB.target=w.foe
+    w.C.cast('meteor')
+    const frame=()=>{w.C.tick(1/hz);if(w.CB.cast)w.C.step(1/hz);w.C.late()}
+    const at=.9*.8+.5
+    for(let i=1;i<=Math.ceil(at*hz)+3;i++){
+      frame()
+      if(i===Math.ceil(.8*hz))w.CB.cast=null
+      assert.equal(w.log.filter(e=>e[0]==='hit').length,Number(i>=Math.ceil(at*hz)))
+    }
+    const other=world('st')
+    other.CB.target=other.foe;other.C.cast('meteor')
+    run(other,1);other.foe.Y=14;run(other,1)
+    assert.ok(!other.log.some(e=>e[0]==='hit'))
+  }
+})
