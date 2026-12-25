@@ -812,3 +812,38 @@ test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高�
   w.C.fx.dispose()
 })
 test('流影步播放片段保留起手兩腳的蒙皮取樣點',()=>{for(const s of 'mf'){const {root,hero}=skeleton(s);assert.equal(clipsOf(T,data,root,hero,s).find(c=>c.name==='TW_FLOW').soles.length,2)}})
+
+test('斷岳斬｜五檔，光刃只在接觸時停三格，地裂晚於刃光收尾',async()=>{
+  const {withStaff}=await import('../render/fx_staff.mjs')
+  const S=R.NEW.gsSever
+  for(let tier=0;tier<5;tier++)for(const hit of [0,1]){
+    const p=new T.Vector3(),scene=new T.Scene(),c={id:'gsSever',t:0,S,time:R.timing('gsSever',{})}
+    let kicks=0
+    const fx=withStaff({update(){},dispose(){},interrupt(){}},T,scene,{tier,height:()=>0,shake(){kicks++}})
+    fx.cue('start',c,null,p,0);fx.interrupt();fx.update(.01,[],p,0)
+    assert.ok(!fx.live)
+    fx.cue('start',c,null,p,0);c.t=c.time.at
+    fx.cue('swing',c,0,p,0)
+    if(hit)fx.staffContact(c.id,{X:600,Y:551})
+    const g=scene.getObjectByName('staff-fx').geometry
+    function step(){
+      fx.update(1/60,[],p,0)
+      const v=g.attributes.position
+      assert.ok(g.drawRange.count<v.count)
+      let front=0
+      for(let j=0;j<g.drawRange.count;j++)if(v.getY(j)>.5)front=Math.max(front,v.getZ(j))
+      return front
+    }
+    const begin=step()
+    for(let i=0;i<3;i++){const r=step();if(hit)assert.equal(r,begin);else assert.ok(r>begin)}
+    const moving=step()
+    assert.ok(moving>begin)
+    if(hit)assert.ok(moving<begin+.52)
+    else assert.ok(moving>4)
+    assert.equal(kicks,hit)
+    for(let i=0;i<40;i++)step()
+    assert.ok(g.drawRange.count>0)
+    for(let i=0;i<45;i++)step()
+    assert.ok(!fx.live);fx.dispose()
+  }
+})
