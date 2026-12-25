@@ -17,7 +17,7 @@ void main(){
 }`
 const fragmentShader=`
 varying vec2 v;
-uniform float mode,age,level,flash;
+uniform float mode,age,level,flash,closeView;
 void main(){
   vec3 rim=vec3(.015,.20,.31), jade=vec3(.046,.93,.69), ice=vec3(.92,1.,.89);
   float a,h,hot;
@@ -60,6 +60,9 @@ void main(){
     rim=vec3(.46,.29,.105);jade=vec3(1.,.84,.56);
     h=.5+.34*p.y; hot=0.;
   }
+  // 逐像素按視深柔化飛刃，保留遠半片、蓄力及貼地揚塵。
+  if(mode>.5 && mode<1.5 && closeView>0.)
+    a*=mix(1.,smoothstep(2.72,4.62,1./gl_FragCoord.w),closeView);
   gl_FragColor=vec4(mix(mix(rim,jade,min(h,1.)),ice,min(hot,1.)),clamp(a,0.,1.));
 }`
 
@@ -69,7 +72,7 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
   scene.add(group)
   function sheet(mode){
     const geometry=new T.PlaneGeometry(1,1,mode===1?24+tier*10:1,mode===1?10+tier*2:1)
-    const uniforms={mode:{value:mode},level:{value:0},age:{value:0},flash:{value:0}}
+    const uniforms={closeView:{value:0},mode:{value:mode},level:{value:0},age:{value:0},flash:{value:0}}
     const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,defines:{DETAIL:tier},
       transparent:true,depthWrite:false,side:T.DoubleSide})
     const mesh=new T.Mesh(geometry,material)
@@ -145,6 +148,8 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
         const {c,q}=flight,G=c.S.shape
         const d=q?q.d:(c.t-c.time.at)*G.speed
         wave.position.copy(origin).addScaledVector(forward,Math.min(G.range,d))
+        const eye=(typeof camera==='function'?camera():camera)?.position
+        wu.closeView.value=eye?1-T.MathUtils.smoothstep(eye.distanceTo(at),3.9,6):0
         wu.age.value=d/G.speed
         wu.level.value=1-T.MathUtils.smoothstep(d,G.range-.75,G.range)
         if(q?.over||d>=G.range)flight=null

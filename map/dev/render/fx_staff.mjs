@@ -156,7 +156,19 @@ export function withStaff(base,T,scene,opt){
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
         if(s.paint===twWhirl)s.blades=blades
+        const begin=count
         if(!s.paint(brush,s,dt))effects.splice(i,1)
+        // 只動本次旋刃寫入的頂點。法杖、殘留的地面特效保留原透明度。
+        if(s.paint===twWhirl){
+          const cam=opt.camera?.()?.position
+          if(cam){
+            const near=1-T.MathUtils.smoothstep(cam.distanceTo(s.floor),3.9,6)
+            if(near>0)for(let j=begin;j<count;j++){
+              const z=(cam.x-pos.getX(j))*eye.x+(cam.y-pos.getY(j))*eye.y+(cam.z-pos.getZ(j))*eye.z
+              rgba.setW(j,rgba.getW(j)*(1-near*(1-T.MathUtils.smoothstep(z,2.72,4.62))))
+            }
+          }
+        }
         s.first=false
       }
       mesh.visible=count>0
