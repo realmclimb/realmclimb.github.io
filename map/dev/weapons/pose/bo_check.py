@@ -50,7 +50,15 @@ def check(src,path,sex,preview=False):
                 if '上臂' in k:up.append(depth)
                 else:hits.append((round(float(t)*60,2),{'劍':'弓','右刀':'弦','左刀':'箭'}.get(k,k),str(part),round(float(depth),1)))
         foot=np.array(steps)
-        slip=np.linalg.norm(np.diff(foot[:,:,[0,2]],axis=0),axis=2).max()*1000
+        move=np.linalg.norm(np.diff(foot[:,:,[0,2]],axis=0),axis=2)*1000
+        if 'landing' in m:
+            # 空中不算支撐。每腳自落地格開始，踝與趾都要釘住。根位移於 .30 秒停止。
+            start=np.repeat(m['landing'],2)
+            slip=move[times[1:,None]>=start].max()
+            planted=np.array(ground)[times>=min(start)]
+            print('落地離地 mm',round(min(planted),2),round(max(planted),2))
+        else:slip=move.max()
+        np.set_printoptions(suppress=True,linewidth=210)
         print(Path(path).stem,sex,hz,len(times),len(hits),np.round([max(wr),min(ground),max(ground),slip,min(z),max(draw),max(up,default=0)],3),hits[:6],flush=True)
         if hits or max(wr)>19.5 or min(z)<=0 or max(draw)>.58 or slip>6:raise SystemExit(1)
 

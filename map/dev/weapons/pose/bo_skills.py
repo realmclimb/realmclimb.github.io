@@ -109,6 +109,22 @@ def build(a,plan):
                                      (27,[.068,-.024,-2]),(32,[.081,.075,13]),(40,[.05,.036,7]),(51,[0,0,0])])
             plant(a,w,down,step)
             E.bend(a,w,'Spine',E.tip(pitch))
+        if plan is PLANS['BO_HOP']:
+            u=min(1,i/21)
+            height=2.08*u*(1-u)
+            down,twist,pitch=curve(i,[(0,[0,0,0]),(5,[.034,11,-8]),(11,[.092,-15,-14]),
+                                      (18,[.042,-1,2]),(21,[.041,4,7]),(25,[.115,8,13]),(36,[0,0,0])])
+            plant(a,w,down,0)
+            E.bend(a,w,'Spine',E.ry(twist)@E.tip(pitch))
+            lift=E.mat(np.eye(3),np.array([0,height,0]))
+            for b in w:w[b]=lift@w[b]
+            for side,n,last,sign in [('L','Left',21,1),('R','Right',23,-1)]:
+                foot=w[n+'Foot']
+                hop=np.sin(np.pi*min(1,i/last))**2
+                tuck=np.array([0,.10*hop,.072*sign*hop])
+                if i<=last:
+                    E.leg(a,w,side,foot[:3,3]+tuck,w[n+'Leg'][:3,3]-w[n+'UpLeg'][:3,3],
+                          E.tip(10*hop)@foot[:3,:3])
         F.append(w)
     return F
 
@@ -131,6 +147,9 @@ PLANS['BO_TRIPLE']=dict(dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]
 
 PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
  (0,'idle'),(10,'nock'),(17,'short'),(26,'full'),(30,'full'),(38,'short'),(51,'idle')])
+
+PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],landing=[21/60,23/60],poses=[
+ (0,'idle'),(8,'nock'),(12,'short'),(18,'full'),(21,'full'),(27,'short'),(36,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
