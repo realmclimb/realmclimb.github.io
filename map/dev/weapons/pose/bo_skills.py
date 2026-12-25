@@ -181,7 +181,7 @@ def build(a,plan):
             E.bend(a,w,'Spine2',E.ry(-turn))
             E.bend(a,w,'RightShoulder',E.ry(-15*r))
         if a.sex=='m' and plan.get('sole'):
-            offset=-.0042 if plan is PLANS['BO_EAGLE'] else -.0044
+            offset=-plan.get('lower',.0042 if plan is PLANS['BO_EAGLE'] else .0044)
             for b in w:w[b]=E.mat(np.eye(3),np.array([0,offset,0]))@w[b]
         F.append(w)
     return F
@@ -194,7 +194,7 @@ def pack(a,plan,parts):
 def export(src,name,path):
     parts=json.loads((HERE.parents[2]/'c/skill020.json').read_text())['parts']
     plan=PLANS[name]
-    j=dict(fps=60,parts=parts,clips={name:{s:pack(setup(src,s),plan,parts) for s in 'mf'}},motion={k:v for k,v in plan.items() if k!='poses'})
+    j=dict(fps=60,parts=parts,clips={name:{s:pack(setup(src,s),plan,parts) for s in 'mf'}},motion={k:v for k,v in plan.items() if k not in ('poses','lower')})
     if 'segments' in plan:
         # 三段使用同一份骨架；按住時的定格可從任意一輪切入 release。
         j['segments']={}
@@ -206,7 +206,7 @@ def export(src,name,path):
 PLANS['BO_QUICK']=dict(sole=True,dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
  (0,'idle'),(9,'nock'),(17,'short'),(25,'fetch'),(33,'nock'),(35,'short'),(39,'full'),(48,'idle')])
 
-PLANS['BO_TRIPLE']=dict(cant=69,sole=True,dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
+PLANS['BO_TRIPLE']=dict(lower=.002,cant=69,sole=True,dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
  (0,'idle'),(10,'nock'),(16,'short'),(18,'full'),(20,'short'),(23,'full'),(25,'short'),(28,'full'),(31,'short'),(42,'idle')])
 
 PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
@@ -229,4 +229,3 @@ PLANS['BO_EAGLE']=dict(cant=32,sole=True,dur=1.30,shots=[.90],nock=[[0,.90]],pos
  (0,'idle'),(12,'nock'),(23,'short'),(34,'snap'),(54,'snap'),(58,'short'),(65,'short'),(78,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
-
