@@ -3,7 +3,7 @@
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
   bowHop: { color: [0.053, 0.96, 0.35], width: 0.118, length: 3.6, hop: true },
-  bowEagle: { color: [1, 0.52, 0.013], length: 3.9, width: 0.18, eagle: true },
+  bowEagle: { color: [1, 0.48, 0.02], length: 3.9, width: 0.114, eagle: true },
   bowRain: { color: [1, 0.62, 0.054], rain: true },
   bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
   bowCharge: { color: [1, 0.284, 0.008], length: 3.85, width: 0.138, charge: true },
@@ -205,31 +205,36 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     const spine = at(0, 0.075, -0.42),
       tail = at(0, -0.09, -0.91)
     ray(tail, spine, 0.091, amber, 1, 0.2)
-    ray(spine, p, 0.146, hot, 1, 0.047)
+    ray(spine, p, 0.119, hot, 1, 0.043)
+    glow(spine, 0.51, gold, 0.83 * alpha)
     ray(at(0, 0.095, -0.19), p, 0.105, hot)
     for (let i = -2; i <= 2; i++)
       ray(tail, at(i * 0.096, -0.14 - 0.044 * Math.abs(i), -1.51 + 0.084 * Math.abs(i)), 0.062, gold)
     for (const s of [-1, 1]) {
       const root = at(s * 0.1, 0.055, -0.36),
-        elbow = at(s * 0.43, 0.22 + beat * 0.09, -0.19)
-      const wrist = at(s * 0.74, 0.32 + beat * 0.2, -0.33)
-      ray(root, elbow, 0.17, gold, 1, 0.097)
+        elbow = at(s * 0.43, 0.3 + beat * 0.09, -0.19)
+      const wrist = at(s * 0.74, 0.48 + beat * 0.2, -0.33)
+      ray(root, elbow, 0.135, gold, 1, 0.089)
       ray(elbow, wrist, 0.104, hot, 1, 0.063)
-      const n = 6 + level
+      const n = 5 + level
       for (let j = 0; j < n; j++) {
         const t = j / (n - 1),
           q = t < 0.55 ? mix(root, elbow, t / 0.55) : mix(elbow, wrist, (t - 0.55) / 0.45)
         const outer = t * t
         const tip = at(
           s * (0.27 + 0.72 * t),
-          -0.09 + 0.58 * outer + beat * 0.34 * t,
-          -1.01 + 0.28 * outer - 0.15 * Math.sin(pi * t),
+          -0.16 + 0.64 * outer + beat * 0.34 * t,
+          -1.13 + 0.38 * outer - 0.18 * Math.sin(pi * t),
         )
         const middle = plus(mix(q, tip, 0.5), 0.065 * x * s * u, 0.125 * u, -0.065 * z * s * u)
-        ray(q, middle, 0.057, amber, 0.94, 0.116)
-        ray(middle, tip, 0.116, gold)
-        ray(q, tip, 0.035, hot, 1)
-        if (level >= 1) ray(q, mix(middle, tip, 0.34), 0.071, hot, 0.85)
+        const curve = (t) => mix(mix(q, middle, t), mix(middle, tip, t), t)
+        for (let k = 0; k < 5; k++)
+          ray(curve(k / 5), curve((k + 1) / 5), 0.052 - 0.009 * k, k < 2 ? amber : gold, 0.99, 0.043 - 0.009 * k)
+        if (level >= 1) {
+          ray(q, curve(0.57), 0.025, hot, 0.91)
+          ray(curve(0.42), tip, 0.081, gold, 0.55)
+        }
+        glow(tip, 0.077, gold, 0.7 * alpha)
       }
       for (let i = 0; i < 2 + level; i++) {
         const t = i / (2 + level)
@@ -527,7 +532,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         d = pose.string
       focus(p, u, style.color)
       if (point(d) && u > 0.23)
-        eagle(plus(p, 0, 0.05, 0.15), Math.atan2(p[0] - d[0], p[2] - d[2]), 0.66 * u, 0.84, u)
+        eagle(plus(p, 0, 0.16, 0.32), Math.atan2(p[0] - d[0], p[2] - d[2]), 0.62 * u, 0.84, u * 0.82)
     }
     if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
       const u = sat(age / S.hold.full)
@@ -537,7 +542,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
-      if (style.charge) {
+      if (style.charge || style.eagle) {
         impact(e, style.color)
         return e.t < 0.36
       }
@@ -555,21 +560,6 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
             0.001,
           )
         }
-      if (style.eagle && e.t < 0.28) {
-        for (let j = 0; j < 12; j++) {
-          const t = e.t / 0.28,
-            a = j * 2.4,
-            r = Math.sqrt(t)
-          line(
-            e.p,
-            plus(e.p, Math.sin(a) * r, Math.cos(a) * r, -r * (0.38 + (j % 3) * 0.31)),
-            0.11,
-            style.color,
-            1 - t,
-            0.001,
-          )
-        }
-      }
       if (style.metal && e.t < 0.32) {
         for (let j = 0; j < 6 + level * 2; j++) {
           const a = j * 2.4,

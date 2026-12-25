@@ -57,9 +57,9 @@ def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
    sheet.paste(img,(j*img.width,row*img.height))
   print(key,hour,side,flush=True)
 
- if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=92)
+ if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=89)
 
-frames={"charge":[0.93,1.208,1.324,1.392]}
+frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046]}
 try:
  for name in sys.argv[1:]:sheet(name,frames[name])
 finally:
