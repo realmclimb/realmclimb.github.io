@@ -49,8 +49,8 @@ void main(){
     if(mode<3.5){
       h=1.-smoothstep(.08,.39,r);
       hot=.75*(1.-smoothstep(.0,.18,r));
-      a=.86*level*(1.-smoothstep(.44,1.,r));
-      rim=vec3(.055,.04,.077);
+      a=level*(.58+.21*h)*(1.-smoothstep(.04,.99,r));
+      rim=vec3(.26,.215,.325);
     }else{
       float l=.13+.83*pow(abs(cos(3.*b+.53+.11*sin(5.*b))),19.);
       float f=r/l;
@@ -85,7 +85,7 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
   }
   const charge=sheet(0), wave=sheet(1), dust=sheet(2), cu=charge.material.uniforms, wu=wave.material.uniforms
   const soil=sheet(3),star=sheet(4)
-  soil.rotation.x=-Math.PI/2;soil.scale.set(5.6,6.1,1);soil.renderOrder=5
+  soil.rotation.x=-Math.PI/2;soil.scale.set(7.2,7.7,1);soil.renderOrder=5
   let beat=-1,hold=0
   const origin=V(), forward=V(), up=V(), right=V(), normal=V(), basis=new T.Matrix4()
   const pulse={at:V(),col:new T.Color(0x63ffcd),k:0,far:3}
@@ -110,8 +110,13 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
       if(!flight||beat>=0&&beat<.052)return
       beat=0
       star.position.set(m.X-600,(m.g?.position.y??origin.y-1.3)+1.15,550-m.Y)
-      hold=flight.q?.d??Math.max(0,(flight.c.t-flight.c.time.at)*flight.c.S.shape.speed)
-      star.position.addScaledVector(forward,-.72)
+      // 規則先以半徑碰到獸身。將筆芯（uv.y=.59）對到受擊面，補回頂點著色器的後掠量。
+      const w=flight.c.S.shape.w
+      const h=T.MathUtils.clamp((star.position.y-origin.y)/w,-1,1)
+      const back=w*(1.1-(1.1-1.24*.41)*Math.sqrt(1-h*h))
+      star.position.addScaledVector(forward,-.42)
+      const at=(star.position.x-origin.x)*forward.x+(star.position.z-origin.z)*forward.z
+      hold=T.MathUtils.clamp(at+back,0,flight.c.S.shape.range)
     },
     cue(name,c,q,at,yaw){
       if(c?.id!=='gsWave')return base.cue(name,c,q,at,yaw)
@@ -172,7 +177,7 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
         const {c,q}=flight,G=c.S.shape
         // 只暫停這一片刃，沿原路追上判定，貫穿多隻時也不疊第二片。
         const now=q?q.d:(c.t-c.time.at)*G.speed
-        const d=now-(now-hold)*freeze
+        const d=beat>=0||freeze>0 ? hold+Math.max(0,now-hold)*(1-freeze) : now
         wave.position.copy(origin).addScaledVector(forward,Math.min(G.range,d))
         wu.age.value=d/G.speed
         wu.level.value=1-T.MathUtils.smoothstep(d,G.range-.75,G.range)
