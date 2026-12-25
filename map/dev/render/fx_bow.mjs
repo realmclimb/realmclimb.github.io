@@ -15,7 +15,7 @@ const styles = {
     metal: true,
     impact: [1, 0.24, 0.009],
   },
-  bowTriple: { color: [0.015, 0.83, 1], length: 4.6, width: 0.091, fan: true, fade: 0.235 },
+  bowTriple: { color: [0.01, 0.79, 1], length: 4.1, width: 0.084, fan: true, fade: 0.255 },
   bowQuick: { color: [0.23, 0.6, 1], length: 2.07, width: 0.097, quick: true },
 }
 export const bowIds = Object.keys(styles)
@@ -411,9 +411,9 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function impact(e, col) {
     const t = e.t,
       fade = sat(1 - t / 0.36),
-      r = (style.quick ? 0.86 : 1.49) * Math.sqrt(t / 0.36)
+      r = (style.quick || style.fan ? 0.86 : 1.49) * Math.sqrt(t / 0.36)
     const p = e.p
-    glow(p, 1.48 * fade, col, 2.2 * fade)
+    glow(p, 1.48 * fade, col, (style.fan ? 0.83 : 2.2) * fade)
     glow(p, 0.45 * fade, col, 3 * fade)
     glow([p[0], height(p[0], p[2]) + 0.048, p[2]], 1.95 * fade, col, 1.45 * fade, true)
     const n = 24 + level * 4
@@ -463,7 +463,14 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   }
   function flight(a, dt) {
     const { q, pose, trail } = a
-    const { color: col, width, length } = style
+    const { width, length } = style,
+      col = style.fan
+        ? [
+            [0.005, 0.43, 0.97],
+            [0.12, 1, 1],
+            [0.005, 0.93, 0.74],
+          ][a.i]
+        : style.color
     const w = width * (style.charge ? 0.48 + 0.52 * a.power : 1)
     a.age += dt
     if (!a.done) {
@@ -471,7 +478,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       const y = style.bind ? pose.tip[1] + (height(q.x, q.y) + 0.145 - pose.tip[1]) * sat(q.d / 3.65) : pose.tip[1]
       const p = mix(pose.tip, [q.x, y, q.y], sat(q.d / 1.35))
       if (style.fan && !q.over) {
-        const spread = (a.i - 1) * 0.24 * Math.sin(pi * sat(q.d / 4))
+        const spread = (a.i - 1) * 0.24 * Math.sin(pi * sat(q.d / 3.44))
         p[0] += spread * Math.cos(q.dir)
         p[2] -= spread * Math.sin(q.dir)
         p[1] -= spread * 0.88
@@ -497,6 +504,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
       }
     }
+    if (style.fan) glow(front.p, 0.41, col, fade * 0.85)
     if (style.quick) {
       glow(front.p, 0.35, col, fade * 0.92)
       const tip = front.p,
@@ -554,7 +562,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
-      if (style.charge || style.eagle || style.quick) {
+      if (style.charge || style.eagle || style.quick || style.fan) {
         impact(e, style.color)
         return e.t < 0.36
       }
@@ -580,9 +588,6 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           line(at(e.t * 2), at(e.t * 3.1), 0.044, style.impact, 1.4 - e.t * 4, 0.005)
         }
       }
-      if (style.fan)
-        for (const s of [-1, 1])
-          line(e.p, plus(e.p, s * 0.35, e.t * 1.8, 0), 0.063, style.color, 1 - e.t / 0.2, 0.001)
       return e.t < e.life && (!style.bind || bind(e))
     })
     pen.flush()

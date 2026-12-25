@@ -49,7 +49,7 @@ from PIL import Image
 def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
  script=Path('map/dev/tools/bo-fx/client.js').read_text()
  version=str(time.time())
- for row,(side,hour) in enumerate(rows):
+ for row,(side,hour) in sorted(enumerate(rows),key=lambda pair:pair[1][1]):
   for j,t in enumerate(times):
    jpg=ev(script,dict(key=key,t=t,side=side,hour=hour,version=version))
    img=Image.open(io.BytesIO(base64.b64decode(jpg.split(',')[1])))
@@ -59,7 +59,7 @@ def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
 
  if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=89)
 
-frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712]}
+frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712],"triple":[0.349,0.437,0.526]}
 try:
  for name in sys.argv[1:]:sheet(name,frames[name])
 finally:
