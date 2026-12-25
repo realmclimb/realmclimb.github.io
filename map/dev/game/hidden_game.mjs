@@ -211,7 +211,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     if (guestTold[id] || !valid()) return
     guestTold[id] = true
     const when = Number.isFinite(until) ? '名額保留到 ' + twTime(until) + '（台灣時間）' : '名額保留 48 小時'
-    say(data.quests[id].title, ['你完成了這個隱藏任務。', '綁定 Google 帳號後才能領取獎勵。' + when + '，期限內沒有綁定，名額會放回去給別人。', '請用『沒玩過登界』的 Google 帳號綁定。如果那個帳號已經有角色，會綁定失敗，這次搶到的任務名額也會不見。'], {
+    say(data.quests[id].title, ['你完成了這個隱藏任務。', '綁定 Google 帳號後才能領取獎勵。' + when + '，期限內沒有綁定，名額會放回去給別人。', '請用「沒玩過登界」的 Google 帳號綁定。如果那個帳號已經有角色，會綁定失敗，這次搶到的任務名額也會不見。'], {
       choices: ['綁定 Google（保留目前角色）', '晚點再說'],
       done: (i) => {
         if (i === 0 && valid()) linkGoogle()

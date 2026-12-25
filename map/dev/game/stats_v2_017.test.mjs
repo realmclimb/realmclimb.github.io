@@ -407,6 +407,15 @@ test('第 9 項：正式網域先清參數（只留登入），試玩選擇器�
 })
 
 // ---------------------------------------------------------------- 第 10 項
+test('千羽只消耗專屬球，等級與能力欄不參與學習判定', () => {
+  const p = page(disk({ rc_grow: grow({ lv: 1, orb: 0 }), [INVKEY]: invWith({ [ORB]: 1 }) }))
+  p.SK_UNLOCK[SENBA] = 99
+  p.SKW2_META[SENBA].req = { str: 99 }
+  assert.equal(p.learnSkill(SENBA), true)
+  assert.equal(learned(p), true)
+  assert.equal(p.learnSkill(SENBA), false)
+})
+
 test('第 10 項：千羽迴信有技能資料與解鎖條件；無普通球有專屬球可學，有普通球沒專屬球拒絕', () => {
   const p = page(disk({ rc_grow: grow({ orb: 0 }), [INVKEY]: invWith({ [ORB]: 1 }) }))
   assert.equal(p.canLearnOrb(SENBA), true)

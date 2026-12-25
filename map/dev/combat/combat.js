@@ -239,7 +239,7 @@ function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.d
 //   1 準備：rc_grow 記 lrn（還沒學會）；2 扣球：背包存檔扣一顆並帶收據 r（背包帳本，見 inventory.mjs trade）；3 確認：學會、清 lrn。
 //   任何一步中斷，讀檔時 v2LearnFix 看背包有沒有收據 r：有＝球已扣，補完學習；沒有＝回復成沒學。所以只會是「未學＋一球」或「已學＋零球」。
 function canLearnOrb(k){const I=window.__inv?.INV,item=SK[k]?.orbItem;
- return !!(item&&SV2&&!skillReadOnly()&&GROW.core&&!GROW.bad&&!GROW.lrn&&skLocked(k)&&I&&skLvOk(k)&&I.count(item)>0)}
+ return !!(item&&SV2&&!skillReadOnly()&&GROW.core&&!GROW.bad&&!GROW.lrn&&skLocked(k)&&I&&(k==='thousand_cranes'||skLvOk(k))&&I.count(item)>0)}
 function v2Learn(k){if(!canLearnOrb(k))return false;
  const I=window.__inv.INV,item=SK[k].orbItem;
  const L={id:k,item,r:'learn:'+k+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
@@ -4854,14 +4854,14 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   other[q.i]={t:'sk',id};localStorage.setItem(key(q.bar),JSON.stringify(other));window.__save?.now('hotbar');return'已放進'+(q.bar?'副武器':'主武器')+'的'+hbWhere(q.i)}
  function old(id,t){const S=R.tuned(id,t>1?tiered(SK[id],t):SK[id],GROW.lv),k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
   return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'。')}}
- // 不在表上的招式，已經擁有才出現
- const extra=()=>[...(SK.thousand_cranes?['thousand_cranes']:[]),...GROW.sk.filter(id=>id!=='thousand_cranes'&&!R.infoOf(id)&&SK[id])].map(id=>{const q=old(id,1),got=!skLocked(id),has=!got&&window.__inv?.INV?.count(SK[id].orbItem)>0;return{id,name:q.name,unique:true,tier:+got,max:1,rare:false,state:got?'got':has?'ready':'locked',need:'',live:true,conds:[],next:null,desc:q.desc,tags:[],slot:slot(id),on:false,
-  stats:[{k:'cd',name:'冷卻',v:String(q.cd),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:got?{kind:'max',text:'已學會'}:has?{kind:canLearnOrb(id)?'go':'off',text:'學習（專屬獨特天賦球 ×1）'}:{kind:'max',text:'需要專屬獨特天賦球'}}});
+ const cooldown=(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut);
+ const extra=()=>[...(SK.thousand_cranes?['thousand_cranes']:[]),...GROW.sk.filter(id=>id!=='thousand_cranes'&&!R.infoOf(id)&&SK[id])].map(id=>{const q=old(id,1),got=!skLocked(id),has=!got&&window.__inv?.INV?.count(SK[id].orbItem)>0;return{id,name:q.name,unique:true,tier:+got,max:1,rare:false,state:got?'got':has?'ready':'short',need:'',live:true,conds:[],next:null,desc:q.desc,tags:[],slot:slot(id),on:false,
+  stats:[{k:'cd',name:'冷卻',v:String(+cooldown(q.cd,q.S).toFixed(1)),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:got?{kind:'max',text:'已學會'}:has?{kind:canLearnOrb(id)?'go':'off',text:'學習（專屬獨特天賦球 ×1）'}:{kind:'max',text:'需要專屬獨特天賦球'}}});
  const SW=W.createSkillWindow(skw,{close:()=>skwToggle(false),drag:(ev,id)=>{ev.preventDefault();hbDragStart(ev,{t:'sk',id},-2)},put:id=>toast(put(id)),swapBar:()=>SW20.swapBar(),
   learn(id){if(skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!live(id))return;if(SK[id]?.orbItem)return learnAndPlace(id);const r=R.advance(grow(),growStats(),id,commit);
    if(r.failed)return toast('存檔失敗，請稍後再試（天賦球沒有扣）');if(!r.ok)return;rca('talent');toast(r.tier>1?'「'+(R.NEW[id]||SK[id]).name+'」升到第 '+r.tier+' 階':'學會「'+(R.NEW[id]||SK[id]).name+'」'+(SK[id]?'：'+put(id):''));hbRender()},
   state(){const L=swap(),on=L?.on||0;return{g:grow(),stats:growStats(),d:D,gear:GEAR,hand:L?L.kind():'sw',old,slot,live,on:EN.on?ENCH[EN.on].id:'',extra:extra(),readOnly:skillReadOnly()||!GROW.core,
-   cooldown:(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut),bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});
+   cooldown,bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});
  {const base=skwToggle;skwToggle=function(open){const shut=skw.hidden;base(open);if(shut&&!skw.hidden)SW.open()}}
  skwRender=function(){if(!skw.hidden)SW.render()};
  {const base=growApply;growApply=function(){base();sync();tuneGrow()}}

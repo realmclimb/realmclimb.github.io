@@ -642,7 +642,7 @@ test('v7：訪客做完任務 → 伺服器回 need_google → 提示「綁定 G
     const tip = E.chats.find((c) => c.opts.choices)
     assert.ok(tip, '有提示對話')
     assert.match(tip.lines.join(''), /綁定 Google 帳號後才能領取獎勵。名額保留到 12 月 23 日 21:10（台灣時間）/)
-    assert.equal(tip.lines.at(-1), '請用『沒玩過登界』的 Google 帳號綁定。如果那個帳號已經有角色，會綁定失敗，這次搶到的任務名額也會不見。')
+    assert.equal(tip.lines.at(-1), '請用「沒玩過登界」的 Google 帳號綁定。如果那個帳號已經有角色，會綁定失敗，這次搶到的任務名額也會不見。')
     assert.deepEqual(tip.opts.choices, ['綁定 Google（保留目前角色）', '晚點再說'])
     tip.opts.done(0)
     assert.equal(clicked, 1, '用設定裡現有的綁定流程')
