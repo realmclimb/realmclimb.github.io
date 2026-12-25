@@ -8,6 +8,7 @@ import { tracks } from '../../animation/weapon_tracks.mjs'
 import { bowstring } from '../../animation/weapon_bow.mjs'
 const T = createRequire(import.meta.url)('three'), [src, name, out, carry, only] = process.argv.slice(2), sex = name[2], info = tracks[name]
 const D = JSON.parse(gunzipSync(readFileSync(`${src}/clips${sex}.json.gz`))), bare = (b) => b.replace('mixamorig', ''), names = D.bones.map(bare), parent = D.parents.map(bare), clip = (n) => D.clips[n].same || n
+const FPS = +(process.env.FPS || 60) // 量幾格一秒（遊戲有人跑 120、144）；FRAMES 仍以 60 格為單位
 const memo = {}, M = (m) => new T.Matrix4().fromArray(m)
 const local = (n) => memo[n] ??= D.clips[n].frames.map((f) => { const w = f.map(M); return names.map((b, i) => { const p = names.indexOf(parent[i]), m = p < 0 ? w[i].clone() : w[p].clone().invert().multiply(w[i]), o = { p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3() }; m.decompose(o.p, o.q, o.s); return o }) })
 const raw = new Int16Array(new Uint8Array(readFileSync(new URL(`../${name}.bin`, import.meta.url))).buffer), width = 34 + 7 * info.gear.length, size = Math.max(...Object.values(info.ranges).map(([a, n]) => a + n + 1)), data = Float32Array.from(raw, (v) => v / 16000)
@@ -27,7 +28,7 @@ function actor() {
   let layers = []
   return (n, from, up = 1) => {
     if (layers.at(-1)?.n !== n) { layers.forEach((l) => (l.out = true)); layers.push({ n, t: from * D.clips[clip(n)].dur, w: layers.length ? 0 : 1, fd: LOOP.test(n) && !/Block/.test(n) ? 0.13 : 0.08 }) }
-    for (const l of layers) { l.w = Math.max(0, Math.min(1, l.w + (l.out ? -1 : 1) / 60 / l.fd)); l.t += (RATE[l.n] || 1) / 60 }
+    for (const l of layers) { l.w = Math.max(0, Math.min(1, l.w + (l.out ? -1 : 1) / FPS / l.fd)); l.t += (RATE[l.n] || 1) / FPS }
     layers = layers.filter((l) => l.w > 0 || !l.out)
     let sum = 0, L
     for (const l of layers) {
@@ -35,8 +36,8 @@ function actor() {
       names.forEach((b, j) => { const a = X[i][j], e = X[i + 1][j], o = B[b], q = a.q.clone().slerp(e.q, f), p = a.p.clone().lerp(e.p, f); if (l === layers[0]) { o.quaternion.copy(q); o.position.copy(p); o.scale.copy(a.s) } else { o.quaternion.slerp(q, l.w / sum); o.position.lerp(p, l.w / sum) } })
     }
     const act = { time: L.time, timeScale: PACE[n] ? 0 : RATE[n] || 1, getClip: () => ({ duration: D.clips[clip(n)].dur }) }
-    hero.position.z += (GO[n] || 0) / 60      // 真的往前走，拄杖的杖尾才會釘在地上；輸出時再扣掉
-    hero.updateMatrixWorld(true); play.body(up, n, act, 1 / 60, hero); const K = play(up, n, act, 1 / 60); hero.updateMatrixWorld(true)
+    hero.position.z += (GO[n] || 0) / FPS      // 真的往前走，拄杖的杖尾才會釘在地上；輸出時再扣掉
+    hero.updateMatrixWorld(true); play.body(up, n, act, 1 / FPS, hero); const K = play(up, n, act, 1 / FPS); hero.updateMatrixWorld(true)
     const z = hero.position.z, m = (o) => o.matrixWorld.toArray().map((v, i) => +(i === 14 ? v - z : v).toFixed(5)); return { W: names.map((b) => m(B[b])), G: objs.map((o) => (o.visible ? m(o) : null)), E: play.entry?.(), K, U: +(L.time / D.clips[clip(n)].dur).toFixed(4) }
   }
 }
@@ -57,13 +58,13 @@ const FLOW = { 平時: [['Idle', 1.5], ['MH_WALK', 1.3], ['MH_RUN', 1.4], ['Idle
 if (process.env.FLOW) for (const [from, steps] of Object.entries(FLOW)) {
   if (process.env.FLOW !== '1' && !process.env.FLOW.split(',').includes(from)) continue
   const go = actor(); let last = null, k = 0
-  for (const [n, sec, a = 1, b = 1] of steps) { const F = last ? [last] : [], c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push((last = go(n, 0, a + ((b - a) * i) / c))); res.push({ from: from + ++k, to: a < b ? '拔 ' + n : a > b ? '收 ' + n : n, F }) }
+  for (const [n, sec, a = 1, b = 1] of steps) { const F = last ? [last] : [], c = Math.round(sec * FPS); for (let i = 1; i <= c; i++) F.push((last = go(n, 0, a + ((b - a) * i) / c))); res.push({ from: from + ++k, to: a < b ? '拔 ' + n : a > b ? '收 ' + n : n, F }) }
 }
 else for (const [from, steps] of S) for (const to of E) {
   if (process.env.FROM && !process.env.FROM.split(',').includes(from)) continue
   if (steps.at(-1)?.[0] === to || (/^急停/.test(from) && to === 'Idle')) continue
-  const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push(go(n, 0, process.env.STOW ? 0 : a + ((b - a) * i) / c)) }
-  if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0, process.env.STOW ? 0 : 1)); res.push({ from, to, F })
+  const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * FPS); for (let i = 1; i <= c; i++) F.push(go(n, 0, process.env.STOW ? 0 : a + ((b - a) * i) / c)) }
+  if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < Math.round((+(process.env.FRAMES || 24) * FPS) / 60); i++) F.push(go(to, 0, process.env.STOW ? 0 : 1)); res.push({ from, to, F })
 }
 if (process.env.LIB) { writeFileSync(out, JSON.stringify({ library: scout.library, seen })); process.exit() }
 writeFileSync(out, JSON.stringify({ names, gear: info.gear, res })); console.log(name, carry === 'carry' ? '扛肩' : '', res.length, '組切換')

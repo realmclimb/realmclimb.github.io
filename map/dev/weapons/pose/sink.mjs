@@ -1,5 +1,6 @@
 // sink.py 的 node 版＋手臂對身體。不需要 C 編譯器，多執行緒。
 // 用法：node sink.mjs 錄影目錄 gsm 輸出.json [--to=…] [--from=…] [--arms] [--native] [--jobs=12]；暫存放 POSE_TMP。環境變數照傳給 cross.mjs
+// FPS=144：用別的格率播放與量測，輸出的格數一律換算成 60 格
 // --native：量錄影原樣（原生片段本身）的手臂對身體，當自然接觸的基準
 import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,7 +15,7 @@ if (isMainThread) {
   await Promise.all(Array.from({ length: Math.min(+O('jobs', 12), jobs.length) }, () => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: { src, name, tmp, arms, native, from: O('from') } }), next = () => (at < jobs.length ? w.postMessage(jobs[at++]) : w.terminate().then(ok)); w.on('message', (m) => { if (m !== 'ready') rows.push(...m); next() }); w.on('error', no) })))
   writeFileSync(out, JSON.stringify(rows)); console.log(name, rows.length, '組 →', out)
 } else {
-  const { src, name, tmp, arms, native, from } = workerData; let F, D0; const add = (row, key, o, i) => { for (const [k, [d, c]] of Object.entries(o)) (row[key][k] ??= []).push([r1(d), c, i]) }
+  const { src, name, tmp, arms, native, from } = workerData; let F, D0; const FPS = +(process.env.FPS || 60), add = (row, key, o, i) => { for (const [k, [d, c]] of Object.entries(o)) (row[key][k] ??= []).push([r1(d), c, i * 60 / FPS]) }
   parentPort.on('message', (to) => {
     if (native) { D0 ??= JSON.parse(gunzipSync(readFileSync(`${src}/clips${name[2]}.json.gz`))); F ??= new Flesh(src, name, D0.bones.map((b) => b.replace('mixamorig', ''))); const row = { from: '原生', to, arm: {} }; D0.clips[to].frames.forEach((f, i) => add(row, 'arm', F.arms(f.map(unit)), i)); return parentPort.postMessage([row]) }
     const file = `${tmp}/x_${name}_${process.pid}_${to || 'flow'}.json`; execFileSync('node', [here('cross.mjs'), src, name, file, '-', ...(to ? [to] : [])], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, ...(from ? { FROM: from } : {}) } }); const D = JSON.parse(readFileSync(file)); rmSync(file); F ??= new Flesh(src, name, D.names)

@@ -1,6 +1,6 @@
 import json,os,shutil,subprocess,sys,numpy as np
 from concurrent.futures import ThreadPoolExecutor
-T='C:/realmclimb/tmp/p15/k2/';BASE='C:/realmclimb/pose15_repo/map/dev';N=12;J=json.load(open(T+'cj.json',encoding='utf8'));nm=[x.replace('mixamorig','') for x in J['names']];F=J['res'][0]['F'][2:]
+T='C:/realmclimb/tmp/q15/L/';BASE='C:/realmclimb/pose15_repo/map/dev';N=12;J=json.load(open(T+'cj.json',encoding='utf8'));nm=[x.replace('mixamorig','') for x in J['names']];F=J['res'][0]['F'][2:]
 U=[x['U'] for x in F];C=[]
 for x in F:m=np.array(x['W'][nm.index('Spine2')],float).reshape(4,4).T[:3,:3];C.append((m/np.linalg.norm(m,axis=0)).T)
 TX=open(BASE+'/animation/weapon_tracks.mjs',encoding='utf8').read();h='export const tracks = ';TR=json.loads(TX[TX.index(h)+len(h):].rstrip().rstrip(';'))['gsf'];A0,AC=TR['ranges']['up:MH_JUDGE'];RAW=np.fromfile(T+'gsf_base.bin','<i2')
@@ -32,18 +32,18 @@ def ev(a):
   i,p=a;d=f'{T}w{i}/map/dev';o=np.array([c@np.array([-p[2],p[0],p[1]])*10 for c in C]);json.dump([[float(np.interp(r/70,U,o[:,k])) for k in range(3)] for r in range(71)],open(f'{T}o{i}.json','w'))
   lag(p,d+'/weapons/gsf.bin');shutil.copy(BASE+'/animation/weapon_tracks.mjs',d+'/animation/')
   subprocess.run(['node',d+'/weapons/pose/gs_nudge.mjs','C:/realmclimb/tmp/src','gsf','up:MH_JUDGE',str(p[3]),str(p[4]),f'@{T}o{i}.json',str(p[5])],check=True,stdout=subprocess.DEVNULL)
-  subprocess.run(['node',d+'/weapons/pose/sink.mjs','C:/realmclimb/tmp/src','gsf',f'{T}s{i}.json','--to=MH_JUDGE','--from=架勢','--arms','--jobs=1'],check=True,stdout=subprocess.DEVNULL,env={**os.environ,'FRAMES':'72'})
+  subprocess.run(['node',d+'/weapons/pose/sink.mjs','C:/realmclimb/tmp/src','gsf',f'{T}s{i}.json','--to=MH_JUDGE','--from=架勢','--arms','--jobs=1'],check=True,stdout=subprocess.DEVNULL,env={**os.environ,'FRAMES':'72','FPS':'240'})
   r=json.load(open(f'{T}s{i}.json',encoding='utf8'))[0];c=0;w={}
   for t in('deep','arm'):
     for k,v in r[t].items():
       if k=='披肩':continue
       for q in v:
-        if q[2]>20:c+=max(0,q[0]-3.5)*(.5 if '掌' in k else 1);w[k]=max(w.get(k,0),q[0])
+        if q[2]>20:c+=max(0,q[0]-3.5)*(.5 if '掌' in k else 1)/4;w[k]=max(w.get(k,0),q[0])
   z=subprocess.run(['node','natone.mjs',d+'/weapons/gsf.bin','gsf','up:MH_JUDGE'],capture_output=True,text=True,encoding='utf8').stdout
   for l in z.splitlines():
     x=l.split(' ');v,lo,hi=map(float,[q.replace('Infinity','inf') for q in x[2:5]]);bad=[q for q in json.loads(x[5]) if q>20]
     if bad:c+=(1+len(bad)*.6)*(1+max(lo-v,v-hi,0)*(20 if abs(v)<3 else .2));w[x[0][0]+x[1]]=len(bad)
-  c+=.02*abs(p[8])+.02*np.abs(p[11:]).sum()+.05*np.abs(p[:3]).sum()+5*max(0,max(r['gear'][0],r['hand'][0])-29);return c,w,round(r['hand'][0],1)
+  c+=.02*abs(p[8])+.02*np.abs(p[11:]).sum()+.03*np.abs(p[:3]).sum()+5*max(0,max(r['gear'][0],r['hand'][0])*4-29-6);return c,w,round(r['hand'][0],1)
 for i in range(N):
   d=f'{T}w{i}/map/dev'
   if not os.path.exists(d):
@@ -53,18 +53,18 @@ for i in range(N):
 os.environ['NODE_PATH']='C:/realmclimb/pose_repo/node_modules'
 import _winapi
 if not os.path.exists(T+'node_modules'):_winapi.CreateJunction('C:/realmclimb/pose_repo/node_modules',T+'node_modules')
-rng=np.random.default_rng(int(sys.argv[2]));mu=np.array(json.load(open(T+'best_leg2.json')));sd=np.array([2,2,2,.006,.015,3.,.005,.01,8,.01,.04,18,18]);best=(1e9,)
+rng=np.random.default_rng(int(sys.argv[2]));mu=np.array([3.5,2,0,.75,.07,0,.698,.757,5,.735,.12,0,0]);sd=np.array([3,3,3,.015,.03,5.,.01,.015,12,.015,.04,15,15]);best=(1e9,)
 with ThreadPoolExecutor(N) as ex:
   for g in range(int(sys.argv[1])):
     P=[mu+sd*rng.normal(size=13) for _ in range(N*2)]
     if g==0:P[0]=mu*1.
     elif g:P[0]=best[1]
-    for p in P:p[3]=np.clip(p[3],.66,.9);p[6]=np.clip(p[6],.66,.88);p[10]=np.clip(p[10],.08,.22);p[8]=np.clip(p[8],-40,40);p[7]=np.clip(p[7],p[6]+.05,.97);p[4]=np.clip(p[4],.05,.25)
+    for p in P:p[3]=np.clip(p[3],.66,.9);p[6]=np.clip(p[6],.66,.88);p[10]=np.clip(p[10],.08,.22);p[8]=np.clip(p[8],-30,8);p[7]=np.clip(p[7],p[6]+.05,.97);p[4]=np.clip(p[4],.05,.25)
     R=[]
     for b in(0,N):R+=list(ex.map(ev,[(i,P[b+i]) for i in range(N)]))
     o=np.argsort([r[0] for r in R])[:6];mu=.5*best[1]+.5*np.mean([P[i] for i in o],0) if g else P[o[0]];sd=.8*sd+.3*np.std([P[i] for i in o],0) if g>2 else sd
     if R[o[0]][0]<best[0]:best=(R[o[0]][0],P[o[0]],R[o[0]][1:])
     print(g,round(best[0],1),best[1].round(3).tolist(),best[2],flush=True)
     json.dump(best[1].tolist(),open(T+'best_leg2.json','w'))
-    if best[0]<2:break
+    if best[0]<1.2:break
 json.dump(best[1].tolist(),open(T+'best_leg2.json','w'))
