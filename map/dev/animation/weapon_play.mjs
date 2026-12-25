@@ -436,6 +436,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   }
   const TWIN_SPIN = (31 * Math.PI) / 180
   let lag = false
+  let spellExit = 0, staffLink = false
   let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
@@ -445,6 +446,9 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (reachBack && key === 'draw') u = reachBack(u)
     const id = key || (p ? 'up' : 'dn') + n
     const pace = twin && action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
+    // 法杖施法片段自帶手臂動作，收招到翻滾間可能先經過一格待機。
+    // 只在這段時間記住施法，避免改到平時起滾。
+    if (clip.both) spellExit = id.startsWith('upST_') ? .08 : Math.max(0, spellExit - dt)
     if (old !== id) {
       if (!first) {
         age = 0
@@ -474,6 +478,12 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         if (twin && !/^up:(MH_A\d|Sword_Block|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id) && /^up:/.test(key) && /^up:/.test(old)) {
           const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : (pace * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
+        }
+        // 重擊後的殘餘轉量若跟著施法疊兩次，杖尾就會掃過大腿。跟著原片段約四格的混合收掉。
+        staffLink = clip.both && ((old === 'up:MH_HV' && id.startsWith('upST_')) || (spellExit > 0 && id === 'up:Dodge_Forward'))
+        if (staffLink) {
+          fade = 1 / 15
+          detour = null
         }
         touch?.handover(shown, last)
         const du = move ?? (id === 'draw' ? 0 : (pace * dt) / span)
@@ -534,6 +544,11 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
       }
       if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
+      // 只限交接時的上臂、前臂，接著照常解握點和腕角。
+      if (staffLink && age <= .18 && (j % 4 === 1 || j % 4 === 2)) {
+        const d = q.angleTo(last[j]), step = dt * 60 * 27 * Math.PI / 180
+        if (d > step) q.slerp(last[j], 1 - step / d)
+      }
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
     })
@@ -621,7 +636,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   play.touch = touch
   play.busy = () => age < fade || !!before_ && before_ < 1
   function resetTwin() { lag = false; way = null; for (const o of outer) { o.x.setScalar(0); o.v.setScalar(0) } }
-  play.reset = () => { first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }
+  play.reset = () => { spellExit = 0; staffLink = false; first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }
   return play
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。

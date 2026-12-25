@@ -141,15 +141,20 @@ const limitSky=wristLimit(T,19.3)
   const puff = { x: 0, v: 0 }, look = (list, f) => { const x = T.MathUtils.clamp(f, 0, 1) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x)); return list[i] + (list[i + 1] - list[i]) * (x - i) }
   // 現在是從哪個狀態切進哪個動作、切進多久（查 detour 用）
   let entry = '', clock = 9, told = '', stride = 0 // stride＝跑到一圈的哪裡
+  // 收招後混合器常先播一格 Sword_Idle。實際上雙臂還在上一招的末姿，
+  // 不能拿待機翻滾的固定中途點，應從當下雙手的位置重選。
+  let waveTail = 0, waveRoll = false
   function note(cmd, dt) {
+    waveTail = clip.sex === 'f' && cmd === 'GS_WAVE' ? .08 : Math.max(0, waveTail - dt)
     clock += dt
     if (cmd === told) return
+    waveRoll = cmd === 'Dodge_Forward' && waveTail > 0
     const from = !spot.edge ? (spot.node === 'front' ? told : spot.node === 'drag' ? 'drag' + Math.floor(stride * 4) : spot.node) : spot.edge === 'lift' ? 'lift' : spot.edge + Math.min(2, Math.floor(spot.x * 3)) // 換邊走到哪一段，姿勢差很多，分開記
     if (told) { entry = from + '>' + cmd; clock = dt; left.copy(veer) }
     told = cmd
   }
   function turn(p, n, action, dt) {
-    if(n==='GS_SKY'||n==='GS_SEVER'||n==='GS_CLEAVE')bindSky(action,n)
+    if(n==='GS_SKY'||n==='GS_SEVER'||n==='GS_CLEAVE'||(clip.sex==='f'&&n==='GS_WAVE'))bindSky(action,n)
     let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
     const name = full(n), goal = p < 1 ? 'front' : name === 'MH_RUN' ? 'drag' : /^(Idle|MH_WALK)$/.test(name) ? 'rest' : 'front', free = p >= 1 && /^(Idle|MH_WALK|MH_RUN)$/.test(name), stand = +(p >= 1 && name === 'Idle')
     open = first ? stand : open + T.MathUtils.clamp(stand - open, -7 * dt, 7 * dt)
@@ -284,7 +289,7 @@ const limitSky=wristLimit(T,19.3)
   // 雙手劍：從當下的姿勢到起手的整條路。中途點由 route.mjs 離線從全部擺好的姿勢裡逐招挑好（clip.via），沒列到的才現場試 WAYS；同一個鍵起點仍有差，所以挑好的那條明顯不合用時改直接過去。
   // 先看有沒有把劍白白多繞、每格平均轉幾度，再看碰不碰身體（擦到一點還能鼓開、有避讓表，繞一大圈救不回來）
   function plan(key, time, { b, c, pose, solid, near, clear, bell, fine, save }) {
-    const leg = key === 'up:' + told ? entry : entry + '|' + key, known = clip.via?.[leg], ways = clip.library || (known !== undefined ? (known ? [known, null] : [null]) : [...WAYS, ...(swing(key) ? [[key, 0.02], [key, 0.14]] : [])]), frames = time * 60, steps = 14, costs = []
+    const leg = key === 'up:' + told ? entry : entry + '|' + key, known = waveRoll ? undefined : clip.via?.[leg], ways = clip.library || (known !== undefined ? (known ? [known, null] : [null]) : [...WAYS, ...(swing(key) ? [[key, 0.02], [key, 0.14]] : [])]), frames = time * 60, steps = 14, costs = []
     const go = (f, mid) => arms.forEach((bone, j) => { if (mid && !(lone && j < 4)) curve(shown[j], c[j], b[j], f, bone.quaternion); else bone.quaternion.slerpQuaternions(shown[j], r.copy(b[j]), f) })
     // 腳底在胸口座標沿「上」方向的高度；戰鬥姿勢胸口前傾約 25 度
     const up = V().set(0, 1, 0).transformDirection(inv), UP = V().set(-0.1, 0.88, -0.42), feet = [bones.LeftFoot, bones.RightFoot].filter(Boolean).map((f) => f.getWorldPosition(V()).applyMatrix4(inv).dot(up)), floor = feet.length ? Math.min(...feet) - 0.15 : -9
@@ -402,6 +407,8 @@ const limitSky=wristLimit(T,19.3)
     const path = clip.detour?.[entry], at = clock * 60, k = Math.floor(at), mm = (n, j) => (path?.[3 * n + j] ?? 0) / 1000, now = (j) => mm(k, j) + (mm(k + 1, j) - mm(k, j)) * (at - k)
     left.multiplyScalar(Math.max(0, 1 - dt / 0.12))
     veer.set(now(0), now(1), now(2)).add(left)
+    // 翻過肩時雙掌一起抬過屈起的大腿，沿胸口的上軸收回，兩端速度都為零。
+    if (waveRoll && clock < .4) veer.y += .08 * Math.sin(Math.PI * clock / .4) ** 2
     const w = 70, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
     puff.v = (puff.v - w * c) * fall; puff.x = fresh ? 0 : Math.max(0, swell + (e + c) * fall)
     veer.y += 0.45 * puff.x; veer.z += 0.89 * puff.x
@@ -443,6 +450,7 @@ const limitSky=wristLimit(T,19.3)
           else way = survey(key, u + (id === 'pivot' ? (soft ? 0.4 : 0.1) : calm(id) ? 0 : ((pace * fade) / span)), fade)
         }
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
+        if (waveRoll) fade = .19
         const du = move ?? (id === 'draw' ? 0 : (pace * dt) / (key === 'dash' ? DASH : span))
         arms.forEach((bone, j) => {
           // 跑攻從段首切入，段首之前沒有資料：照頭一格的走法往回推，不然會以為目標是靜止的，下一格就一次跳兩步
@@ -565,7 +573,7 @@ const limitSky=wristLimit(T,19.3)
     return key
   }
   play.busy = () => age < fade || !!spot.edge
-  play.reset = () => { first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
+  play.reset = () => { waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
   play.body = body
   play.entry = () => entry // 給離線工具對照用
   return play

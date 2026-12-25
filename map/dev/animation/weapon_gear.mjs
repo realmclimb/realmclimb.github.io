@@ -152,6 +152,6 @@ export function assets(T, kind, sex, style = 0) {
     // 手臂與武器的資料後面接著腰腿的資料（只有站姿與跑步前傾有）
     const tail = info.body ? Math.max(...Object.values(info.body).map(([from, n]) => from + n + 1)) * BODY_WIDTH : 0
     if (data.length !== size * width + tail) throw Error('動作資料長度不符')
-    return { objects, data, width, ...info, body: info.body && { at: size * width, ranges: info.body } }
+    return { objects, data, width, ...info, sex, body: info.body && { at: size * width, ranges: info.body } }
   })
 }

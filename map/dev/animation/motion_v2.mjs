@@ -336,6 +336,18 @@ function player(T, root, skin, floor) {
       pose.add(swordArm, 0, -0.86 * open * (1 - close), 0)
       alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
     }
+    // 投擲與舉手片段原本是空手。持劍時整條右臂向外畫弧，劍隨掌心避開腰和額頭。
+    // 以實際出手時間正規化，出手那格已回到原姿勢。
+    if (swordArm && c.sword?.visible && !c.weaponFX && (cast?.id === 'blade' || cast?.id === 'heal')) {
+      const blade = cast.id === 'blade', u = cast.t / cast.S.at
+      const weight = ease(1 - Math.abs(u - (blade ? .64 : .51)) / (blade ? .36 : .32))
+      if (weight) {
+        if (blade) axis.set(-.22, .36, -.52)
+        else axis.set(.16, -.03, 0)
+        const theta = axis.length() * weight
+        swordArm.quaternion.premultiply(spinQ.setFromAxisAngle(axis.normalize(), theta))
+      }
+    }
     // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
     followDash(dt, cast?.id === 'dash' && name === '1H_Melee_Attack_Stab')
     if (roll && hips?.parent) {
