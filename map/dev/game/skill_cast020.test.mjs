@@ -11,6 +11,14 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_bind.json',import.meta.url))),'BO_BIND')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_charge.json',import.meta.url))),'BO_CHARGE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_eagle.json',import.meta.url))),'BO_EAGLE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_hop.json',import.meta.url))),'BO_HOP')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_pierce.json',import.meta.url))),'BO_PIERCE')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_quick.json',import.meta.url))),'BO_QUICK')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_rain.json',import.meta.url))),'BO_RAIN')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_triple.json',import.meta.url))),'BO_TRIPLE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_chain.json',import.meta.url))),'ST_CHAIN')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_thunder.json',import.meta.url))),'ST_THUNDER')
@@ -559,7 +567,7 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
   })
 }
 
-for(const id of Object.keys(READY).filter(id=>R.NEW[id].shape.t==='spot')){
+for(const id of Object.keys(READY).filter(id=>R.NEW[id].wp==='st'&&R.NEW[id].shape.t==='spot')){
   test(id+'：落點與收據同步，越界、重送不覆蓋，遠端不結算',()=>{
     const sent=[], w=world('st',{visual:(...a)=>{sent.push(a);return true}})
     w.foe.net={id:3,gen:4};w.CB.target=w.foe
@@ -696,4 +704,52 @@ test('連鎖的結算同格，四段亮邊相隔三格',()=>{
   for(frame=1;frame<=50;frame++)run(w,1/60)
   assert.deepEqual(hit,[26,26,26,26])
   assert.deepEqual(light,[26,29,32,35])
+})
+
+for(const id of Object.keys(READY).filter(id=>R.NEW[id].wp==='bo')){
+ test(id+' 弓技快捷施放、鎖定、箭數、收據與對端清場',()=>{
+  const sent=[],S=R.NEW[id]
+  const w=world('bo',{visual:(...a)=>!!sent.push(a),cooldown:n=>n*.8})
+  w.host.move=(ds,f)=>{w.host.P.Y+=ds*Math.cos(f)}
+  w.foe.net={gen:2,id:0};w.foe.g=new T.Group();w.CB.target=w.foe
+  w.host.hit=(m,d,s,h)=>w.C.contact(m,1,h.id)
+  assert.equal(world('sw').C.cast(id),false)
+  assert.ok(w.C.cast(id));assert.equal(w.CB.cast.r20.target,w.foe)
+  assert.equal(w.CB.skCd[id],S.cd*.8);assert.equal(w.CB.mp,100-S.mp)
+  if(S.hold){run(w,1.25);assert.equal(w.C.live.hits,0);w.C.release()}
+  run(w,id==='bowRain'?4.8:4)
+  assert.ok(!w.C.live&&!w.C.bow.live)
+  assert.equal(w.C.cast(id),false)
+  assert.ok(sent.length<=3)
+  const rows=sent.find(e=>e[2]===1)[3]
+  assert.deepEqual(rows.map(q=>q[4]),Array.from({length:S.n},(_,i)=>i))
+  if(S.move)assert.deepEqual(sent[1][3],[0,-500])
+  if(id==='bowRain')assert.deepEqual(sent[1][3],[0,200])
+  const {root,hero}=skeleton('f'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'bo',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+  const recv=receiver(w.host,data,()=>1)
+  for(const e of sent)recv(r,[0,'v20',...e],[w.foe])
+  const show=r.show20
+  let seen=false
+  for(let i=0;i<330&&show.pose(1+i*1000/60);i++){
+    show.draw(1/60);seen||=show.fx.live
+  }
+  assert.ok(seen&&!show.fx.live,id)
+  show.dispose()
+  w.C.bow.dispose()
+ })
+}
+
+test('蓄力射短按只中第一隻，滿弦穿一隻，打斷不補箭',()=>{
+  for(const hold of [0,.5,1.2,3,-1]){
+    const w=world('bo'),second={...w.foe,Y:4},third={...w.foe,Y:6}
+    w.host.enemies=()=>[w.foe,second,third]
+    assert.ok(w.C.cast('bowCharge'))
+    run(w,Math.abs(hold))
+    if(hold<0)w.CB.cast=null
+    else w.C.release()
+    run(w,2)
+    assert.equal(w.log.filter(e=>e[0]==='hit').length,hold<0?0:hold>=1.2?2:1)
+    assert.ok(!w.C.bow.live)
+    w.C.bow.dispose()
+  }
 })
