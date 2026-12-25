@@ -4873,11 +4873,12 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
-  const [M,data,tw,ST_NOVA,ST_ICE,ST_THUNDER,ST_BLOOM,wave]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_ice.json?v=5731fabf9b'),loadJSON('c/st_thunder.json?v=52b29fdad2'),loadJSON('c/st_bloom.json?v=7ec085394a'),loadJSON('c/gs_wave.json?v=ef0dff1012')]);
+  const [M,data,tw,ST_NOVA,ST_ICE,ST_THUNDER,ST_BLOOM,ST_METEOR,wave]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_ice.json?v=5731fabf9b'),loadJSON('c/st_thunder.json?v=52b29fdad2'),loadJSON('c/st_bloom.json?v=7ec085394a'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012')]);
   M.attachClip(data,ST_NOVA,'ST_NOVA');
   M.attachClip(data,ST_ICE,'ST_ICE');
   M.attachClip(data,ST_THUNDER,'ST_THUNDER');
   M.attachClip(data,ST_BLOOM,'ST_BLOOM');
+  M.attachClip(data,ST_METEOR,'ST_METEOR');
   M.attachWave(data,wave);
   data.clips.TW_FLURRY=tw.clips.TW_FLURRY;
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};

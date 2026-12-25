@@ -21,6 +21,7 @@ export function attachClip(data, wave, name) {
 }
 const staff = clip => ({clip,gear:['trial-staff'],root:-.5667,tip:.805})
 export const READY = {
+  meteor:staff('ST_METEOR'),
   frostBloom:staff('ST_BLOOM'),
   thunder:staff('ST_THUNDER'),
   iceSpear:staff('ST_ICE'),

@@ -1,9 +1,11 @@
+import { meteor } from './fx_st_meteor.mjs'
+import { lavaRock } from './fx_st_meteor.mjs'
 import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { iceSpear } from './fx_st_ice.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { frostBloom, thunder, iceSpear, nova,}
+const spells = { meteor, frostBloom, thunder, iceSpear, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -13,7 +15,7 @@ export function withStaff(base,T,scene,opt){
     used++
     return v.set(x,y,z)
   }
-  const fx=Object.create(base), effects=[], palette=new Map(), capacity=18000
+  const fx=Object.create(base), effects=[], palette=new Map(), capacity=24576
   const eye=V(), side=V(), dir=V(), light={at:V(),col:new T.Color(),far:4,k:0}
   const permanent=used
   let mesh,pos,rgba,count=0,prime=0
@@ -27,8 +29,10 @@ export function withStaff(base,T,scene,opt){
     mesh.material.forceSinglePass=true
     mesh.name='staff-fx';mesh.renderOrder=19;mesh.frustumCulled=false
     scene.add(mesh)
+    brush.rock=lavaRock(T,tier);scene.add(brush.rock)
   }
   function vertex(p,c,a){
+    if(count===capacity)return // 新招優先，極多目標時只裁掉最舊的尾霧
     if(!palette.has(c))palette.set(c,new T.Color(c))
     const k=palette.get(c)
     pos.setXYZ(count,p.x,p.y,p.z);rgba.setXYZW(count++,k.r,k.g,k.b,Math.min(1,Math.max(0,a)))
@@ -60,7 +64,7 @@ export function withStaff(base,T,scene,opt){
   }
   const identity=new T.Quaternion()
   const brush={eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
-  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false}
+  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
@@ -98,7 +102,8 @@ export function withStaff(base,T,scene,opt){
       if(!mesh)return
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
-      if(prime){prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
+      brush.rock.visible=false
+      if(prime){brush.rock.visible=true;brush.rock.scale.setScalar(0);prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
       for(let i=effects.length-1;i>=0;i--){
         const s=effects[i]
         if(s.age<0||s.first){
@@ -122,6 +127,6 @@ export function withStaff(base,T,scene,opt){
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();if(mesh){scene.remove(mesh);scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }

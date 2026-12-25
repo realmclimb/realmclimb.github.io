@@ -14,6 +14,7 @@ attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.me
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_thunder.json',import.meta.url))),'ST_THUNDER')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_meteor.json',import.meta.url))),'ST_METEOR')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
@@ -574,4 +575,37 @@ test('霜華綻放：16 個目標腳下霜氣隨行，4 秒後消失',()=>{
   assert.ok(Math.abs(m.geometry.attributes.position.getX(0)-7)<1)
   run(w,.25)
   assert.ok(!m.visible)
+})
+
+test('隕火：吟唱加速不縮短落下的半秒，落點不追蹤，出手後中斷不撤銷',()=>{
+  for(const hz of [30,60,144]){
+    const w=world('st',{D:()=>({castMul:.8})})
+    w.CB.target=w.foe
+    w.C.cast('meteor')
+    const frame=()=>{w.C.tick(1/hz);if(w.CB.cast)w.C.step(1/hz);w.C.late()}
+    const at=.9*.8+.5
+    for(let i=1;i<=Math.ceil(at*hz)+3;i++){
+      frame()
+      if(i===Math.ceil(.8*hz))w.CB.cast=null
+      assert.equal(w.log.filter(e=>e[0]==='hit').length,Number(i>=Math.ceil(at*hz)))
+    }
+    const other=world('st')
+    other.CB.target=other.foe;other.C.cast('meteor')
+    run(other,1);other.foe.Y=14;run(other,1)
+    assert.ok(!other.log.some(e=>e[0]==='hit'))
+  }
+})
+
+test('隕火疊上 16 隻野獸的霜氣，不截斷也不超出共用緩衝',()=>{
+  const foes=Array.from({length:16},(_,i)=>({X:i*.1,Y:2,g:new T.Group(),cb:{hp:1,st:'idle'}}))
+  const w=world('st',{grade:()=>4,enemies:()=>foes,hit:(m,d,S,h)=>w.C.contact(m,1,h.id)})
+  w.CB.target=foes[0]
+  w.C.cast('frostBloom');run(w,1.2)
+  w.CB.gcd=0
+  assert.ok(w.C.cast('meteor'))
+  run(w,1.35)
+  const g=w.host.scene.getObjectByName('staff-fx').geometry
+  assert.equal(g.drawRange.count,5364+16*(64+18)*6)
+  assert.ok(w.host.scene.getObjectByName("meteor-rock").visible)
+  assert.ok(g.drawRange.count<g.attributes.position.count)
 })
