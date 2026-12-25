@@ -1,0 +1,108 @@
+"""弓技離線求解。輸入 e112e3bf 只取 Sword_Idle 的 bo{m,f}.json.gz。
+輸出獨立 60 Hz 骨架、搭箭區間與精確放箭秒數，無判定或遊戲接線。
+"""
+from skill_pose import *
+from scipy.optimize import least_squares
+
+PLANS = {}
+HOOK = [-.046,.092,.004,1]
+REST = [.038,.076,0,1]
+
+def setup(src,sex):
+    a=Actor(src,'bo',sex)
+    w=a.W0
+    g=a.d['frames'][0]['gear']
+    a.grips={k:np.linalg.inv(w[b])@ras.unit(ras.M4(g[k])) for k,b in [('trial-bow','LeftHand'),('trial-bag','Spine2')]}
+    a.gear=lambda w:{'trial-bow':w['LeftHand']@a.grips['trial-bow'],'trial-bag':w['Spine2']@a.grips['trial-bag']}
+    return a
+
+def arrow(a,w):
+    bow=a.gear(w)['trial-bow']
+    tail=(w['RightHand']@HOOK)[:3]
+    return bow,tail,(bow@REST)[:3]-tail
+
+def arms(a,pose):
+    if pose=='idle':return a.W0
+    w=E.lean(a,a.W0,-10,2)
+    for joint,angle in [('Spine',-10),('Spine1',-8),('Neck',-13),('Head',13)]:E.bend(a,w,joint,E.rz(angle))
+    # 左手固定弓把與箭台，右手以勾弦點為目標。角度順序照 arm.read。
+    aim=np.array([-.177,.881,.51])
+    tilt=E.rz(47)
+    L=[30,36,-30,32,35,10,-6]
+    R=[15,49,44,99,-58,4,12]
+    out={}
+    for side,start in [('L',L),('R',R)]:
+        left=side=='L'
+        if pose=='fetch' and not left:
+            # 回手取箭時，鎖骨先抬起向後帶，避免把扭角全壓在上臂。
+            base=w.copy()
+            J=json.loads((HERE.parents[2]/f'cc/base_{a.sex}.json').read_text())
+            rest=next(n['rotation'] for n in J['nodes'] if n['name'].endswith('RightArm'))
+            rest=Rotation.from_quat(rest).as_matrix()
+            target=(a.gear(w)['trial-bag']@[0,.093,0,1])[:3]
+            def grab(x,apply=False):
+                y=base.copy()
+                E.bend(a,y,'RightShoulder',Rotation.from_rotvec(x[7:],degrees=True).as_matrix())
+                u,v,h=E.limb(y,dict(zip(a.q0[side],x[:7])),side,a.sex)
+                off=Rotation.from_matrix(rest.T@y['RightShoulder'][:3,:3].T@u[:3,:3])
+                q=off.as_quat(canonical=True)
+                twist=-2*np.degrees(np.arctan2(q[1],q[3]))
+                if apply:return y
+                return np.r_[((h@HOOK)[:3]-target)*160,(x[:7]-[-12,78,15,79,-47,0,0])*.022,
+                             x[7:]*.042,max(0,np.degrees(off.magnitude())-103),max(0,twist-28,-81-twist),max(0,v[0,3]+.18)*24]
+            x=least_squares(grab,[-30,86,-20,69,-30,0,0,0,0,0],
+                            bounds=([-80,0,-120,20,-110,-17,-17,-42,-42,-42],[70,158,105,107,95,17,17,42,42,42]),max_nfev=90).x
+            w=grab(x,True)
+            out[side]=dict(zip(a.q0[side],x))
+            continue
+        def err(x):
+            m,e=fn(x[None])
+            if left:
+                b=m[0]@a.grips['trial-bow']
+                z=np.r_[((b@REST)[:3]-aim)*110,(b[:3,2]-tilt[:,2])*10,(b[:3,1]-tilt[:,1])*9]
+            else:
+                target=aim-[0,0,{'short':.37,'snap':.51,'full':.48,'nock':.25}[pose]]
+                z=((m[0]@HOOK)[:3]-target)*110
+            return np.r_[z,(x-start)*.029]
+        fn=E.wrists(w,side)
+        x=least_squares(err,start,bounds=([-38,-35,-48,12,-100,-18,-18],[85,130,100,110,100,18,18]),max_nfev=70).x
+        out[side]=dict(zip(a.q0[side],x))
+        if left:aim=((fn(x[None])[0][0]@a.grips['trial-bow'])@REST)[:3]
+    return E.put(w,out,a.sex)
+
+def interp(a,frames,t):
+    i=min(len(frames)-2,int(t));f=t-i
+    q,h=frames[i];r,j=frames[i+1]
+    u=np.array(list(q.values()));v=np.array(list(r.values()))
+    v*=np.where((u*v).sum(1)<0,-1,1)[:,None]
+    theta=np.arccos(np.clip((u*v).sum(1),-1,1))
+    b=u*((1-f)*np.sinc((1-f)*theta/np.pi))[:,None]+v*(f*np.sinc(f*theta/np.pi))[:,None]
+    return world(a,dict(zip(q,b)),h+f*(j-h))
+
+def build(a,plan):
+    times,keys=zip(*plan['poses'])
+    poses={p:local(a,arms(a,p)) for p in set(keys)}
+    F=[]
+    for i in range(times[-1]+1):
+        j=max(0,np.searchsorted(times,i)-1)
+        u=(i-times[j])/(times[j+1]-times[j])
+        w=interp(a,[poses[k] for k in keys[j:j+2]],u if 17<=i<=33 else u*u*(3-2*u))
+        F.append(w)
+    return F
+
+def pack(a,plan,parts):
+    rows=[local(a,w) for w in build(a,plan)]
+    enc=lambda q:np.rint(np.array(q)*1e4).astype(int).ravel().tolist()
+    return dict(dur=plan['dur'],hips=enc([h for q,h in rows]),rot=[enc(smooth_quats([q[b] for q,h in rows],0)) for b in parts])
+
+def export(src,name,path):
+    parts=json.loads((HERE.parents[2]/'c/skill020.json').read_text())['parts']
+    plan=PLANS[name]
+    j=dict(fps=60,parts=parts,clips={name:{s:pack(setup(src,s),plan,parts) for s in 'mf'}},motion={k:v for k,v in plan.items() if k!='poses'})
+    Path(path).write_text(json.dumps(j,separators=(',',':'))+'\n')
+
+PLANS['BO_QUICK']=dict(dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
+ (0,'idle'),(9,'nock'),(17,'short'),(25,'fetch'),(33,'nock'),(35,'short'),(39,'full'),(48,'idle')])
+
+if __name__=='__main__':export(*sys.argv[1:])
+
