@@ -2,6 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowTriple: { color: [0.015, 0.83, 1], length: 4.6, width: 0.091, fan: true, fade: 0.235 },
   bowQuick: { color: [0.36, 0.7, 1], length: 1.85, width: 0.095 },
 }
 export const bowIds = Object.keys(styles)
@@ -164,12 +165,18 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (!a.done) {
       if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
       const p = mix(pose.tip, [q.x, pose.tip[1], q.y], sat(q.d / 1.35))
+      if (style.fan && !q.over) {
+        const spread = (a.i - 1) * 0.24 * Math.sin(pi * sat(q.d / 4))
+        p[0] += spread * Math.cos(q.dir)
+        p[2] -= spread * Math.sin(q.dir)
+        p[1] -= spread * 0.88
+      }
       if (!trail.length) trail.push({ p: pose.tip, d: 0 })
       if (q.d > trail.at(-1).d) trail.push({ p, d: q.d })
       while (trail.length > 2 && trail[1].d < q.d - length) trail.shift()
       if (q.over) a.done = age || 1e-9
     }
-    const fade = a.done ? 1 - (age - a.done) / 0.105 : 1
+    const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
     const front = trail.at(-1),
       v = [Math.sin(q.dir), 0, Math.cos(q.dir)]
@@ -200,6 +207,9 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     effects = effects.filter((e) => {
       e.t += dt
       burst(e.p, e.t, style.impact || style.color)
+      if (style.fan)
+        for (const s of [-1, 1])
+          line(e.p, plus(e.p, s * 0.35, e.t * 1.8, 0), 0.063, style.color, 1 - e.t / 0.2, 0.001)
       return e.t < 0.28
     })
     pen.flush()

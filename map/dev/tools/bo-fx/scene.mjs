@@ -1,6 +1,6 @@
 import { createBowFX } from '../../render/fx_bow.mjs'
 import * as R from '../../game/skill_rules.mjs'
-export async function render({ key, frames, n, poses, shots }) {
+export async function render({ key, frames, n: counts, poses, shots }) {
   const T = window.THREE,
     id = 'bow' + key[0].toUpperCase() + key.slice(1)
   const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
@@ -32,6 +32,7 @@ export async function render({ key, frames, n, poses, shots }) {
   scene.add(hero)
   const images = []
   for (let j = 0; j < frames.length; j++) {
+    const n = counts[j]
     const bytes = await (await fetch('/' + j)).arrayBuffer()
     const g = (hero.geometry = new T.BufferGeometry())
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(bytes, 0, n * 3), 3))

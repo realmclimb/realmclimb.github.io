@@ -9,18 +9,19 @@ _,src,key=sys.argv
 a=setup(src,'m')
 m,at=read(a,'c/bo_'+key+'.json')
 frames={
+'triple':[.34,.43,.515],
 'quick':[.29,.34,.43],
 }[key]
 def frame(t):
  w=at(t)
  b,o,d=arrow(a,w)
  return w,dict(tip=(o+.58*E.nz(d)).tolist(),string=o.tolist(),ends=[(b@[0,j*.531,-.1945,1])[:3].tolist() for j in [-1,1]])
-data={}
+data={};vertices=[]
 for j,t in enumerate(frames):
  w,_=frame(t)
  mesh=a.model.build(a.model.fist(w,(1,1)),a.gear(w),items(a,w,m,t)[0])
  data[str(j)]=b''.join(x.astype(tp).tobytes() for x,tp in zip(mesh,['<f4','<f4','<u4']))
-vertices=len(mesh[0])
+ vertices.append(len(mesh[0]))
 def serve(r):
  path=r.request.url.split('http://local/')[-1]
  if path.startswith("js/") and ".." not in path:return r.fulfill(path="../"+path,content_type="text/javascript")
@@ -44,3 +45,4 @@ import base64
 sheet=Image.new('RGB',(3*512,4*320))
 for i,x in enumerate(imgs):sheet.paste(Image.open(io.BytesIO(base64.b64decode(x.split(',')[1]))),(512*(i%3),320*(i//3)))
 sheet.save('dev/docs/skills020/bo-fx/'+key+'.jpg',quality=92)
+

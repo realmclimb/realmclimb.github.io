@@ -5,3 +5,4 @@
 測試在 map/ 執行 `node --test dev/render/fx_bow.test.mjs`。圖用 `python dev/tools/bo-fx/sheet.py ACT quick`，ACT 同弓動作輸入。獨立 Chromium WebGL 場景用正式男角、弓、石板 tex/cobble.jpg、規則和片段。極致，前三欄依時間往右，四列為遊玩角度日、夜及正側近拍日、夜。測試靶只做命中判定，不畫靶。非正式地圖錄影。
 
 - [快射](quick.jpg) 0.29、0.34、0.43 秒，第一箭彈弦、銀白短流線、碎星。第二箭同演出。
+- [三重箭](triple.jpg) .34,.43,.515 秒，青藍三線分開再收攏，命中開叉。
