@@ -67,8 +67,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
   let { data, width, ranges, hold } = clip
   // 獨立技能不改共用武器檔。沿用雙手劍的換握路徑，僅在這個播放器掛上手臂軌。
-  function bindSky(action) {
-    if (ranges['up:GS_SKY']) return
+  function bindSky(action,name) {
+    if (ranges['up:'+name]) return
     const tracks = action?.getClip()?.tracks
     if (!tracks) return
     const arm = ['Left','Right'].flatMap(side=>['Shoulder','Arm','ForeArm','Hand'].map(b=>tracks.find(t=>t.name.replace(/^mixamorig:?/,'')===side+b+'.quaternion')))
@@ -83,8 +83,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       extended.set(clip.grip[0],row+34)
     }
     data=extended
-    ranges={...ranges,'up:GS_SKY':[offset,n-1]}
-    hold={...hold,'up:GS_SKY':[[0,'R']]}
+    ranges={...ranges,['up:'+name]:[offset,n-1]}
+    hold={...hold,['up:'+name]:[[0,'R']]}
   }
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1)
   // 換動作時的交接：記住舊姿勢和目標差多少、差距正在以多快變化，讓差距平順歸零（慣性式），手不會停一下再走
@@ -149,7 +149,7 @@ const limitSky=wristLimit(T,19.3)
     told = cmd
   }
   function turn(p, n, action, dt) {
-    if(n==='GS_SKY')bindSky(action)
+    if(n==='GS_SKY'||n==='GS_SEVER'||n==='GS_CLEAVE')bindSky(action,n)
     let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
     const name = full(n), goal = p < 1 ? 'front' : name === 'MH_RUN' ? 'drag' : /^(Idle|MH_WALK)$/.test(name) ? 'rest' : 'front', free = p >= 1 && /^(Idle|MH_WALK|MH_RUN)$/.test(name), stand = +(p >= 1 && name === 'Idle')
     open = first ? stand : open + T.MathUtils.clamp(stand - open, -7 * dt, 7 * dt)
@@ -519,7 +519,7 @@ const limitSky=wristLimit(T,19.3)
       }
     }
     spare(dt, fresh)
-    if(n==='GS_SKY'){
+    if(n==='GS_SKY'||n==='GS_SEVER'||n==='GS_CLEAVE'){
       if(age<.24){
         const w=Math.sin(Math.PI*Math.min(1,age/.24))**.65
         const free=1-T.MathUtils.smoothstep(join,.18,.94)
