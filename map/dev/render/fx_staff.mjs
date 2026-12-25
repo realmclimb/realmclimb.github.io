@@ -1,0 +1,111 @@
+import { nova } from './fx_st_nova.mjs'
+// 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
+const spells = { nova,}
+export function withStaff(base,T,scene,opt){
+  const tier=opt.tier,tau=Math.PI*2,pool=[]
+  let used=0
+  // 暫存向量只活一格。要留到下格的座標必須另存。
+  function V(x=0,y=0,z=0){
+    const v=pool[used] || (pool[used]=new T.Vector3())
+    used++
+    return v.set(x,y,z)
+  }
+  const fx=Object.create(base), effects=[], palette=new Map(), capacity=18000
+  const eye=V(), side=V(), dir=V(), light={at:V(),col:new T.Color(),far:4,k:0}
+  const permanent=used
+  let mesh,pos,rgba,count=0,prime=0
+  function init(){
+    if(mesh)return
+    const geo=new T.BufferGeometry()
+    pos=new T.BufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage)
+    rgba=new T.BufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage)
+    geo.setAttribute('position',pos);geo.setAttribute('color',rgba)
+    mesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}))
+    mesh.material.forceSinglePass=true
+    mesh.name='staff-fx';mesh.renderOrder=19;mesh.frustumCulled=false
+    scene.add(mesh)
+  }
+  function vertex(p,c,a){
+    if(!palette.has(c))palette.set(c,new T.Color(c))
+    const k=palette.get(c)
+    pos.setXYZ(count,p.x,p.y,p.z);rgba.setXYZW(count++,k.r,k.g,k.b,Math.min(1,Math.max(0,a)))
+  }
+  function band(a,b,c,d,col,k,end=col,e=k){
+    vertex(a,col,k);vertex(b,col,k);vertex(c,end,e)
+    vertex(c,end,e);vertex(d,end,e);vertex(a,col,k)
+  }
+  function streak(a,b,w,col,k,tip=0,end=col,e=0){
+    dir.subVectors(b,a);side.crossVectors(dir,eye).normalize()
+    band(V().copy(a).addScaledVector(side,w),V().copy(a).addScaledVector(side,-w),
+         V().copy(b).addScaledVector(side,-tip),V().copy(b).addScaledVector(side,tip),col,k,end,e)
+  }
+  const polar=(p,r,a,y=0)=>V(p.x+r*Math.sin(a),p.y+y,p.z+r*Math.cos(a))
+  function ring(p,r,w,col,k,y=0){
+    const n=32+8*tier
+    for(let i=0;i<n;i++){
+      const a=tau*i/n,b=tau*(i+1)/n
+      band(polar(p,r,a,y),polar(p,r,b,y),polar(p,r-w,b,y),polar(p,r-w,a,y),col,k,col,0)
+    }
+  }
+  function flash(p,w,col,k){
+    for(let i=0;i<4;i++){
+      const a=tau*i/4
+      const v=V(Math.cos(a),Math.sin(a),0).applyQuaternion(opt.camera?.()?.quaternion||identity)
+      const q=V().copy(p).addScaledVector(v,w)
+      streak(p,q,w*.32,col,k*.64);streak(p,q,w*.075,0xffffff,k)
+    }
+  }
+  const identity=new T.Quaternion()
+  const brush={tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
+  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false}
+  Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
+  return Object.assign(fx,{
+    supports:id=>Object.hasOwn(spells,id)||base.supports(id),
+    primeStaff(){if(!base.gone){init();prime=2}},
+    cue(name,c,d,p,yaw){
+      if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
+      if(base.gone)return false
+      if(name==='start'){
+        init()
+        effects.push({c,p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
+      }
+      const s=effects.find(x=>x.c===c)
+      if(!s)return false
+      if(name==='swing'){
+        s.age=Math.max(0,c.t-c.time.at);s.first=true;s.p.copy(p);s.yaw=yaw
+        opt.sound?.('gust',.8,1.2)
+      }
+      return true
+    },
+    update(dt,blades,p,yaw){
+      base.update(dt,blades,p,yaw)
+      if(!mesh)return
+      used=permanent;count=light.k=0
+      eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
+      if(prime){prime--;vertex(eye,0,0);vertex(eye,0,0);vertex(eye,0,0)}
+      for(let i=effects.length-1;i>=0;i--){
+        const s=effects[i]
+        if(s.age<0||s.first){
+          if(blades?.[0]?.tip && blades[0].tip.distanceToSquared(p)<12)s.tip.copy(blades[0].tip)
+          else s.tip.copy(p).y+=1.5
+          s.yaw=yaw;s.p.copy(p)
+        }else s.age+=dt
+        if(!s.paint(brush,s,dt))effects.splice(i,1)
+        s.first=false
+      }
+      mesh.visible=count>0
+      mesh.geometry.setDrawRange(0,count)
+      if(count)for(const a of [pos,rgba]){
+        if(a.addUpdateRange){a.clearUpdateRanges();a.addUpdateRange(0,count*a.itemSize)}
+        else a.updateRange.count=count*a.itemSize
+        a.needsUpdate=true
+      }
+    },
+    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].age<0)effects.splice(i,1)
+      if(!effects.length)clear()
+      base.interrupt()
+    },
+    reset(){clear();base.reset()},
+    dispose(){clear();if(mesh){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+  })
+}

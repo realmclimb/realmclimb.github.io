@@ -1,23 +1,27 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
-// 目前開放：崩山斬、交叉斬、迴身橫掃、亂舞、破空巨刃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+// 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+import { withStaff } from '../render/fx_staff.mjs'
 import { withWave } from "../render/fx_gs_wave.mjs"
 import * as R from './skill_rules.mjs'
 import { withFlurry } from '../render/fx_tw_flurry.mjs'
 import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 
-const createSkill020 = (T, scene, opts) => withWave(withFlurry(original(T,scene,opts),T,scene,opts),T,scene,opts)
+const createSkill020 = (T, scene, opts) => withStaff(withWave(withFlurry(original(T,scene,opts),T,scene,opts),T,scene,opts),T,scene,opts)
 // 原始片段保留 1.45 秒；只在播放器末端複製末格，供混合淡出。
-export function attachWave(data, wave) {
-  if (wave.fps !== data.fps || wave.parts.join() !== data.parts.join()) throw Error('GS_WAVE 骨架版本不合')
-  const all = data.clips.GS_WAVE = {}
+export const attachWave = (data,wave) => attachClip(data,wave,'GS_WAVE')
+export function attachClip(data, wave, name) {
+  if (wave.fps !== data.fps || wave.parts.join() !== data.parts.join()) throw Error(name+' 骨架版本不合')
+  const all = data.clips[name] = {}
   for (const sex of 'mf') {
-    const src = wave.clips.GS_WAVE[sex], n = Math.ceil(data.fps * .15)
+    const src = wave.clips[name][sex], n = Math.ceil(data.fps * .15)
     const pad = (v,k) => v.concat(...Array(n).fill(v.slice(-k)))
     all[sex] = { ...src, dur:src.dur+n/data.fps, hips:pad(src.hips,3), rot:src.rot.map(r=>pad(r,4)) }
   }
   return data
 }
-export const READY = { gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+const staff = clip => ({clip,gear:['trial-staff'],root:-.5667,tip:.805})
+export const READY = {
+  nova:staff('ST_NOVA'), gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -143,7 +147,7 @@ export function createCaster(host, data) {
     if (host.draw(id)) return true
     const name = clip(id); if (!name) return false
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
-    P.head = host.aim(S.shape.len || S.shape.range || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
@@ -174,7 +178,8 @@ export function createCaster(host, data) {
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    const hand = host.hand(); if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
+    const hand = host.hand(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
@@ -208,12 +213,12 @@ export function receiver(host, data, now = () => performance.now()) {
     const clip = clips.get(r.root).find(q => q.name === G.clip)
     if (!clip) return
     old?.dispose()
-    const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg })
+    const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg, castMul: arg / 1000 })
     const c = { id, S, time, t: 0, over: false }
     const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
-    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag' ? 7 : 5)
+    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag' ? 7 : S.wp==='st' ? (S.shape.range||S.shape.dist||0)+(S.shape.r||0)+2 : 5)
     r.show20 = {
       id, serial, fx, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
