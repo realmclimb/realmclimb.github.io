@@ -29,3 +29,16 @@ test('地面、平板、騰空、游泳及另一層橋面不啟動坡面 IK', ()
   for (const player of [{ ...p, onG: false }, { ...p, swim: true }, { ...p, y: 5 }])
     assert.equal(sample(player, (_, Y) => 8 + (Y-550)*.6, 0), undefined)
 })
+
+test('正式頁把斜板平面交給鞋底求解，不採較高的踏階網格', async () => {
+  const {readFile}=await import('node:fs/promises')
+  const page=await readFile(new URL('../../../index.html',import.meta.url),'utf8')
+  assert.match(page,/window\.__mpHost=\{[^\n]*\bstairPlane\b/)
+  const source=page.slice(page.indexOf('const rampPlanes='),page.indexOf('function heroSoleAt('))
+  const w={x:510,y:294,c:0,s:1,hw:1,hl:2,ta:6,tb:9}
+  const resolve=Function('CELL','walkCell',source+'\nreturn stairPlane')(10,()=>({wk:[w]}))
+  const plane=resolve({X:510,Y:294,y:7.538})
+  near(plane(-90,256),7.5)
+  near(plane(-90,257),6.75)
+  assert.equal(resolve({X:510,Y:294,y:6}),undefined)
+})

@@ -11683,6 +11683,20 @@ function soleGround(x,z){
   G[k+NX+1]*(u+v-1)+G[k+1]*(1-v)+G[k+NX]*(1-u)
 }
 // 一幀只找一次腳下的斜板，兩層足部動畫共用。走在板下仍照地形取樣。
+// 樓梯承重點用腳下斜板本身。沿行進方向抽樣會在踏階網格較高時誤鎖另一批鞋底頂點。
+const rampPlanes=new WeakMap()
+function stairPlane(p){
+ const i=Math.floor(p.X/CELL),j=Math.floor(p.Y/CELL)
+ for(const w of walkCell(i,j,i*1000+j).wk){
+  if(w.ta===undefined||w.ta===w.tb||w.hl<=0)continue
+  const x=p.X-w.x,y=p.Y-w.y,u=x*w.c+y*w.s
+  if(Math.abs(u)>w.hl||Math.abs(y*w.c-x*w.s)>w.hw)continue
+  const grade=(w.tb-w.ta)/(2*w.hl)
+  if(Math.abs(w.ta+(u+w.hl)*grade-p.y)>.05)continue
+  if(!rampPlanes.has(w))rampPlanes.set(w,(x,z)=>w.ta+((x+600-w.x)*w.c+(550-z-w.y)*w.s+w.hl)*grade)
+  return rampPlanes.get(w)
+ }
+}
 function heroSoleAt(p){
  if(p.onG&&!p.swim){
   const i=Math.floor(p.X/CELL),j=Math.floor(p.Y/CELL),wk=walkCell(i,j,i*1000+j).wk
@@ -15053,7 +15067,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  if(CCMODE)msg('準備創角…');else msg('準備近景與角色…')   /* 12-15 創角：等主角載好、面板就緒才拿掉載入畫面 */
  window.__ok=true;window.__dbg={WALK,soleGround,bankStream,get sig(){return {SIGL,FARL}},solidAt,gridH,cam,FCULL,fogCull,drawMinimap,mmRegionLabels,get qProbe(){return {...QPROBE,ms:QPROBE.ms.length,finished:qFinished,preference}},get ringMats(){return ringMats},get guard(){return guard},sun,heroDie,get quality(){return QN},lookSet,get qM(){return [qMX,qMY]},get CCH(){return CCH},get CCM(){return CCM},ccmEnter,get camTZ(){return camTZ},get heroRoot(){return heroRoot},heroSet,lookSet,tryMove,PLACE,whoBlocks:(X,Y)=>{const y=walkTop(X,Y,999);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL))||[];return {y,g:gridH(X,Y),c:a.filter(c=>!(y>=c.top-.3)&&(c.circle?Math.hypot(X-c.x,Y-c.y)<c.r+PR:Math.abs((X-c.x)*c.c+(Y-c.y)*c.s)<c.hl+PR&&Math.abs(-(X-c.x)*c.s+(Y-c.y)*c.c)<c.hw+PR)).map(c=>({x:c.x|0,y:c.y|0,r:c.r,hl:c.hl,hw:c.hw,top:c.top,bot:c.bot}))}},P,cam,renderer,scene,camera,setTide,teleport,walkTop,waterAt,gridH,ROUTES,plen,toggleOver,checkRoute,MOBS,blocked,keys,ROPES,useRope,hero,s1M,TREES,COLS,CELL,treeGeo,treeHit,treeBlocked,scene,COVER,cvM,CB,M1H,MOBCB,SK,cbPress,cbSpawnWolves,tryAttack,tryHeavy,tryDodge,releaseHeavy,trySkill,lockToggle,get heroActs(){return heroActs},get heroCur(){return heroCur},get hero(){return hero},pickTarget,heroPlayCB};
  /* 12-15 多人連線＋雲端存檔（mp/mp.js）用的接口：遠端位置只讀，本機推擠走 tryMove */
- window.__mpHost={actorLife,remoteLife,get ambientId(){return life?.id||0},get ambientPacket(){return P.climb?7:life?.packet||0},get weaponTrial(){return weaponTrial},setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,prepareRun,localStride,LOWER,WALK_RATE,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get heavyClip(){return M1H.heavy.clip},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
+ window.__mpHost={actorLife,remoteLife,get ambientId(){return life?.id||0},get ambientPacket(){return P.climb?7:life?.packet||0},get weaponTrial(){return weaponTrial},setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,stairPlane,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,prepareRun,localStride,LOWER,WALK_RATE,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get heavyClip(){return M1H.heavy.clip},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
  function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt,MANUAL);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);bossPrint.value.w=Math.max(0,bossPrint.value.w-gdt*1.7);motion?.wildlife.show(MOBS,P,gdt,soleGround,R,bossStage,dt);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
