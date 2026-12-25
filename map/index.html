@@ -13057,7 +13057,7 @@ function toggleMm(){
  document.getElementById('bMm').textContent=big?'縮小':'放大';
  document.getElementById('bLeg').hidden=!big
 }
-function teleport(X,Y,same){if(!same)swapDrop();/* 瞬身、原地重算不算離開，預約的換手留著 */resetWaterPick();motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
+function teleport(X,Y,same){if(!same){swapDrop();if(CB.cast?.r20){CB.cast=null;CB.hop=CB.visYaw=0;afterAction()}}/* 瞬身、原地重算不算離開，預約的換手留著 */resetWaterPick();motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
  for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;P.y=walkTop(P.X,P.Y,999)}}
 
 // ===================== UI =====================

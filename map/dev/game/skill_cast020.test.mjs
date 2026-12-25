@@ -1170,3 +1170,29 @@ test('斷岳斬｜五檔，光刃只在接觸時停三格，地裂晚於刃光�
     assert.ok(!fx.live);fx.dispose()
   }
 })
+
+test('每招在死亡、傳送、換手、斷線、切頁時只付一次，恢復後沒有殘留',()=>{
+ const tp=readFileSync(new URL('../../index.html',import.meta.url),'utf8').match(/function teleport\(X,Y,same\)\{[\s\S]*?\n[^\n]*?\}\}/)[0]
+ const jump=new Function('CB','P','afterAction',`const swapDrop=()=>{},resetWaterPick=swapDrop,motion=null,jam={},heroContact=null,CL=x=>x,walkTop=()=>0,blocked=()=>false;${tp};teleport(630,410)`)
+ for(const stage of ['start','middle'])for(const id of Object.keys(READY))for(const cause of ['death','teleport','swap','disconnect','resume']){
+  const S=R.NEW[id],w=world(S.wp,{D:()=>({atkSpeed:1,castMul:1}),visual:()=>true,move(l){this.P.Y+=l}})
+  const {host,C,CB,foe}=w
+  foe.net={id:101,gen:1}; CB.target=foe
+  assert.ok(C.cast(id),id)
+  run(w,stage==='start'?.1:Math.max(1,Math.floor(CB.cast.r20.time.cast*60*.6))/60)
+  const n=id+' '+cause+' '+stage,cd=R.cdOf(id,1)
+  assert.ok(CB.cast,n)
+  if(cause==='death'){CB.dead=true;CB.cast=null}
+  if(cause==='teleport')jump(CB,host.P,host.done)
+  if(cause==='swap')host.hand=()=> 'sw'
+  if(cause==='disconnect'){host.visual=()=>false;run(w,.15);host.visual=()=>true}
+  if(cause==='resume'){C.release();C.tick(.05);if(CB.cast)C.step(.05);C.late()}
+  run(w,1/60)
+  if(['death','swap','teleport'].includes(cause))assert.ok(!CB.cast&&!C.live,n)
+  run(w,7)
+  assert.ok(!CB.cast&&!C.live&&!C.bow?.live&&!C.fx.live,n)
+  assert.equal(CB.mp,100-S.mp,n)
+  assert.equal(CB.skCd[id],cd,n)
+  C.fx.dispose()
+ }
+})
