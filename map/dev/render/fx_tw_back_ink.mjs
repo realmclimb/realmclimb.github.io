@@ -25,19 +25,13 @@ void main(){
     c.rgb=mix(c.rgb,vec3(1.,.96,1.),hot);
     c.a*=(1.-smoothstep(.28,1.,d))*(1.-smoothstep(.78,1.,m.x));
   }else if(m.z>11.5){
-    // 主筆連續，墨緣、飛白與撕尾取自同一張筆刷圖集。
-    float x=m.x,y=m.y*2.-1.;
-    vec4 b=inkLong(vec2(.1+.88*x,m.y),1.);
-    float d=abs(y+.046*sin(19.*x)+.03*b.g);
-    float split=smoothstep(.65,1.,x);
-    float edge=.83+.13*b.a+.04*b.g;
-    float ridge=1.-smoothstep(.19,.71,d);
-    c.rgb=mix(vec3(.004,.001,.013),vec3(.21,.018,.43),ridge*(.65+.35*b.g));
-    c.rgb+=vec3(.57,.23,.72)*(1.-smoothstep(.02,.18,d))*(.72+.28*b.r);
-    c.a*=(1.-smoothstep(edge-.14,edge,d))*mix(1.,b.a,split);
+    // 只取長筆觸的覆蓋率，讓石板從乾筆缺口透出，不沿筆寬打光。
+    vec2 q=vec2(pow(clamp(m.x,0.,1.),1.19),m.y);
+    c.a*=inkLong(q,2.).a;
   }else if(m.z>=0.){
     vec2 q=vec2(pow(clamp(m.x,0.,1.),1.45),m.y);
-    vec4 b=m.z<4.?inkLong(q,m.z):inkChip(q,m.z-4.);
+    // 插值誤差會讓偶數碎片跨回上一列，先還原整數格號。
+    vec4 b=m.z<4.?inkLong(q,m.z):inkChip(q,floor(m.z+.5)-4.);
     vec4 s=inkTone(b,vec3(.98,.78,1.),vec3(.58,.105,.92),vec3(.054,.009,.102));
     c.rgb*=s.rgb;
     c.a*=s.a;
@@ -163,14 +157,13 @@ export function paintBack(B,s){
         Math.sin(Math.PI*u)*(radius+offset+.16*Math.sin(2*Math.PI*u)))
       const opacity=1-ease((blink-.105)/.245)
       const arc=u=>head-(head-tail)*u
-      brush(u=>path(arc(u),0),.294,opacity,12,white,true,56)
-      for(const i of [-1,1]){
-        brush(u=>path(arc(.54*u+.46),i*(.17+.2*u)),.105,opacity,1+i,dark,true,20)
-        brush(u=>path(arc(.7*u+.3),i*(.16+.09*u)),.039,opacity*power,2,iris,true,24)
-      }
-      for(let i=0;i<17;i++){
-        const q=path(tail+(head-tail)*(i+.5)/17,.55*noise(i))
-        fleck(floor(q,.11+.51*Math.abs(noise(i+1))),.44+.53*noise(i),.16+.16*Math.abs(noise(i)),.071,i,opacity,dark)
+      brush(u=>path(arc(u),0),.294,opacity,12,0x05030b,true,56)
+      // 負偏移始終朝弧內。只有靠怪物的側緣留紫，筆尾散成貼地的斷墨。
+      brush(u=>path(arc(u),-.19),.034,opacity*power,1,iris,true,48)
+      for(let i=0;i<5;i++){
+        const start=.53+.072*i,span=.19+.065*noise(i)
+        const fragment=u=>path(arc(start+span*u),(i%2?-1:1)*(.14+.11*u+.048*i))
+        brush(fragment,.062+.032*Math.abs(noise(i)),opacity,12,dark,true,13)
       }
     }
   }
