@@ -3,24 +3,40 @@ function rubble({V,polar,band,vertex,tier,ground},s,t,front,moon){
   const {yaw,p}=s,N=30+6*tier,side=yaw+Math.PI/2
   const shade=moon>.5?[0x473c39,0x785949,0x977665]:[0x59372b,0x986a50,0xd4ac7e]
   const dry=Math.max(0,Math.min(1,(1.32-t)/.48))
+  // 延用裂天劍的暗縫、內壁和窄綠芯。母縫兩端收尖，支縫從母縫內延伸。
+  const noise=i=>Math.sin(i*13.7+3)*Math.sin(i*7.1+.4)
+  function banks(m,b,w,a,i){
+    const offset=x=>polar(m,x*w,b)
+    return {l:offset(1+.52*noise(i+3)),h:offset(-.9-.61*noise(i+6)),m,
+      g:offset(.23+.15*noise(i+1)),a}
+  }
+  function join(q,r){
+    if(!q||!(q.a||r.a)||Math.abs(q.m.y-r.m.y)>.38)return
+    band(q.l,q.h,r.h,r.l,0x030201,q.a,0x030201,r.a)
+    band(q.l,q.m,r.m,r.l,0x241004,.33*q.a,0x140902,.08*r.a)
+    band(q.m,q.g,r.g,r.m,0x75ffd5,.94*q.a,0x12bc96,.9*r.a)
+  }
   let prev
   for(let i=0;i<=N;i++){
     const u=2*i/N-1,k=Math.sqrt(1-u*u),x=u*3.85
     const d=3.04-.8*u*u+.116*Math.sin(i*17)+.067*Math.cos(i*9)
     const m=polar(p,d,yaw);m.x+=Math.sin(side)*x;m.z+=Math.cos(side)*x
-    m.y=(ground?.(m.x,m.z)??p.y)+.035
+    m.y=(ground?.(m.x,m.z)??p.y)+.047
     const a=dry*k*Math.max(0,Math.min(1,(front-Math.hypot(x,d))/.6))
-    const w=a*(.058+.03*Math.sin(13*i))
-    const row=[polar(m,w,yaw),polar(m,-w,yaw),polar(m,-w-.036*k,yaw,.012),m]
-    if(prev&&a>0&&Math.abs(prev[0].y-m.y)<.38){
-      band(prev[0],row[0],row[1],prev[1],0x261c20,a)
-      band(prev[1],row[1],row[2],prev[2],0xffd9a1,a*.84,shade[1],0)
-      if(i%4===1){
-        const end=polar(m,.18+.14*k,yaw+Math.sin(i)*1.1)
-        vertex(m,0x281c19,a);vertex(prev[0],0x281c19,a);vertex(end,0x281c19,0)
+    const w=(.215+.062*noise(i))*a*(1-.45*Math.abs(u))
+    const row=banks(m,yaw,w,Math.sqrt(a),i)
+    join(prev,row)
+    prev=row
+    if(a&&i%6===3){
+      let q=banks(m,(i%12===3?side:side-Math.PI),w*.45,a,i)
+      for(let j=1;j<=4;j++){
+        const b=yaw+(i%12===3?0:Math.PI)+.5*noise(i+j)
+        const v=polar(q.m,k*(.255+.087*noise(i-j)),b)
+        v.y=(ground?.(v.x,v.z)??p.y)+.047
+        const r=banks(v,b+Math.PI/2,w*.62*(1-j/4)**1.35,a*(1-(j/4)**5),i+j)
+        join(q,r);q=r
       }
     }
-    prev=row
     if(!a||i%2&&!tier)continue
     const f=Math.min(1,Math.max(0,(t-.075-.04*u*u)/(.38+.13*Math.cos(i))))
     const b=Math.sin(Math.PI*f)
