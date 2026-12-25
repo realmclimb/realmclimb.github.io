@@ -10,7 +10,8 @@ const styles = {
   bowPierce: {
     color: [0.061, 0.39, 1],
     length: 4.9,
-    width: 0.079,
+    width: 0.164,
+    paint: true,
     focus: true,
     metal: true,
     impact: [1, 0.172, 0.006],
@@ -645,6 +646,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night = () =
     for(let j=0;j<24;j++) line(rim(j),rim(j+1),.018*f,col,(.49+.31*Math.cos(j*pi/6))*f)
   }
   function impact(e, col) {
+    if (style.metal) return scatter(e, col, 12, .02, 2.45)
     if (style.quick) return scatter(e, col, 8, .28, 1.72)
     const t = e.t,
       fade = sat(1 - t / 0.36),
@@ -747,6 +749,12 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night = () =
       if (style.paint) {
         const weight = u => w * Math.pow(u,.75) * sat((1-u)*4.5)
         line(from, B.p, weight(r), col, 1.12*fade, weight(s), true)
+        if (style.metal) {
+          // 槍形主筆兩側的銅刃，尖端和飛箭共點。
+          const edge = (p,u,k) => plus(p, Math.cos(q.dir)*k*(1-u), .12*(1-u), -Math.sin(q.dir)*k*(1-u))
+          for(const k of [-.37,.37])
+            line(edge(from,r,k),edge(B.p,s,k),.34*weight(r),style.impact,fade,.34*weight(s),true)
+        }
         continue
       }
       line(from, B.p, widthAt(r), col, (style.charge ? 0.59 + 1.1 * a.power : 1.4) * fade, widthAt(s))

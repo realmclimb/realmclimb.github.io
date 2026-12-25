@@ -381,7 +381,7 @@ test('後躍以放箭當格實際位置發射，牆邊少退，收據從同一�
   }
 })
 
-for (const id of ['bowQuick']) test(id + ' 飛白與地面遮暗跟著飛箭，晝夜可即時換色', () => {
+for (const id of ['bowQuick','bowPierce']) test(id + ' 飛白與地面遮暗跟著飛箭，晝夜可即時換色', () => {
   let night = false
   const f = createBowFX(T, new T.Scene(), { night: () => night })
   f.start(id, 1)
