@@ -3949,7 +3949,8 @@ function mobTurn(m,delta){
 function heroGapAt(m,X,Y){const c=m.cb,fx=Math.sin(m.head),fy=Math.cos(m.head),dx=X-m.X,dy=Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF);return Math.hypot(dx-fx*al,dy-fy*al)-c.capW-HERO_R}
 /* index.html 的 blocked() 用（主角移動、被擊退）：主角不能走進生物的膠囊身體。已經重疊時（生物轉身、落地壓到）只要不更深就准走，不會卡死；
    騰空的撲擊（lift>0.3）不擋；倒下的、沒量過骨架的照舊用圓 r+PR。 */
-function mobBlockHero(X,Y,y){const same=X===P.X&&Y===P.Y;for(const m of MOBS){   /* Codex #104：查的就是主角目前位置（teleport／閃現落點先改 P 再查）＝純重疊檢查；「不更深就放行」只給 tryMove 的移動步伐 */
+let SLIP=null;   // 流影步滑行時：回 true 的野獸（小型）不擋主角
+function mobBlockHero(X,Y,y){const same=X===P.X&&Y===P.Y;for(const m of MOBS){if(SLIP&&m.cb&&SLIP(m))continue;   /* Codex #104：查的就是主角目前位置（teleport／閃現落點先改 P 再查）＝純重疊檢查；「不更深就放行」只給 tryMove 的移動步伐 */
  if(!m.o||m.hide||!(y<m.y+m.r)||(m.net?.follow&&!m.net.seen)||(m.cb&&m.cb.st==='dead'))continue;   /* T48 審查 P1：屍體不擋（原本死後改用圓 r+PR，貼著狼側身擊殺後主角 16 個方向都走不出去） */
   if(bodyCap(m)){if(m.cb.lift>.3)continue;const dx=X-m.X,dy=Y-m.Y,q=bReach(m)+HERO_R;if(dx*dx+dy*dy>q*q)continue;const g=heroGapAt(m,X,Y);if(g<0&&(same||g<heroGapAt(m,P.X,P.Y)-1e-4))return true}
   else{const r=m.r+PR,d2=(X-m.X)**2+(Y-m.Y)**2;if(d2<r*r&&(same||(X-P.X)**2+(Y-P.Y)**2>1||d2<(P.X-m.X)**2+(P.Y-m.Y)**2-1e-6))return true}}return false}   /* 圓形（沒量過骨架）：主角一步之內（tryMove）已經在圓裡時只擋「更靠近圓心」的步伐；其他呼叫（地圖生成擺物件）照原本整個圓都擋 */
@@ -3957,10 +3958,11 @@ function mobBlockHero(X,Y,y){const same=X===P.X&&Y===P.Y;for(const m of MOBS){  
    1 轉身、移動把頭尾甩進牆／樹／建築（AI 轉向本身不檢查碰撞）：先試回到上一格的朝向，不行就回到上一格的位置與朝向（上一格是乾淨的）。
    2 跟主角重疊（轉身、落地、被推）：沿膠囊最近點的方向一次推開（最多 0.6 m，每一步都經過 mobFree 檢查牆與其他生物）。
    騰空撲擊中不處理（落地再處理）；不改速度、傷害等數值。 */
+const gliding=m=>{const c=CB.cast?.r20;return !!c?.S.move?.pass&&c.t<c.time.at&&!m.cb.elite&&(m.cb.mass??1)<=1.2};   // 正從小型野獸身上滑過去：先不把牠推開，滑完那一格再推
 function bodyFix(m,dt){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.visible){m.bfOk=false;return}
  if(!(c.lift>.3)){
   if(m.bfOk){const n=mobClipN(m.X,m.Y,m,m.head);if(n>0){if(mobClipN(m.X,m.Y,m,m.bfH)===0)m.head=m.bfH;else if(mobClipN(m.bfX,m.bfY,m,m.bfH)<n){m.X=m.bfX;m.Y=m.bfY;m.head=m.bfH;m.v1=0}}}   /* T48 審查 P2：原地改回上格朝向只在完全不卡牆時採用，否則退回上格完整姿勢（上格是乾淨的） */
-  if(!CB.dead&&(c.agg||c.returning||largeBoss(m))){let g=heroGapAt(m,P.X,P.Y);if(g<-.02&&m.bfOk&&m.bfH!==m.head){const h=m.head;m.head=m.bfH;const g2=heroGapAt(m,P.X,P.Y);if(g2>g&&mobClipN(m.X,m.Y,m,m.head)===0)g=g2;else m.head=h}
+  if(!CB.dead&&!gliding(m)&&(c.agg||c.returning||largeBoss(m))){let g=heroGapAt(m,P.X,P.Y);if(g<-.02&&m.bfOk&&m.bfH!==m.head){const h=m.head;m.head=m.bfH;const g2=heroGapAt(m,P.X,P.Y);if(g2>g&&mobClipN(m.X,m.Y,m,m.head)===0)g=g2;else m.head=h}
    if(largeBoss(m)){if(g<0)bossYield(m,dt)}
    else if(g<-.02){const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy;
     heroPushOut(m,ux,uy,g);m.v1=Math.min(m.v1||0,1.2)}}}
@@ -4869,7 +4871,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  {const base=trySkill;trySkill=function(id){const S=SK[id],T=S&&R.tuned(id,S,GROW.lv);if(!S||T===S)return base(id);SK[id]=T;try{return base(id)}finally{SK[id]=S}}}
  {const base=stepSkBar;stepSkBar=function(){base();if(R.RULE.tune)for(const s of skEls){const S=SK[s.k],T=S&&R.tuned(s.k,S,GROW.lv);if(T!==S)s.el.classList.toggle('nomp',CB.mp<T.mp)}}}
  {const base=hbIcon;hbIcon=function(q){const a=q?.t==='sk'?W.iconOf(q.id):null;return a?.cls==='a2'?`<s class="ic a2" style="background-position:${a.pos}"></s>`:base(q)}}
- // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
+ // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬、迴身橫掃、流影步：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
   const [M,data]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json')]);
@@ -4894,6 +4896,9 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
     try{skillHit(m,dmg,{visual:grade=>{const show=()=>ST.contact?.(m,grade);if(later)later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
+   // 滑行走正式的 tryMove（牆、柱、建築、其他玩家、大型野獸照擋），每步不超過 0.2 公尺；站在地上時，前面一步落差超過 0.6 公尺就停在邊上，不會滑下崖
+   move(ds,dir,pass){const n=Math.ceil(ds/.2),dx=Math.sin(dir)*ds/n,dy=Math.cos(dir)*ds/n;SLIP=pass?R.canPass:null;
+    try{for(let i=0;i<n;i++){if(P.onG&&!P.swim){const f=P.y+.05;if(heroFloor(P.X,P.Y,f)-heroFloor(P.X+dx,P.Y+dy,f)>.6)break}if(!tryMove(P.X+dx,P.Y+dy))break}}finally{SLIP=null}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
    height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),

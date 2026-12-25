@@ -267,6 +267,8 @@ function world(sex, extra) {
     rocks: null,
     light: null,
     grade: () => 0,
+    // 會位移的招（突進、滑行）：空地上直走，範圍才量得到沿途
+    move(ds, dir) { this.P.X += Math.sin(dir) * ds; this.P.Y += Math.cos(dir) * ds },
     ...extra,
   }
   return { host, CB, C: createCaster(host, data) }

@@ -1,12 +1,13 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
-// 目前開放：崩山斬、交叉斬、迴身橫掃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+// 目前開放：崩山斬、交叉斬、迴身橫掃、流影步。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import * as R from './skill_rules.mjs'
 import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
 
-export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 }, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
+  glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
 }
 
 // 匯出的片段（角色座標）→ 這個身體的片段。骨盆的上一層有自己的縮放與方向，在這裡換算一次
@@ -35,7 +36,7 @@ export function clipsOf(T, data, root, hero, sex) {
    T、scene、hero()、root()、sex()、mixer()、acts() 片段表｜P 位置與面向、CB 戰鬥狀態、D() 派生值
    hand() 手上的武器代號｜tier(id) 已學階級（0＝沒學）｜aim(公尺) 自動瞄準後的面向｜enemies() 打得到的｜hit(m, 傷害, 招式資料, 這一擊, 晚點播) 結算；最後一個有給時，火花與亮邊交給它，等劍掃到再播
    stamp(m) 這隻野獸現在的身分（換一隻、被移除就不同），晚點播的效果用來確認對象還在
-   can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
+   can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜move(公尺, 方向, 能不能穿過小型野獸) 走一小段，擋牆擋崖由它負責｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
    shake、stop、sfx、rocks、light、height、camera、grade() 畫質 0～4：特效用，見 fx_skill020.mjs */
 // 兩招用到的模型（map/m）。加新模型時一起加在這裡，測試會查本分支的清單裡有沒有
 export const MODELS = ['RK1', 'RK2', 'RK3']
@@ -47,7 +48,7 @@ export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
-  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, body: () => host.root(), sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
@@ -70,7 +71,7 @@ export function createCaster(host, data) {
   }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
-    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; land(m, h) }, move: (ds, dir, pass) => host.move?.(ds, dir, pass), place: () => false,
     cue(name, c, d) { fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
   }
   /* 迴身橫掃：傷害在命中那一刻一起結算（時刻不變），火花、亮邊、接觸閃光則等劍真的掃到那隻才播。
@@ -178,10 +179,10 @@ export function receiver(host, data, now = () => performance.now()) {
     old?.dispose()
     const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg })
     const c = { id, time, t: 0, over: false }
-    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, tier: host.grade(), who: r.peer })
+    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, body: () => r.root, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
-    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsCrag' ? 7 : 5)
+    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsCrag' || id === 'twFlow' ? 7 : 5)
     r.show20 = {
       id, serial, fx, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),

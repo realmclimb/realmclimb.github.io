@@ -88,12 +88,12 @@ test('腳：踩住的時候不滑（腳踝水平位移每格 6 毫米內），�
 function world(hand = 'gs', extra = {}) {
   const S = skeleton('m'), log = [], acts = {}, CB = { skCd: {}, gcd: 0, mp: 100, target: null, cast: null, engagedT: 0 }, foe = { X: 0, Y: 2, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } }
   const host = { T, scene: new T.Scene(), P: { X: 0, Y: 0, head: 0 }, CB, hero: () => S.hero, root: () => S.root, sex: () => 'm', mixer: () => (S.mix ||= new T.AnimationMixer(S.root)), acts: () => acts, D: () => ({ atkSpeed: 1 }), hand: () => hand, tier: () => 1, aim: () => 0, enemies: () => [foe], can: () => true, draw: () => false, cooldown: (s) => s,
-    hit: (m, dmg, N, h) => log.push(['hit', +CB.cast?.t.toFixed(3), +dmg.toFixed(2), h.i]), hold: (n, t) => log.push(['hold', n, t]), done: () => log.push(['done']), say: (t) => log.push(['say', t]), name() {}, stop() {}, shake() {}, sfx: (k) => log.push(['sfx', k]), height: () => 0, rocks: null, light: null, grade: () => 0, ...extra }
+    hit: (m, dmg, N, h) => log.push(['hit', +CB.cast?.t.toFixed(3), +dmg.toFixed(2), h.i]), hold: (n, t) => log.push(['hold', n, t]), done: () => log.push(['done']), say: (t) => log.push(['say', t]), name() {}, stop() {}, shake() {}, sfx: (k) => log.push(['sfx', k]), height: () => 0, rocks: null, light: null, grade: () => 0, move(ds, dir) { this.P.X += Math.sin(dir) * ds; this.P.Y += Math.cos(dir) * ds }, ...extra }
   return { host, log, CB, acts, foe, C: createCaster(host, data) }
 }
 const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }
 test('施放：扣魔、進冷卻，命中時刻與傷害照資料表，收招交還操作', () => {
-  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['gsSweep', 'gs']]) {
+  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['gsSweep', 'gs'], ['twFlow', 'tw']]) {
     const w = world(hand), S = R.NEW[id]; assert.equal(w.C.cast(id), true); assert.equal(w.CB.mp, 100 - S.mp); assert.equal(w.CB.skCd[id], S.cd); run(w, 1.2)
     const hits = w.log.filter((x) => x[0] === 'hit'); assert.deepEqual(hits.map((x) => x[3]), timesOf(id).hits.map((_, i) => i)); hits.forEach((h, i) => { assert.ok(h[1] - timesOf(id).hits[i] >= -1e-3 && h[1] - timesOf(id).hits[i] <= 1 / 60 + 1e-3); assert.equal(h[2], +(S.x * R.UNIT).toFixed(2)) })
     assert.equal(w.CB.cast, null); assert.equal(w.log.at(-1)[0], 'done')
@@ -277,7 +277,7 @@ test('崩山斬：劍刃在命中那一格碰地（差不到一格），入土 5
 
 test('雙端演出只傳實播順序，重送、超頻、異常目標與中斷不重播', async () => {
   const { receiver } = await import('./skill_cast020.mjs')
-  for (const id of ['gsSweep', 'gsCrag', 'twCross']) {
+  for (const id of ['gsSweep', 'gsCrag', 'twCross', 'twFlow']) {
     const armIn = R.NEW[id].wp, wire = [], local = [], seen = []
     const mobs = [1, 0, 2].map((n, i) => ({ X: (i-1)*.6, Y: 2, cb: { hp: 1000, st: 'chase', body: .5 }, g: new T.Group(), net: { id: n, gen: 1 } }))
     const w = world(armIn, {
@@ -315,4 +315,60 @@ test('雙端演出只傳實播順序，重送、超頻、異常目標與中斷�
     send([5,'v20',id,1,2,0]); assert.equal(show.pose(2700), false)
     show.dispose(); assert.ok(show.fx.gone)
   }
+})
+
+// ---------- 流影步 ----------
+const gone = (t) => { const u = Math.min(1, t / 0.28); return 4 * u * u * (3 - 2 * u) } // 程式帶的位移，和 skill_rules.mjs 的 ease 相同
+test('流影步：兩把刀在命中那一刻正好橫著指向兩側（差不到半格），由後往前掃；兩手單格不超過 35 度', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('TW_FLOW', sex), g = tracks['tw' + sex]
+    for (const [i, s, k] of [[0, 'RightHand', -1], [1, 'LeftHand', 1]]) {
+      const turn = new T.Quaternion().fromArray(g.grip[i], 3).normalize(), az = frames.map((f) => { const d = new T.Vector3(0, 0, 1).applyQuaternion(turn).applyQuaternion(f[s].q); return Math.atan2(k * d.x, d.z) * 57.29578 })
+      const n = az.findIndex((a, j) => j > 12 && a < 90), at = n - 1 + (az[n - 1] - 90) / (az[n - 1] - az[n]); assert.ok(Math.abs(at - 0.28 * 60) < 0.5, `${sex} ${s} 第 ${at.toFixed(2)} 格指向側面，命中在 16.80`)
+      for (let j = 14; j <= 20; j++) assert.ok(az[j] < az[j - 1], `${sex} ${s} 第 ${j} 格倒退`); assert.ok(az[9] > 110, `${sex} ${s} 滑行時刀要拖在身後（${az[9].toFixed(0)} 度）`)
+      for (let j = 1; j < frames.length; j++) { const v = frames[j][s].q.angleTo(frames[j - 1][s].q) * 57.29578; assert.ok(v <= 35, `${sex} ${s} 第 ${j} 格 ${v.toFixed(1)} 度`) }
+    }
+  }
+})
+test('流影步：腳步配合 4 公尺位移——左腳落地後在世界裡踩住不動，騰空時貼地（10 公分內），重心壓低 15 公分以上', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('TW_FLOW', sex), ball = (f, s) => new T.Vector3(0, 0.11, 0).applyQuaternion(f[s + 'Foot'].q).add(f[s + 'Foot'].p), at = (i, s) => { const p = ball(frames[i], s); p.z += gone(i / 60); return p }
+    for (let i = 16; i < frames.length; i++) { const a = at(i - 1, 'Left'), b = at(i, 'Left'); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.006, `${sex} 左腳第 ${i} 格滑 ${(Math.hypot(a.x - b.x, a.z - b.z) * 1000).toFixed(1)} mm`) }
+    for (let i = 27; i < frames.length; i++) { const a = at(i - 1, 'Right'), b = at(i, 'Right'); assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.006, `${sex} 右腳第 ${i} 格`) }
+    for (const s of ['Left', 'Right']) { const y0 = ball(frames[0], s).y; for (const [i, f] of frames.entries()) assert.ok(ball(f, s).y - y0 < 0.10, `${sex} ${s} 第 ${i} 格離地 ${((ball(f, s).y - y0) * 100).toFixed(1)} 公分`) }
+    assert.ok(frames[0].Hips.p.y - Math.min(...frames.map((f) => f.Hips.p.y)) > 0.15, sex + ' 重心')
+  }
+})
+function slide(extra = {}) { // 真的往前走的世界：場景 z＝−Y
+  const w = world('tw', extra); w.sync = () => { w.host.hero().position.set(w.host.P.X, 0, -w.host.P.Y); w.host.hero().rotation.y = Math.PI - w.host.P.head; w.host.hero().updateMatrixWorld(true) }; return w
+}
+const body3 = (w) => { // 一塊綁在骨頭上的皮當本體，另加一把刀
+  const bone = w.host.root().getObjectByName('mixamorigSpine2'), g = new T.BoxGeometry(0.4, 1, 0.3, 6, 6, 6), n = g.attributes.position.count; g.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); const sw = new Float32Array(n * 4); for (let i = 0; i < n; i++) sw[4 * i] = 1; g.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4))
+  const m = new T.SkinnedMesh(g, new T.MeshStandardMaterial()); w.host.root().add(m); w.host.hero().updateMatrixWorld(true); m.bind(new T.Skeleton([bone])); let freed = 0; g.addEventListener('dispose', () => freed++); return { mesh: m, bone, get freed() { return freed } }
+}
+const go = (w, sec, dt = 1 / 60, each) => { for (let t = 0; t < sec - 1e-9; t += dt) { w.C.tick(dt); if (w.CB.cast) w.C.step(dt); w.sync(); w.C.late(); each?.() } }
+test('流影步：走滿 4 公尺，位移交給 host.move 而且註明可以穿過小型野獸；沿途兩隻各中一次', () => {
+  const seen = [], foes = [1, 3.4].map((Y) => ({ X: 0.5, Y, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } })), hits = []
+  const w = slide({ enemies: () => foes, hit: (m) => hits.push(m), move(ds, dir, pass) { seen.push(pass); this.P.X += Math.sin(dir) * ds; this.P.Y += Math.cos(dir) * ds } }); w.C.cast('twFlow'); go(w, 0.8)
+  assert.ok(Math.abs(w.host.P.Y - 4) < 1e-6); assert.ok(seen.length && seen.every((x) => x === true)); assert.deepEqual(hits, foes)
+})
+test('流影步：五檔各留 2、3、4、6、8 個殘影，姿勢凍在當下；撞牆停住就不再原地疊', () => {
+  for (const [grade, n] of [2, 3, 4, 6, 8].entries()) {
+    const w = slide({ grade: () => grade }), B = body3(w); w.sync(); w.C.late(); let most = 0; w.C.cast('twFlow'); go(w, 0.3, 1 / 60, () => (most = Math.max(most, w.C.fx.ghosts))); assert.equal(most, n, `第 ${grade} 檔`)
+    const G = w.C.fx.group.children.filter((o) => o.isSkinnedMesh && o.visible); assert.equal(G.length, w.C.fx.ghosts); assert.ok(G.every((o) => o.geometry === B.mesh.geometry && o.skeleton !== B.mesh.skeleton)); const was = G.map((o) => o.skeleton.boneMatrices.slice()); assert.notDeepEqual(was[0], was.at(-1))
+    B.bone.rotation.x += 1; B.bone.updateMatrixWorld(true); B.mesh.skeleton.update(); for (const o of G) o.skeleton.update(); G.forEach((o, i) => assert.deepEqual(o.skeleton.boneMatrices, was[i]))
+    go(w, 2.4); assert.equal(w.C.fx.live, false, '播完要收起來'); w.C.fx.dispose(); assert.equal(B.freed, 0, '不能釋放主角自己的網格')
+  }
+  const w = slide({ grade: () => 4, move() {} }); body3(w); w.sync(); w.C.cast('twFlow'); go(w, 0.3); assert.equal(w.C.fx.ghosts, 0)
+})
+test('流影步：被打斷、換武器 0.16 秒內收乾淨；離線當格清空', () => {
+  for (const how of ['cut', 'swap', 'gone']) {
+    let hand = 'tw'; const w = slide({ grade: () => 4, hand: () => hand }); body3(w); w.sync(); w.C.late(); w.C.cast('twFlow'); go(w, 0.2); assert.ok(w.C.fx.ghosts > 3)
+    if (how === 'gone') { const fx = w.C.fx; fx.dispose(); assert.equal(fx.ghosts, 0); assert.equal(fx.live, false); assert.equal(fx.group.parent, null); assert.equal(fx.group.children.filter((o) => o.isSkinnedMesh).length, 0); continue }
+    if (how === 'cut') w.CB.cast = null; else hand = 'gs'
+    go(w, 0.16); const left = w.C.fx.group.children.filter((o) => o.visible && (o.isSkinnedMesh || (o.isMesh && !o.geometry.isInstancedBufferGeometry))); assert.equal(left.length, 0, how + ' 還留著 ' + left.length); assert.equal(w.C.fx.lamp, null); assert.equal(w.C.fx.haze, null)
+  }
+})
+test('流影步：30、60、144 格率，流光都蓋到整段路，不因更新率高就變短', () => {
+  for (const hz of [30, 60, 144]) { const w = slide({ grade: () => 2 }); body3(w); w.sync(); const o = new T.Group(); o.name = 'trial-right'; w.host.root().add(o); let long = 0; w.C.cast('twFlow'); go(w, 0.34, 1 / hz, () => { o.position.copy(new T.Vector3(0, 0.6, 0)); for (const m of w.C.fx.group.children) if (m.visible && m.geometry.attributes.run) { const p = m.geometry.attributes.position, k = m.geometry.drawRange.count / 6; long = Math.max(long, Math.abs(p.getZ(0) - p.getZ(2 * k))) } }); assert.ok(long > 3, `${hz} 格率只有 ${long.toFixed(1)} 公尺`) }
 })
