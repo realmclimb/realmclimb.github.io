@@ -1,4 +1,4 @@
-import {serverClock} from '../game/gametime.mjs'
+import {serverClock,nightness} from '../game/gametime.mjs'
 import {wristLimit} from '../animation/weapon_gs.mjs'
 import {paper} from './letter_mesh.mjs'
 const clamp=v=>Math.max(0,Math.min(1,v))
@@ -39,17 +39,20 @@ export function openLetter(T,acts,mix){
 let atlas,users=0
 function gild(T,parent){
   if(typeof document!=='undefined'){
-    atlas??=new T.TextureLoader().load(new URL('./senba_ink.webp?v=3',import.meta.url).href)
+    atlas??=new T.TextureLoader().load(new URL('./senba_ink.webp?v=4',import.meta.url).href)
     users++
   }
-  const g=new T.BufferGeometry(),N=16384
+  const g=new T.BufferGeometry(),N=18432
   const attr=n=>new T.BufferAttribute(new Float32Array(N*n),n).setUsage(T.DynamicDrawUsage)
   const pos=attr(3),col=attr(4),style=attr(4)
   g.setAttribute('position',pos);g.setAttribute('dye',col);g.setAttribute('brush',style)
   const mat=new T.ShaderMaterial({uniforms:{atlas:{value:atlas||null}},transparent:true,side:T.DoubleSide,toneMapped:false,depthWrite:false,
     vertexShader:`attribute vec4 dye,brush; varying vec4 tint;varying vec2 v;
       void main(){vec4 p=modelViewMatrix*vec4(position,1.);p.xy+=brush.zw; if(brush.x < -5.)p.z-=1.1;else if(brush.x>=-1.&&dot(brush.zw,brush.zw)>0.)p.z+=min(.37,-p.z*.08);
-      gl_Position=projectionMatrix*p;tint=dye;v=brush.xy;}`,
+      v=brush.xy;
+      // 光柱與白芯置於落點後，保留目標已寫入的深度。
+      if(v.x>2.){v.x-=5.;p.z-=1.75;}
+      gl_Position=projectionMatrix*p;tint=dye;}`,
     fragmentShader:`uniform sampler2D atlas;varying vec4 tint;varying vec2 v;
       void main(){float f=max(0.,1.-dot(v,v));gl_FragColor=vec4(tint.rgb,tint.a*f*f);
       if(v.x < -5.)gl_FragColor=tint;
@@ -66,8 +69,9 @@ function gild(T,parent){
   let j=0,n=0
   const off=(p,x,y,z)=>pool[j++%pool.length].set(p.x+x,p.y+y,p.z+z)
   const polar=(p,a,r,y)=>off(p,Math.sin(a)*r,y,Math.cos(a)*r)
+  let behind=false,day=0
   function put(p,c,k,x=0,y=0,w=0,h=0){
-    pos.setXYZ(n,p.x,p.y,p.z);col.setXYZW(n,c.r,c.g,c.b,k);style.setXYZW(n++,x,y,w,h)
+    pos.setXYZ(n,p.x,p.y,p.z);col.setXYZW(n,c.r,c.g,c.b,k);style.setXYZW(n++,behind?x+5:x,y,w,h)
   }
   const corners=[[-1,-1],[-1,1],[1,1],[1,1],[1,-1],[-1,-1]]
   function glow(p,w,h,c,k,ground=false){
@@ -113,14 +117,15 @@ function gild(T,parent){
       const w=width*(.84+.16*Math.sin(i*32))
       for(let j=0;j<6;j++){
         const u=j/6,v=(j+1)/6
-        const at=(t,f)=>polar(p,start+t*1.43*step*d,r-w*((.54+.36*Math.sin(7*t+i))*(1-t)+f*(1-t*t)),0)
+        const at=(t,f)=>polar(p,start+t*1.43*step*d,r-w*((.54+.36*Math.sin(7*t+i))*(1-t)+f*(1-t*t)*ease(t*4)),0)
         const strip=(l,h,color,alpha,beta)=>{
           const A=at(u,l),B=at(u,h),C=at(v,l),D=at(v,h)
           put(A,color,k*alpha);put(B,color,k*beta);put(C,color,k*alpha)
           put(C,color,k*alpha);put(B,color,k*beta);put(D,color,k*beta)
         }
-        strip(-.085,.44,gold,0,.98)
+        strip(-.085,.44,day>.5?ink:gold,0,.98)
         strip(.44,1.86,gold,.98,0)
+        if(day>.05&&j<3)strip(.85,1.85,ink,day*.88,0)
         strip(.24,.68,sun,.99,.66)
         if(j>1)strip(1.34,1.88,sun,.8,0)
       }
@@ -137,10 +142,12 @@ function gild(T,parent){
     }
   }
   const base=new T.Vector3(),impact=new T.Vector3()
-  function rite(p,o,t){
+  function rite(p,o,t,d){
+    day=d
     const start=ease((t+.24)/.24),k=start*(1-ease((t-.44)/.93)),v=start*(1-ease((t-7.45)/.55))
     const floor=base.copy(p);floor.y+=.047
-    glow(floor,6.25,6.25,ash,v*.67,true)
+    glow(floor,6.25+day,6.25+day,ash,v*(.67+.32*day),true)
+    if(day)glow(floor,5.9,5.9,ash,v*day*.6,true)
     glow(floor,2.1,2.1,gold,.28*v+.7*k,true)
     glow(floor,1.19,1.19,sun,.77*k,true)
     glow(off(p,0,1,0),.78,1.48,gold,.17*v)
@@ -182,20 +189,23 @@ function gild(T,parent){
     if(b<0)return
     if(x<.5)for(const [u,v] of corners)put(p,sky,.46*(1-ease(x/.5)),-6,0,u*60,v*45)
     glow(off(ground,0,-.01,0),6,6,ash,.7*k,true)
+    behind=true
     glow(ground,2.42,2.28,cream,f)
-    glow(ground,2.24,2.28,white,k,true)
-    glow(p,2.15,2.2,gold,.38*f)
+
+    glow(p,2.15,2.2,gold,.21*f)
     glow(p,1.04,1.16,cream,1-ease(x/.23))
     const rise=ease(x/.14)
     glow(off(ground,0,rise*1.88,0),1.49,1+rise*2.7,gold,f*.83)
     glow(off(ground,0,rise*1.88,0),.72,1+rise*2.7,sun,f*.94)
-    glow(ground,2.2,2.2,gold,k*.66,true)
+
     for(let i=0;i<7;i++){
       const a=i*2.4,tip=polar(p,a,(1.07+.92*Math.abs(Math.sin(i)))*rise,rise*(i%5-.62))
-      beam(ground,tip,.27,.038,gold,f,0)
+      beam(ground,tip,.28,.038,day>.5?ink:gold,f,0)
       beam(ground,tip,.14,.016,white,f,.18*f)
       glow(tip,.125,.22,gold,f*.94)
     }
+    behind=false
+    glow(ground,2.24,2.28,white,k*.81,true)
     const radius=C.burstR*(1-(1-clamp(x/.48))**3)
     const wave=1-ease((x-.34)/.28)
     if(wave&&radius>.24){
@@ -300,8 +310,11 @@ export function letterFlock(T,scene,C){
     }
   }
   const pointEdge=v.clone(),rootEdge=v.clone()
+  // 每層依序從對徑兩側離隊。下方三對在上方三對的空隙間起飛。
+  const slots=[0,7,6,1,2,9,8,3,4,11,10,5]
+  const angle=(i,t)=>(i%2?-1:1)*t*1.7+slots[i]*Math.PI*2/C.cranes
   function orbit(i,t,p,out){
-    const a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes
+    const a=angle(i,t)
     return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.04:1.03)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
   }
   function launch(k,p){
@@ -348,10 +361,14 @@ export function letterFlock(T,scene,C){
       shell.material.opacity=.61*ease(t/.23)*(1-ease((t-C.dur+.38)/.38))
     }
   }
+  const folds=[0xbcbac7,0x808295,0x867f92,0x554e69].map(c=>new T.Color(c))
   function frame(p,yaw,s,pre,actor){
     count=0
     const t=s?.t??pre
     if(t==null||s&&!s.active){mesh.visible=false;rim(null,0);return}
+    const hour=globalThis.__gameTime?.hour
+    const day=Number.isFinite(hour)?1-nightness(hour):0
+    for(let i=0;i<2;i++)colors[1+i].copy(folds[i]).lerp(folds[i+2],day)
     rim(actor,t,p,yaw)
     const sin=Math.sin(yaw),cos=Math.cos(yaw)
     if(t<.52){
@@ -367,9 +384,9 @@ export function letterFlock(T,scene,C){
     }
     if(t<.8){
       point.set(p.x+sin*.68,p.y+1.35,p.z+cos*.68)
-      foil.rite(p,point,t)
+      foil.rite(p,point,t,day)
     }
-    else foil.rite(p,p,t)
+    else foil.rite(p,p,t,day)
     if(s){
       foil.marks(s,C)
       // 落點上方是有厚度的信封，封口與火漆沿實際信紙局部座標翻轉。
@@ -398,7 +415,7 @@ export function letterFlock(T,scene,C){
       if(!k&&t>=C.dur)continue
       const h=ease((t-i*.031)/.24)
       if(!h)continue
-      let a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes+(i%2?-1:1)*Math.PI/2,tilt=.04,scale=.58
+      let a=angle(i,t)+(i%2?-1:1)*Math.PI/2,tilt=.04,scale=.58
       if(k){
         // 留拍和收翼都在原飛行窗內，命中仍由規則決定。
         const u=clamp(((t-k.t)/C.fly-.18)/.82),end=k.m.g.position,y=end.y+(k.m.cb.h||.6)

@@ -53,6 +53,41 @@ export function senbaStills(T,d,boar,phase,grade=4,artbook=null){
  }
  function crane(p,w,flip=false,tilt=0,big=false,fold=0){
   const tex=art('ori'+fold+big,1024,640,c=>{
+   if(big){
+    // 以正面展翼的肩線為準。外側長飛羽、較短內翼與翻折的紙背分層。
+    const edge='#d9a046',lit='#fff3bf',shade='#968889'
+    c.scale(4,4)
+    c.lineJoin='round'
+    for(const side of [1,-1]){
+     c.save()
+     c.translate(128,0);c.scale(side,1)
+     const shoulder=[7,101],tip=[125,15],elbow=[54,39]
+     sheet(c,[shoulder,[19,69],elbow,tip,[100,62],[65,85],[36,105]],wash(c,tip,shoulder,'#fffef7','#ded7cb'),edge,1.4)
+     sheet(c,[[19,69],elbow,tip,[74,47]],'#fffdf9',edge,1)
+     sheet(c,[tip,[100,62],[74,47]],'#d0c9c2',edge,.8)
+     sheet(c,[shoulder,[74,47],tip,[84,69]],'#fffcf1',edge,.94)
+     sheet(c,[shoulder,[84,69],[108,56],[77,89],[33,103]],'#eee9df',edge,1.2)
+     sheet(c,[shoulder,[108,56],[69,74]],'#fffef9',edge,1)
+     sheet(c,[shoulder,[77,89],[90,80],[50,106]],'#fff8e4',edge,1.1)
+     sheet(c,[[16,106],[50,106],[90,80],[46,95]],'#b9b1b0',edge,.75)
+     sheet(c,[[20,67],[42,48],shoulder],shade,edge,.82)
+     sheet(c,[shoulder,[20,67],[56,44]],'#fffefa',edge,.89)
+     sheet(c,[shoulder,[84,69],[36,90]],lit,edge,.42)
+     c.restore()
+    }
+    // 摺尾向下斜展，頸部保留白色主面與窄灰側面。
+    sheet(c,[[117,104],[79,150],[127,128],[143,113]],'#faf7f3',edge,1.3)
+    sheet(c,[[79,150],[119,111],[128,116]],'#c5bcb4',edge,.8)
+    sheet(c,[[122,114],[105,157],[143,119]],'#fffdf5',edge,1)
+    sheet(c,[[111,96],[136,85],[152,102],[130,132],[103,108]],'#f6f1e8',edge,1.5)
+    sheet(c,[[103,108],[139,107],[130,132]],'#cfc5be',edge,.94)
+    sheet(c,[[130,132],[139,107],[152,102]],'#fffef8',edge,.89)
+    sheet(c,[[122,100],[116,55],[123,21],[131,10],[141,14],[157,26],[134,21],[127,53],[141,98],[138,109]],'#fffef8',edge,1.2)
+    sheet(c,[[122,100],[116,55],[123,21],[121,54],[135,104]],'#b2aeb2',edge,.61)
+    sheet(c,[[134,20],[140,16],[157,26]],'#c99547',edge,.56)
+    c.fillStyle='#5a4145';c.beginPath();c.arc(132,15.6,1.65,0,tau);c.fill()
+    return
+   }
    c.translate(0,100);c.scale(4,3.65)
    const A=[126,119],L=[6,big?-7:13+fold*31],R=[246,big?-7:18-fold*10],N=[big?134:146,-18],B=[big?162:186,8],Q=[big?111:124,-4]
    const gold='#e2a33b',sun='#fff7b3',brown='#b96116'

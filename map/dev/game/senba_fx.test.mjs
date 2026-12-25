@@ -181,3 +181,33 @@ test('千羽迴信｜巨鶴正面展翼，外飛信封避開目標中線，結�
   assert.ok(sample(7.99)<.035)
   fx.dispose()
 })
+
+test('千羽迴信｜兩層從對側輪流離隊，日夜都保留尖筆、背光遮擋與完整容量',()=>{
+  const scene=new T.Scene(),fx=letterFlock(T,scene,V2.senba),p=new T.Vector3()
+  const old=globalThis.__gameTime
+  try{
+    for(let i=0;i<12;i+=4){
+      for(let j=i;j<i+2;j++){
+        const a={i:j,t:1},b={i:j+2,t:1}
+        fx.launch(a,p);fx.launch(b,p)
+        assert.ok(Math.hypot(a.sx+b.sx,a.sz+b.sz)<1e-5)
+      }
+    }
+    const m={g:new T.Group(),cb:{h:.8}}
+    const s={active:true,t:3.07,cranes:Array.from({length:4},(_,i)=>({i,t:.6*(i+1),m,done:true,landed:new T.Vector3(0,.8,-4),burst:i===3}))}
+    const batch=scene.children[0].children[0].geometry
+    const {position,brush,dye}=batch.attributes
+    function sample(hour){
+      globalThis.__gameTime={hour}
+      fx.frame(p,0,s)
+      assert.ok(batch.drawRange.count<=position.count)
+      assert.ok(Array.from({length:batch.drawRange.count},(_,i)=>brush.getX(i)).some(x=>x>=4))
+      let start=-1
+      for(let j=0;j<batch.drawRange.count;j++)if(Math.abs(position.getY(j)-.047)<1e-6&&Math.abs(Math.hypot(position.getX(j),position.getZ(j))-3.84)<.5){start=j;break}
+      assert.ok(start>=0)
+      assert.ok(new T.Vector3().fromBufferAttribute(position,start).distanceTo(new T.Vector3().fromBufferAttribute(position,start+1))<1e-6)
+      return dye.getW(0)
+    }
+    assert.ok(sample(12)>sample(22))
+  }finally{fx.dispose();if(old===undefined)delete globalThis.__gameTime;else globalThis.__gameTime=old}
+})
