@@ -652,3 +652,28 @@ test('連鎖的結算同格，四段亮邊相隔三格',()=>{
   assert.deepEqual(hit,[26,26,26,26])
   assert.deepEqual(light,[26,29,32,35])
 })
+
+test('冰槍：21 公尺命中，遠端從命中起算完整三秒霜氣',()=>{
+  for(const hz of [30,60,144]){
+    const w=world('st',{hitPoint:m=>m.g.position})
+    const mobs=[{...w.foe,Y:21,net:{id:0,gen:1},g:new T.Group()}]
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    let clock=1000
+    const recv=receiver(w.host,data,()=>clock)
+    const send=(phase,arg)=>recv(r,[1,'v20','iceSpear',1,phase,arg],mobs)
+    send(0,1000)
+    const show=r.show20,hit=1025
+    let last=0,sent=false
+    for(let i=0;i<=5*hz;i++){
+      const ms=i*1000/hz
+      clock=1000+ms
+      if(!sent&&ms>=hit+(hz===144?160:0)){send(1,[[0,1,1,hit]]);sent=true}
+      if(!show.pose(clock))break
+      show.draw(1/hz)
+      const mesh=w.host.scene.getObjectByName('staff-fx')
+      if(mesh.visible&&mesh.geometry.drawRange.count>0)last=ms
+    }
+    assert.ok(Math.abs(last-hit-3000)<=1000/hz+.001,hz+' Hz, '+(last-hit)+' ms')
+    show.dispose()
+  }
+})

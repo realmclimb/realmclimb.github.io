@@ -97,11 +97,11 @@ export function withStaff(base,T,scene,opt){
       }
       return true
     },
-    staffContact(id,m){
+    staffContact(id,m,remoteAt){
       const s=effects.find(e=>e.c.id===id && !e.struck)
       if(!s||(id!=='iceSpear'&&id!=='frostBloom'))return
       const x=m.X-600,z=550-m.Y
-      const q={at:s.age,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
+      const q={at:s.age,remoteAt,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
       if(id==='iceSpear')s.struck=q
       else (s.feet??=[]).push(q)
     },

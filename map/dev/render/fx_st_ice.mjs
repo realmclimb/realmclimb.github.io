@@ -30,7 +30,7 @@ export function frost(B,p,t,life){
 export function iceSpear(B,s){
   const {V,tier,streak,flash,light,polar}=B,{c,age:t,tip,p,yaw,q}=s,G=c.S.shape
   if(s.struck){
-    const a=t-s.struck.at
+    const a=s.struck.remoteAt==null?t-s.struck.at:c.t-s.struck.remoteAt
     const {m,gen,p:feet}=s.struck
     if(m.net?.gen!==gen||m.cb?.st==='dead'||m.g?.visible===false)return false
     if(m.g)feet.copy(m.g.position)
@@ -39,7 +39,9 @@ export function iceSpear(B,s){
     return true
   }
   const d=q?q.d:t*G.speed
-  if(q?.over||d>=G.range)return false
+  if(q?.over)return false
+  // 遠端命中包可能晚於槍尖到達射程。保留接點，不繼續畫飛行。
+  if(d>=G.range)return !q && t<G.range/G.speed+.5
   const k=t<0?Math.max(.06,c.t/c.time.at):1
   const f=q?Math.PI-q.dir:yaw
   const b=t<0?V().copy(tip):polar(p,d,f,1.14)
