@@ -209,8 +209,8 @@ const ARC = { hot: 0xffffff, body: 0x3f9bff, deep: 0x0b3a9c } // 崩山斬的大
 
 /* 選項
    height(x, z) 地面高度｜rocks() 回傳 Promise<[{ geometry, material }]>（Meshy 石塊，原點在中心、單位公尺）｜light() 回傳 { dir, sun, ambient }（場景現在的光）
-   body() 主角的根節點（流影步抄殘影用）｜camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
-export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, body = null, tier = 1, who = 'me' } = {}) {
+   body() 主角的根節點（流影步抄殘影用）｜night() 0 白天～1 深夜｜camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
+export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, body = null, night = null, tier = 1, who = 'me' } = {}) {
   // 畫質：0 低、1 中、2 高（筆觸更細）、3 超高（動態光、有厚度的塵、火星拖尾）、4 極致（空氣扭曲、壓草、餘燼、更多碎屑、裂縫慢慢冷）
   const low = tier === 0, fine = tier >= 2 ? { FINE: 1 } : {}, rich = tier >= 3, top = tier >= 4
   // 地面高度先查好存成 0.4 公尺的格子，再內插。直接查一次要翻過附近所有建築與道具，命中那一格原本得查一千多次，畫面會頓一下
@@ -473,6 +473,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   function cue(name, c, data, at, dir) {
     if (gone || !LOOK[c?.id]) return false
     lightNow(); group.visible = true
+    if (c.id === 'twFlow' && night) { const k = night(); day.value *= 1 - k; pu.sunCol.value.multiplyScalar(1 - 0.80 * k); pu.ambient.value.multiplyScalar(1 - 0.72 * k) } // 0.80、0.72＝實測夜裡與中午的光照差
     if (at) { here.copy(at); facing = dir || 0 }
     if (name === 'start') { cast = c; last = c.id; const thin = c.id === 'gsSweep' || c.id === 'twFlow'; pu.airy.value = thin ? day.value : 0; if (thin) pu.tint.value.setHex(0x9c9484).lerp(p1c.setHex(0xa89f8b), day.value); else pu.tint.value.setHex(0xf2cf86) // 橫掃的塵繞一整圈：白天是受光的淺土黃薄塵，夜裡維持灰土色
       chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } if (c.id === 'twFlow') { sound('glide', 1); if (at) { survey(at, dir, 5.2, 1.3); flow.start(here, dir) } return true } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.5, life: 1.4, up: 0, keep: V().set(here.x, here.y + 0.95, here.z), keepR: 1.85 } } }

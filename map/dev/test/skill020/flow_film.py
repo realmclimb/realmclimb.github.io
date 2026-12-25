@@ -25,7 +25,7 @@ def main(out, sex='m', q='extreme'):
     names = []
     for name, *_ in SHOTS:
         F = [out / f'{name}_{i:03d}.jpg' for i in range(BEFORE + AFTER)]; normal = F[::2] + [F[-1]] * 6; names += normal * 2 + [f for f in F for _ in (0, 1)]
-    (out / 'list.txt').write_text(''.join(f"file '{f}'\nduration {1 / 30:.6f}\n" for f in names)); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', str(out / 'list.txt'), '-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'medium', str(out.parent / f'流影步_{"男" if sex == "m" else "女"}.mp4')], check=True); print('短片', len(names) / 30, '秒')
+    (out / 'list.txt').write_text(''.join(f"file '{f}'\nduration {1 / 30:.6f}\n" for f in names)); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', str(out / 'list.txt'), '-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-b:v', '8M', '-maxrate', '14M', '-bufsize', '16M', '-preset', 'medium', str(out.parent / f'流影步_{"男" if sex == "m" else "女"}.mp4')], check=True); print('短片', len(names) / 30, '秒')
 
 
 if __name__ == '__main__': main(*sys.argv[1:])

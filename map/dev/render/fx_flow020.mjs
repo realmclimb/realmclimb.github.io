@@ -197,7 +197,7 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
     clear(); aim(head); from.copy(at); here.copy(at); shown = 0; collect(); run = { t: 0, cut: -1, far: 0, kick: false, land: false, dust: 0, bits: 0 }
     set('lamp', { t: 0, at: here, col: C(0xff5c9c), k: 1.3, far: 5.5, life: 0.55 }); set('haze', null); set('blast', { t: 0, from, to: here, reach: 1.5, life: 0.6, k: 0.8 })
   }
-  function dust(x, z, vx, vz, size, a) { puff(x, height(x, z) + 0.22, z, vx, 0.25 + 0.5 * rand(), vz, size * (0.8 + 0.4 * rand()), 0.30 + 0.30 * rand(), a) }
+  function dust(x, z, vx, vz, size, a) { puff(x, height(x, z) + 0.22, z, vx, 0.25 + 0.5 * rand(), vz, size * (0.8 + 0.4 * rand()), 0.30 + 0.30 * rand(), a * (0.3 + 0.7 * day.value)) } // 夜裡的塵會被月光照成一顆亮球，淡掉
   // at、head：主角現在的位置與面向；t：這一招的第幾秒（攻速 1）；alive：還在出招
   function update(dt, blades, at, head, t, alive) {
     if (run) {
