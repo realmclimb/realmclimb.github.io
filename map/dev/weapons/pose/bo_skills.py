@@ -87,6 +87,10 @@ def build(a,plan):
         j=max(0,np.searchsorted(times,i)-1)
         u=(i-times[j])/(times[j+1]-times[j])
         w=interp(a,[poses[k] for k in keys[j:j+2]],u if 17<=i<=33 else u*u*(3-2*u))
+        if plan is PLANS['BO_TRIPLE']:
+            angle=np.interp(i,[0,10,17,19,22,24,28,30,42],[0,10,13,16,13,16,13,18,0])
+            E.bend(a,w,'Spine2',E.rz(angle))
+            E.bend(a,w,'Head',E.rz(-angle*.35))
         F.append(w)
     return F
 
@@ -103,6 +107,9 @@ def export(src,name,path):
 
 PLANS['BO_QUICK']=dict(dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
  (0,'idle'),(9,'nock'),(17,'short'),(25,'fetch'),(33,'nock'),(35,'short'),(39,'full'),(48,'idle')])
+
+PLANS['BO_TRIPLE']=dict(dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
+ (0,'idle'),(10,'nock'),(16,'short'),(18,'full'),(20,'short'),(23,'full'),(25,'short'),(28,'full'),(31,'short'),(42,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
