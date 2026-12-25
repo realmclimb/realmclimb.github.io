@@ -1579,7 +1579,7 @@ const rockMask=new Map();
 const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=3485319e23'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=a1574c1ad3'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
@@ -9491,7 +9491,7 @@ function walkSlide(dx,dy,dt){
  if(F.guard>0){
   F.guard-=P.onG&&!F.go?dt*3:dt;const q=dx*F.nx+dy*F.ny,l=Math.hypot(dx,dy)
   if(q<0){dx-=q*F.nx;dy-=q*F.ny}
-  if(q<0||F.go){if(Math.hypot(dx,dy)>l*.35){const x=P.X,y=P.Y,e=F.go?pinHit(x,y,P.y):9;if(tryMove(x+dx,y+dy)&&pinHit(P.X,P.Y,P.y)>e+.001){P.X=x;P.Y=y}}return}   // 幾乎正面頂著的就停住，不硬滑
+  if(q<0||F.go){if(Math.hypot(dx,dy)>l*.35){const x=P.X,y=P.Y,e=F.go||F.t>0?pinHit(x,y,P.y):9;if(tryMove(x+dx,y+dy)&&pinHit(P.X,P.Y,P.y)>e+.001){P.X=x;P.Y=y}}return}   // 幾乎正面頂著的就停住，不硬滑；還陷著時只准往淺處走
  }
  const distance=Math.hypot(dx,dy),n=Math.ceil(distance/.12-1e-9)
  if(distance<1e-6)return
@@ -9504,7 +9504,9 @@ function walkSlide(dx,dy,dt){
    glideStep(len);return
   }
  }
+ const wx=P.X,wy=P.Y,we=F.t>0&&!F.go?Math.max(.03,pinHit(wx,wy,P.y)):9
  for(let i=0;i<n;i++)slideStep(dx/n,dy/n)
+ if(we<9&&pinHit(P.X,P.Y,P.onG?landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05)):P.y)>we+.001){P.X=wx;P.Y=wy}   // 已經擦著、還沒找到出口：只准往淺處走，不一路跑進去
  if(!P.onG||P.swim||Math.hypot(P.X-jam.x,P.Y-jam.y)>.1)jam.t=0
  else if((jam.t+=dt)>=.4-1e-6){
   jam.t=0
@@ -9520,7 +9522,7 @@ function walkSlide(dx,dy,dt){
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
-const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
+const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
 // 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
 const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
@@ -9538,7 +9540,8 @@ function heroFall(dt,g){
  }
  const onWalk=g>gridH(P.X,P.Y)+.05
  if(P.onG&&!HFREE.go&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){
-  const e=1.5,gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e),gl=Math.hypot(gx,gy)||1,nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5
+  const e=1.5,gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e),gl=Math.hypot(gx,gy)||1,far=k=>Math.hypot(P.X-gx/gl*k-HFREE.ex,P.Y-gy/gl*k-HFREE.ey);let k=dt*5;const cap=Math.max(11*dt,far(0));if(cap<2)while(k>1e-3&&far(k)>cap)k*=.6   // 邊跑邊滑，兩個加起來也不超過跑速
+  const nx=P.X-gx/gl*k,ny=P.Y-gy/gl*k
   // 滑下去的落腳處是石頭就停在邊上，不滑進去
   if(nx>3&&ny>3&&nx<1197&&ny<1097&&!blocked(nx,ny,P.y)&&P.y+CLEAR<=deckCeiling(nx,ny,P.y)&&!solidHit(nx,ny,heroFloor(nx,ny,P.y+.05))){P.X=nx;P.Y=ny;jam.glide=0}   // 正在側滑脫困就放棄，不和陡坡來回拉
   stTxt='太陡，滑下來'
@@ -9581,23 +9584,23 @@ function trailExit(seal){const T=HFREE.trail;for(let i=T.length-1;i>=0;i--){cons
  if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
  return null}
 // 每格最後：下滑、推出挪了水平位置後，腳高跟上腳下的地面，不留到下一格
-function heroFree(dt){heroPush(dt);const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}}
+function heroFree(dt){heroPush(dt);HFREE.ex=P.X;HFREE.ey=P.Y;const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}}
 function heroPush(dt){
  const F=HFREE;F.it--;F.rt+=dt;if(F.it<1||P.vy>4)F.rep=jam.n=0
- if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0}   // 傳送、復活：重新起算
+ if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0;F.ex=P.X;F.ey=P.Y}   // 傳送、復活：重新起算
  F.px=P.X;F.py=P.Y
  // 從碼頭邊下水：身體往下沉會沉進樁子、岸壁，先浮在原來的高度，再往旁邊讓開
  if(P.swim&&F.ok&&P.y<F.y&&solidHit(P.X,P.Y,P.y)&&(!solidHit(P.X,P.Y,F.y)||pinHit(P.X,P.Y,P.y)>pinHit(P.X,P.Y,F.y)+.02)){F.hold=P.y;P.y=F.y}
  const held=F.hold!==null
  if(!F.go?.seal&&!held&&!heroIn(P.X,P.Y,P.y)){
-  F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=0
-  if(!P.swim){const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.0225){if(F.trail.length>31)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y,air:!P.onG})}}   // 腳印：騰空經過的也記，退的時候照原路，不直線穿過轉角
+  F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=F.bk=0
+  {const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.0225){if(F.trail.length>31)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y,air:!P.onG||P.swim})}}   // 腳印：騰空、游泳經過的也記，退的時候照原路，不直線穿過轉角
   return
  }
  // 同一帶（沿輸入方向沒有前進）、同一方向一再走進去又被推出來：記次數，給 walkSlide 擋
  if(!F.t){F.d0=pinHit(P.X,P.Y,P.y);const a=P.X-F.rx,b=P.Y-F.ry,same=F.it>0&&(F.out||Math.hypot(a,b)<1.2)&&F.ix*F.ru+F.iy*F.rv>.96;const go=P.X*F.ix+P.Y*F.iy;if(same&&F.rep&&go<F.far+.3)F.rep++;else{F.rep=1;F.rt=0;F.out=0;F.far=go;F.ru=F.ix;F.rv=F.iy}F.rx=P.X;F.ry=P.Y}
  // 擦著、被推的這段也記腳印（不當終點）：退的時候只走真的走過的地方，不從這裡直線切過轉角。原地打轉的就消掉
- if(!P.swim&&!F.go?.back){
+ if(!F.go?.back){
   const T=F.trail,far=q=>(q.x-P.X)**2+(q.y-P.Y)**2+(q.h-P.y)**2>.0225;let i=T.length-1
   while(i>=0&&T[i].in&&far(T[i]))i--
   if(i>=0&&!far(T[i]))T.length=i+1;else{if(T.length>31)T.shift();T.push({x:P.X,y:P.Y,h:P.y,in:1})}
@@ -9612,12 +9615,18 @@ function heroPush(dt){
   if(!F.go){if(held)P.onG=true;return}
  }
  // 離出口越近越慢，最快每秒三公尺，不會彈開
- const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy),s=Math.min(d,(go.via?.length?3:CL(d*12,held||!P.onG?2.4:1.2,3))*dt)
- // 玩家同時橫移，偏離了驗過的路線：下一步會變深就重選出口
- if(!go.back&&F.t<.3&&d>1e-6){const e=pinHit(P.X+dx/d*s,P.Y+dy/d*s,P.y);if(e>.01&&e>pinHit(P.X,P.Y,P.y)+.002){F.go=null;return}}
+ const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy);let s=Math.min(d,(go.via?.length?3:CL(d*12,held||!P.onG?2.4:1.2,3))*dt)
+ // 這一格自己走的加上被推的，合起來不超過跑速（每秒 11 公尺），不會像瞬移
+ {const a=P.X-F.ex,b=P.Y-F.ey,c=Math.max(11*dt,Math.hypot(a,b));if(c<2)while(s>1e-3&&Math.hypot(a+dx/d*s,b+dy/d*s)>c)s*=.6}
+ // 玩家還按著前進：退滿九十公分，一到空的位置就停，不一路往回走
+ if(go.back){if(!F.bk){F.bk=1;F.bx=P.X;F.by=P.Y}else if(F.it>0&&((F.bx-P.X)*F.ix+(F.by-P.Y)*F.iy>.9||F.rep>1&&F.far-P.X*F.ix-P.Y*F.iy>.9)&&!solidHit(P.X,P.Y,P.y,undefined,1)){F.go=null;F.bk=0;P.onG=false;return}
+  // 半空中，正下方又一路全空：馬上放手落下，不繼續飄
+  if(P.y-Math.max(landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05)),waterAt(P.X,P.Y)-SW_D)>.4&&!solidHit(P.X,P.Y,P.y,undefined,1)&&dropClear({x:P.X,y:P.Y,h:P.y},1)){F.go=null;F.bk=0;P.onG=false;return}}else F.bk=0
+ // 玩家同時橫移，偏離了驗過的路線：下一步會變深就改沿來路退（沒有腳印才重選），不要一直選同一個又取消
+ if(!go.back&&F.t<.3&&d>1e-6){const e=pinHit(P.X+dx/d*s,P.Y+dy/d*s,P.y);if(e>.01&&e>pinHit(P.X,P.Y,P.y)+.002){F.go=trailExit();return}}
  if(d>1e-6){F.guard=.4;if(!go.on){go.on=1;F.nx=dx/d;F.ny=dy/d}P.X+=dx/d*s;P.Y+=dy/d*s}
  if(go.h!==undefined){P.vy=0;if(go.back||go.h>P.y){const f=go.back?heroFloor(P.X,P.Y,P.y+.05):-99;P.y=L(P.y,go.h,d>1e-6?s/d:1);if(P.y<f&&!solidHit(P.X,P.Y,f,f))P.y=f;P.onG=true}else if(P.y-go.h>.05)P.onG=false}   // 要去的地方比較低：先水平讓開，再自然落下，不斜著穿過去
- else if(!held&&P.onG){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));if(Math.abs(f-P.y)<=STEP)P.y=f}
+ else if(!held&&P.onG){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));if(Math.abs(f-P.y)<=STEP&&(f>=P.y||pinHit(P.X,P.Y,f)<=pinHit(P.X,P.Y,P.y)+.01))P.y=f}   // 往低處跟腳，也不可以因此陷得更深
  if(d-s<.01&&go.h<P.y&&P.y-go.h<.35&&!go.back&&!solidHit(P.X,P.Y,go.h,go.h)){P.y=go.h;P.onG=true;F.hold=null}   // 到了站得住的地方就踩下去（和平常下台階一樣），不等落下，免得中途擦到又換邊
  if(d-s<.01){const n=go.via?.shift();F.go=n?{x:n.x,y:n.y,h:n.h,back:1,seal:go.seal,via:go.via,on:1}:null}
 }

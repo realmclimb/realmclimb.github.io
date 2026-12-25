@@ -171,6 +171,7 @@ test('沿來路退：不低於腳下那層面、不下沉、不被翻滾帶走',
 // 12-25：退路只能走真的到過的地方。走、翻滾、跳跑、被撞退、從水裡觸發都查：每格最多 3 公尺／秒、不到沒去過的高處、不超過 2 秒、退完站在地上或水裡
 test('沿來路退：不瞬移、不浮空、不能爬上沒到過的地方（走、翻滾、跳跑、被撞退、水邊）', { skip, timeout: 900000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = [], got = {}; w.WALKERS.length = 0
+  const below = f => { for (let y = P.y - .1; y > f + .05; y -= .15) if (w.solidHit(P.X, P.Y, y, undefined, 1)) return true; return false }
   const ground = () => w.landingFloor(P.X, P.Y, P.y, w.heroFloor(P.X, P.Y, P.y + .05))   // 和正式一格相同：側邊有支撐也算站住
   const S = JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))
   S.forEach(([, a, x, y, h], j) => { for (const how of ['走', '翻滾', '跳跑', '撞退', '水']) {
@@ -181,7 +182,7 @@ test('沿來路退：不瞬移、不浮空、不能爬上沒到過的地方（�
       if (how === '撞退') { w.tryMoveSwept(P.X + kx * dt, P.Y + ky * dt); kx *= Math.exp(-3 * dt); ky *= Math.exp(-3 * dt) }
       tick(w, u, v, i < fps * 1.5 ? how === '翻滾' ? 7.75 : how === '跳跑' ? 9.94 : 5.04 : 0, dt, how === '翻滾')
       if (was) {
-        run += dt; got[how] = (got[how] || 0) + 1; const f = ground(); air = P.y - f > .4 && !P.swim && !w.solidHit(P.X, P.Y, f, f) ? air + dt : 0   // 正下方就能站還浮著才算；跨回剛跳過的倒木、矮牆不算
+        run += dt; got[how] = (got[how] || 0) + 1; const f = ground(); air = P.y - f > .4 && !P.swim && !w.solidHit(P.X, P.Y, f, f) && !below(f) ? air + dt : 0   // 正下方能一路落到底、站得住，還浮著才算；跨回剛跳過的倒木、矮牆、凸石不算
         const why = Math.hypot(P.X - X, P.Y - Y) > 3 * dt + .001 ? '瞬移' : run > 2 ? '退超過 2 秒' : P.y > top + .02 ? '高過到過的地方' : air > .4 ? '浮空' : !H.some(q => Math.hypot(q[0] - P.X, q[1] - P.Y) < .35 && Math.abs(q[2] - P.y) < .6) ? '走到沒去過的地方' : ''
         if (why) { fail.push(`${how} ${fps} 幀 ${a} 度 (${x},${y},${h}) 第 ${i} 格 ${why}`); break }
       } else { run = 0; air = 0 }
@@ -192,4 +193,21 @@ test('沿來路退：不瞬移、不浮空、不能爬上沒到過的地方（�
     const f = ground(); if (!P.swim && P.y - f > .1) fail.push(`${how} ${fps} 幀 ${a} 度 (${x},${y},${h}) 停下後懸空 ${(P.y - f).toFixed(2)} 公尺`)
   } })
   assert.ok(Object.values(got).every(n => n > 20) && Object.keys(got).length === 5, JSON.stringify(got)); assert.deepEqual(fail, [])
+})
+// 12-25：按住前進邊跑邊跳（14 種間隔、固定與忽快忽慢的格）：脫困不可一格衝太遠，也不可一路往回走
+test('按住前進跑跳：單格位移不超過跑速 1.2 倍、脫困倒退不超過 1.2 公尺', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump, RUN } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = [], S = [[601.5, 287, 6.23, 90.5, 14]]; let n = 0, back = 0; w.WALKERS.length = 0
+  S[0][2] = w.walkTop(601.5, 287, w.gridH(601.5, 287) + 1.5)
+  JSON.parse(readFileSync(new URL('./stops.json', import.meta.url))).forEach(([, a, x, y, h], j) => S.push([x, y, h, a, 1, j]))
+  for (const [x, y, h, a, many, j] of S) for (let q = 0; q < many; q++) for (const pace of many > 1 ? [60, 30, 0] : [[60, 30, 0][j % 3]]) {
+    const N = many > 1 ? 44 + q : 44 + j % 14, A = a * Math.PI / 180, u = Math.cos(A), v = Math.sin(A); let s = N * 7919 + 1, gone = 0, worst = 0; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; spawn(w, x, y, h); n++
+    for (let i = 0, t = 0; t < 6; i++) {
+      const dt = pace ? 1 / pace : Math.min(.05, .008 + rnd() * rnd() * .06), X = P.X, Y = P.Y; t += dt; if (i % N < 4) jump(w)
+      tick(w, u, v, RUN, dt); const d = Math.hypot(P.X - X, P.Y - Y), f = (P.X - X) * u + (P.Y - Y) * v
+      if (d > RUN * dt * 1.2 + .002) { fail.push(`(${x},${y}) ${a} 度 每 ${N} 格跳 ${pace || '不定'} 幀 第 ${i} 格 走 ${(d * 100).toFixed(0)} 公分，上限 ${(RUN * dt * 120).toFixed(0)}`); break }
+      if (F.go && (F.go.back || P.onG)) { gone -= f; back++; worst = Math.max(worst, gone) } else if (f > .001) gone = Math.max(0, gone - f)   // 一段接一段的倒退也累計；半空沿斜面落下時被往外推的不算
+    }
+    if (worst > 1.2) fail.push(`(${x},${y}) ${a} 度 每 ${N} 格跳 ${pace || '不定'} 幀：脫困倒退 ${worst.toFixed(2)} 公尺`)
+  }
+  assert.ok(n > 500 && back > 500, `${n} ${back}`); assert.deepEqual(fail, [])
 })
