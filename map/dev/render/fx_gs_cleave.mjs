@@ -184,9 +184,8 @@ export function severInk(T,scene,opt){
       void main(){
         m=mark;c=dye;
         vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        if(mark.z < -2.5 && p.w>0.){
-          if(mark.z < -3.5)p.xy=(mark.xy*2.-1.)*p.w;
-          else p.x=(mark.x*2.-1.)*p.w;
+        if(mark.z < -3.5 && p.w>0.){
+          p.xy=(mark.xy*2.-1.)*p.w;
           p.z=-.98*p.w;
         }
         gl_Position=p;
@@ -196,7 +195,8 @@ export function severInk(T,scene,opt){
       void main(){
         vec4 q=c;
         if(m.z< -1.5 && m.z> -2.5){
-          vec4 b=inkLong(m.xy,2.);
+          // 此處 u 由筆頭走向筆尾，對應 inkCross 的 1.-st.x。
+          vec4 b=inkLong(vec2(pow(clamp(m.x,0.,1.),1.45),m.y),2.);
           vec4 brush=inkTone(b,vec3(1.,1.,.94),vec3(.006,.77,.48),vec3(.001,.091,.066));
           q=vec4(brush.rgb,brush.a*c.a);
         }else if(m.z>=0.){
@@ -208,6 +208,10 @@ export function severInk(T,scene,opt){
         }else if(m.z> -1.5){
           vec2 p=2.*m.xy-1.;
           q.a*=pow(max(0.,1.-dot(p,p)),2.6);
+        }else if(m.z< -2.5 && m.z> -3.5){
+          float d=abs(2.*m.x-1.);
+          float width=1.-d*d;
+          q.a*=(1.-smoothstep(.55,1.,d))*(1.-smoothstep(.48,1.,abs(2.*m.y-1.)/max(.001,width)));
         }else if(m.z< -3.5){
           q.a*=.53+.47*smoothstep(.16,.7,length(m.xy-.5));
         }
@@ -395,8 +399,9 @@ function paintSever(B,s){
     stamp(center,.21,.21,0xffffff,burst)
     if(!ink.remote&&flash){
       for(const [width,col,alpha] of [[.085,jade,.16],[.032,ice,.48],[.012,0xffffff,1]]){
-        const a=move(center,up,width),b=move(center,up,-width)
-        quad(a,b,b,a,-3,col,alpha*flash*power)
+        // 以命中星芒為中心，沿鏡頭右向各延伸兩公尺，保留場景遮擋。
+        quad(screen(center,-2,width),screen(center,-2,-width),
+             screen(center,2,-width),screen(center,2,width),-3,col,alpha*flash*power)
       }
     }
   }

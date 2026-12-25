@@ -3,7 +3,7 @@
 let atlas
 export const inkAtlas=T=>{
   if(!atlas){
-    atlas=new T.TextureLoader().load(new URL('./ink020.webp?v=1',import.meta.url).href)
+    atlas=new T.TextureLoader().load(new URL('./ink020.webp?v=2',import.meta.url).href)
     atlas.anisotropy=8; atlas.generateMipmaps=true; atlas.premultiplyAlpha=false
   }
   return atlas
@@ -43,7 +43,7 @@ varying vec2 st; uniform vec3 hot,dye,deep; uniform float t,row,delay,hold,life;
 void main(){
   float a=t-delay; if(a<0.)discard;
   float cut=smoothstep(0.,.075,a), age=smoothstep(hold,life,a);
-  vec2 q=vec2(1.-st.x,st.y);
+  vec2 q=vec2(pow(1.-st.x,1.45),st.y);   // 最厚的地方移到筆畫中央
   if(st.x>cut)discard;
   q.y=.5+(q.y-.5)*(1.+age*.9);           // 收尾時往中線收細
   if(q.y<0.||q.y>1.)discard;
