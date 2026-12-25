@@ -9450,7 +9450,7 @@ function slideStep(dx,dy){
 function escapeStep(dx,dy){
  const x=P.X,y=P.Y,h=P.y,d=Math.hypot(dx,dy)
  walkNear(x,y,.6,slideNear)
- const left=BACKMAX-(HFREE.ix*HFREE.hu+HFREE.iy*HFREE.hv>.96?HFREE.back:0)   // 還能往後退多少
+ const left=SIDEMAX-HFREE.side   // 側滑還能往後多少
  for(let k=6;k>=2;k--)for(let i=0;i<24;i++){
   const j=(24+jam.side*(i%2?1:-1)*((i+1)>>1))%24
   const u=(dx*fanY[j]+dy*fanX[j])/d,v=(dy*fanY[j]-dx*fanX[j])/d
@@ -9463,17 +9463,18 @@ function escapeStep(dx,dy){
   if(ok&&!blocked(P.X,P.Y,heroFloor(P.X,P.Y,h+.05,slideNear))){
    if(Math.abs(fanX[j])>.1)jam.side=Math.sign(fanX[j])
    // 只要玩家還在推同一個方向，短暫沿可走路徑離開凹角，不讓下一格立刻走回原點。
-   const c=-(u*dx+v*dy)/d;jam.u=u;jam.v=v;jam.dx=dx/d;jam.dy=dy/d;jam.glide=c>.05?Math.min(.38,left/(c*2.6)):.38
+   const c=-(u*dx+v*dy)/d;jam.u=u;jam.v=v;jam.dx=dx/d;jam.dy=dy/d;jam.glide=.38
    P.X=x;P.Y=y;return true
   }
   P.X=x;P.Y=y
  }
 }
-// 脫困時沿驗過的方向用相同的 2 公分小步走。大步取樣可能剛好又撞上凹角。
+// 脫困時沿驗過的方向用相同的 2 公分小步走。大步取樣可能剛好又撞上凹角。往後的額度用完，剩下的時間改成純橫移，不停在半路
 function glideStep(distance){
- const x=P.X,y=P.Y
- for(let a=.02;a<distance;a+=.02)if(!tryMove(x+jam.u*a,y+jam.v*a))return
- tryMove(x+jam.u*distance,y+jam.v*distance)
+ const x=P.X,y=P.Y,c=-(jam.u*jam.dx+jam.v*jam.dy);let u=jam.u,v=jam.v
+ if(c>.05&&HFREE.side+distance*c>SIDEMAX){u+=c*jam.dx;v+=c*jam.dy;const l=Math.hypot(u,v);if(l<.2){jam.glide=0;return}u/=l;v/=l}
+ for(let a=.02;a<distance;a+=.02)if(!tryMove(x+u*a,y+v*a))return
+ tryMove(x+u*distance,y+v*distance)
 }
 // 同一處、同一方向側滑脫困兩次還出不去，就貼著站住，不來回滑
 function walkSlide(dx,dy,dt){
@@ -9482,8 +9483,8 @@ function walkSlide(dx,dy,dt){
  if(F.go?.back)return
  // 按著不放一再走進同一帶又被推出來、一秒半都沒有前進：走到那一點前就站住，不來回走。改方向、放手、跳起就解除
  if(P.vy>4)F.rep=0
- if((F.rep>1&&F.rt>1.5||F.rep>1&&F.back>BACKMAX-.05&&F.rt>.8)&&P.vy<=0&&push>1e-6){
-  if(F.ix*F.ru+F.iy*F.rv<=.96)F.rep=0
+ if((F.loop||F.rep>1&&F.rt>1.5||F.rep>1&&F.back>BACKMAX-.05&&F.rt>.8)&&P.vy<=0&&push>1e-6){
+  if(F.ix*F.ru+F.iy*F.rv<=.96)F.rep=F.loop=0
   else{const a=F.rx-P.X,b=F.ry-P.Y;if(a*a+b*b<.25&&a*dx+b*dy>0){
    // 停在站不住的陡溝裡：先沿來路退出去一次，不然轉身也爬不上來
    if(!F.out&&!F.go&&P.y<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15){F.out=1;F.go=trailExit(1)}
@@ -9503,7 +9504,7 @@ function walkSlide(dx,dy,dt){
   else{
    const len=Math.min(distance,Math.min(dt,jam.glide)*2.6),x=P.X,y=P.Y,on=P.onG&&!P.swim&&!F.go
    jam.glide=Math.max(0,jam.glide-dt)
-   glideStep(len);if(on&&edgeStop(x,y,jam.u,jam.v))jam.glide=0;return
+   F.gl=1;glideStep(len);if(on&&edgeStop(x,y,jam.u,jam.v,1))jam.glide=0;return
   }
  }
  const wx=P.X,wy=P.Y,we=F.t>0&&!F.go?Math.max(.03,pinHit(wx,wy,P.y)):9
@@ -9513,11 +9514,11 @@ function walkSlide(dx,dy,dt){
  if(!P.onG||P.swim||Math.hypot(P.X-jam.x,P.Y-jam.y)>.1)jam.t=0
  else if((jam.t+=dt)>=.4-1e-6){
   jam.t=0
-  // 同一處、同一方向試過脫困又走回來，就站住；玩家改方向才重新算。退回來時路也算一次，不然會一退一進走個不停
+  // 停在這裡過（四十公分內）、之後又沒到過更前面的位置，就是在兜圈；連換兩處停點都沒有新進展也一樣：站住，換方向、放開、跳起才重新算。退回來時路也算一次
   const again=Math.hypot(P.X-jam.gx,P.Y-jam.gy)<1.2&&dx*jam.dx+dy*jam.dy>distance*.96,mark=()=>{jam.n=again?jam.n+1:1;jam.gx=P.X;jam.gy=P.Y;jam.dx=dx/distance;jam.dy=dy/distance}
   const back=()=>{if(HFREE.go||again&&jam.n)return false;const q=trailExit(1);if(!q)return false;mark();jam.u=jam.v=0;HFREE.go=q;return true}
   if(cramped(P.X,P.Y,P.y)&&back())return
-  if(!(again&&jam.n>(jam.u*dx+jam.v*dy<0?0:1))&&F.back<=BACKMAX-.05&&!(P.y<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15&&F.trail.length>1)&&escapeStep(dx,dy)){mark();const x=P.X,y=P.Y;glideStep(Math.min(distance,Math.min(dt,jam.glide)*2.6));jam.glide=Math.max(0,jam.glide-dt);if(stood&&edgeStop(x,y,jam.u,jam.v))jam.glide=0}else if(heroSealed())back()
+  if(F.at.length<2&&!F.at.some(q=>Math.hypot(P.X-q[0],P.Y-q[1])<.4)&&!(P.y<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15&&F.trail.length>1)&&(F.side=0,escapeStep(dx,dy))){mark();F.gl=1;F.at.push([P.X,P.Y]);const x=P.X,y=P.Y;glideStep(Math.min(distance,Math.min(dt,jam.glide)*2.6));if(stood&&edgeStop(x,y,jam.u,jam.v,1))jam.glide=0}else if(heroSealed())back()
  }
 }
 // ===== 身體與實心：角色不會停在石頭、牆、柱子裡，也不會卡住 =====
@@ -9525,8 +9526,9 @@ function walkSlide(dx,dy,dt){
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
-const BACKMAX=.28   // 按著前進時，脫困一共最多往後退這麼多公尺；用完就在站得穩的地方停住
-const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
+const BACKMAX=.28   // 按著前進時，陷住被推出、沿來路退，一共最多往後這麼多公尺；用完就在站得穩的地方停住
+const SIDEMAX=.57   // 側滑繞過轉角、柱子時最多往後這麼多；一到比先前都前面的新位置就重新補滿
+const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,side:0,gl:0,best:0,at:[],pt:[],loop:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
 // 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
 const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
@@ -9621,22 +9623,25 @@ function heroFree(dt){
  if(F.it>0){
   const w=P.X*F.ix+P.Y*F.iy,b=(F.ex-P.X)*F.ix+(F.ey-P.Y)*F.iy
   F.bs+=dt
-  if(F.ix*F.hu+F.iy*F.hv<=.96||w>F.hp+1.5&&F.bs>3){F.hu=F.ix;F.hv=F.iy;F.hp=w;F.back=0}   // 換方向、或真的往前走了一公尺半而且三秒沒倒退：重新算
-  if(b>1e-4){F.back+=b;F.bs=0}
- }else F.back=F.hu=F.hv=0
+  const turn=F.ix*F.hu+F.iy*F.hv<=.96;if(turn||w>F.hp+1.5&&F.bs>3){F.hu=F.ix;F.hv=F.iy;F.hp=w;F.back=0;if(turn){F.best=w;F.side=0;F.at.length=F.pt.length=F.loop=0}}   // 換方向、或真的往前走了一公尺半而且三秒沒倒退：重新算
+  if(b>1e-4){if(F.gl)F.side+=b;else F.back+=b;F.bs=0}
+  if(w>F.best+.15){F.best=w;F.side=0;F.at.length=F.pt.length=F.loop=0}   // 有新進展
+ }else{F.back=F.side=F.hu=F.hv=F.loop=0;F.at.length=F.pt.length=0}
+ if(P.vy>4){F.side=F.loop=0;F.at.length=F.pt.length=0}
+ F.gl=0
  F.ex=P.X;F.ey=P.Y
  const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}
  F.eh=P.y
 }
 // 傳送、重生、上下繩、開始對話、上船、劇情移動、切換地點共用：腳印和脫困狀態全部重新算
-function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=F.back=F.hu=F.hv=0;F.trail.length=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
+function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=F.back=F.side=F.gl=F.hu=F.hv=0;F.trail.length=F.at.length=F.pt.length=F.loop=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
 // 腳下就踩著、身體沒有陷在東西裡（擦到三公分內不算，和 heroIn 同一把尺）、也不是陡坡
 function heroStands(gap=.12){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));return Math.abs(P.y-f)<gap&&!heroIn(P.X,P.Y,f)&&!(f<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15)}
 // 站著走到落差邊（走路、側滑脫困共用）：底下被東西佔住、往前一小段也都落不了地，就當成牆停在邊上，不踏出去懸在縫裡
-function edgeStop(sx,sy,u,v){if((P.X!==sx||P.Y!==sy)&&P.y-landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))>.36&&!edgeLands(u,v)){P.X=sx;P.Y=sy;return true}return false}
-// 從這裡往前九十公分內，有沒有一處能直直落到底（地面或水裡）
-function edgeLands(u,v){
- for(let k=0;k<=6;k++){
+function edgeStop(sx,sy,u,v,reach=6){if((P.X!==sx||P.Y!==sy)&&P.y-landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))>.36&&!edgeLands(u,v,reach)){P.X=sx;P.Y=sy;return true}return false}
+// 從這裡往前九十公分內，有沒有一處能直直落到底（地面或水裡）。側滑時只看十五公分：往回看會看到自己剛離開的地方
+function edgeLands(u,v,reach){
+ for(let k=0;k<=reach;k++){
   const x=P.X+u*k*.15,y=P.Y+v*k*.15,g=heroFloor(x,y,P.y+.05),ws=waterAt(x,y),wet=ws-g>SW_IN,f=wet?ws-SW_D:g;if(P.y-f<=.36)return true
   let ok=!solidHit(x,y,f,wet?undefined:f,wet);for(let h=P.y;ok&&h>f+.05;h-=.15)ok=!solidHit(x,y,h,undefined,1)
   if(ok)return true
@@ -9656,7 +9661,8 @@ function heroPush(dt){
   return
  }
  // 同一帶（沿輸入方向沒有前進）、同一方向一再走進去又被推出來：記次數，給 walkSlide 擋
- if(!F.t){F.d0=pinHit(P.X,P.Y,P.y);const a=P.X-F.rx,b=P.Y-F.ry,same=F.it>0&&(F.out||Math.hypot(a,b)<1.2)&&F.ix*F.ru+F.iy*F.rv>.96;const go=P.X*F.ix+P.Y*F.iy;if(same&&F.rep&&go<F.far+.3)F.rep++;else{F.rep=1;F.rt=0;F.out=0;F.far=go;F.ru=F.ix;F.rv=F.iy}F.rx=P.X;F.ry=P.Y}
+ if(!F.t){F.d0=pinHit(P.X,P.Y,P.y);{const q=F.pt.find(q=>Math.hypot(P.X-q[0],P.Y-q[1])<.4);if(!q)F.pt.push([P.X,P.Y,F.back]);else if(F.back>q[2]+.1)F.loop=1}   // 在同一處被推回來過、中間沒有新進展
+  const a=P.X-F.rx,b=P.Y-F.ry,same=F.it>0&&(F.out||Math.hypot(a,b)<1.2)&&F.ix*F.ru+F.iy*F.rv>.96;const go=P.X*F.ix+P.Y*F.iy;if(same&&F.rep&&go<F.far+.3)F.rep++;else{F.rep=1;F.rt=0;F.out=0;F.far=go;F.ru=F.ix;F.rv=F.iy}F.rx=P.X;F.ry=P.Y}
  // 擦著、被推的這段也記腳印（不當終點）：退的時候只走真的走過的地方，不從這裡直線切過轉角。原地打轉的就消掉
  if(!F.go?.back){
   const T=F.trail,far=q=>(q.x-P.X)**2+(q.y-P.Y)**2+(q.h-P.y)**2>.0225;let i=T.length-1

@@ -1,6 +1,6 @@
 // 照正式遊戲的一格走：走路貼著滑、重力、騰空、落地、陡坡下滑、游泳、推出，順序和 index.html 的 step() 相同，移動函式全部用正式的
 export const WALK = 5.04, RUN = 9.94, DT = 1 / 60
-export function spawn(w, x, y, h, swim) { const P = w.P, F = w.FREE; P.X = x; P.Y = y; P.y = h; P.vy = 0; P.onG = true; P.swim = !!swim; P.climb = null; w.jam.t = w.jam.glide = w.jam.n = w.jam.gx = w.jam.gy = w.jam.dx = w.jam.dy = 0; w.jam.side = 1; F.it = 0; F.ok = false; F.go = null; F.hold = null; F.t = 0; F.guard = F.rep = F.bk = F.back = F.hu = F.hv = 0; F.ex = x; F.ey = y; F.eh = h; F.trail.length = 0; w.heroFree(DT) }
+export function spawn(w, x, y, h, swim) { const P = w.P, F = w.FREE; P.X = x; P.Y = y; P.y = h; P.vy = 0; P.onG = true; P.swim = !!swim; P.climb = null; w.jam.t = w.jam.glide = w.jam.n = w.jam.gx = w.jam.gy = w.jam.dx = w.jam.dy = 0; w.jam.side = 1; F.it = 0; F.ok = false; F.go = null; F.hold = null; F.t = 0; F.guard = F.rep = F.bk = F.back = F.side = F.gl = F.hu = F.hv = 0; if (F.at) F.at.length = F.pt.length = F.loop = 0; F.ex = x; F.ey = y; F.eh = h; F.trail.length = 0; w.heroFree(DT) }
 export function jump(w) { const P = w.P; if (P.onG && !P.swim && (!w.heroJumpOk || w.heroJumpOk())) { P.vy = w.JV0; P.onG = false } }
 // 一格：朝 (ux,uy) 以每秒 v 公尺移動；roll＝翻滾、突進（tryMoveSwept）
 export function tick(w, ux, uy, v, dt = DT, roll = false) {

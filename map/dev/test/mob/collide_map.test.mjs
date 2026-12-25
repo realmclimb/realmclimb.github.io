@@ -132,8 +132,10 @@ test('按住前進頂著牆角：最後會站住，不會自己來回走（15、
   const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; let n = 0; w.WALKERS.length = 0
   for (const [name, x, y, u0, v0, h] of spots()) for (const fps of [15, 30, 60]) for (const ox of [-.2, 0, .2]) for (const oy of [-.2, .2]) for (const da of [-15, 0, 8, 15]) for (const sp of [5.04, 9.94]) {
     const A = Math.atan2(v0, u0) + da * Math.PI / 180, u = Math.cos(A), v = Math.sin(A); spawn(w, x + ox, y + oy, h || w.walkTop(x + ox, y + oy, w.gridH(x + ox, y + oy) + 1.5)); let s = 0, X, Y; n++
-    for (let i = 0; i < fps * 20; i++) { if (i === fps * 16) { X = P.X; Y = P.Y } const a = P.X, b = P.Y; tick(w, u, v, sp, 1 / fps); if (i >= fps * 16) s += Math.hypot(P.X - a, P.Y - b) }
-    if (s > 1 && Math.hypot(P.X - X, P.Y - Y) < s * .4) fail.push(`${name} ${fps} 幀 偏 ${ox},${oy} ${da} 度 速 ${sp}：16 秒後還來回走 ${s.toFixed(1)} 公尺`)
+    // 沿路一直有新進展（繞過柱子、走到遠處）就繼續；八秒沒有新進展以後還在動，才是來回走
+    const X0 = P.X, Y0 = P.Y; let best = 0, at = 0, T = 0
+    for (let i = 0; i < fps * 40 && T < 4; i++) { const a = P.X, b = P.Y; tick(w, u, v, sp, 1 / fps); const f = (P.X - X0) * u + (P.Y - Y0) * v; if (f > best + .15) { best = f; at = i; T = s = 0 } else if (i - at > fps * 8) { if (!T) { X = a; Y = b } T += 1 / fps; s += Math.hypot(P.X - a, P.Y - b) } }
+    if (s > 1 && Math.hypot(P.X - X, P.Y - Y) < s * .4) fail.push(`${name} ${fps} 幀 偏 ${ox},${oy} ${da} 度 速 ${sp}：八秒沒有新進展以後，四秒內還來回走 ${s.toFixed(1)} 公尺`)
   }
   assert.ok(n >= 700); assert.deepEqual(fail, [])
 })
@@ -270,13 +272,22 @@ test('傳送、重生、上下繩、對話、上船、劇情移動、切換地�
   const story = readFileSync(path.join(map, 'dev/game/hidden_game.mjs'), 'utf8'); assert.match(story, /ctx\.teleport\(T\.ferry_far/, '上船')
   assert.equal((page.match(/P\.X=(?!=)/g) || []).length, 14, '多了一處直接改玩家位置：確認要不要清腳印')
 })
-// 12-25 統籌：按住前進 4 秒，累計往回走超過 0.3 公尺就不合格（量法在 dev/tools/collide/back.mjs，accept.mjs 也用同一支）
-test('按住前進不自己往回走：28 處實走地點，每處累計倒退不超過 0.3 公尺', { skip, timeout: 600000 }, async () => {
+// 12-25 統籌：按住前進不可以一直來回（重複循環），也不可以黏在轉角、柱子上。量法在 dev/tools/collide/back.mjs，accept.mjs 也用同一支
+test('按住前進：28 處實走地點沒有重複循環，單次往後滑開不超過 0.6 公尺', { skip, timeout: 600000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { scan, spots } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
-  const r = scan(w, spots()); assert.ok(r.n >= 100); assert.deepEqual(r.bad, [])
+  const r = scan(w, spots()); assert.ok(r.n >= 100); assert.deepEqual([r.loops, r.long], [[], []])
 })
-// 歷次清單還有 42 筆沒達標（b9aa7eb0 是 559 筆），多半要退半公尺以上才站得穩。這裡只鎖住不准變多、變嚴重；修好幾筆就把數字調小
-test('按住前進不自己往回走：歷次不合格清單只准變少（尚未達標，不是通過）', { skip, timeout: 600000 }, async () => {
+// 歷次清單還沒歸零（多半是同一處重複一次就站住）。這裡只鎖住不准變多；修好幾筆就把數字調小
+test('按住前進：歷次不合格清單的循環與過長只准變少（尚未達標，不是通過）', { skip, timeout: 600000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { scan, past } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
-  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.ok(r.bad.length <= 42 && (r.bad[0]?.back || 0) <= 1.7, `${r.bad.length} 筆，最多 ${r.bad[0]?.back}`)
+  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.ok(r.loops.length <= 38 && r.long.length <= 3, `循環 ${r.loops.length}、過長 ${r.long.length}`)
+})
+test('不黏牆：斜著撞到柱子、轉角要自己繞過去，跑 3 秒至少有正式站 v0.19.1 的八成', { skip, timeout: 300000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, RUN } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; w.WALKERS.length = 0
+  // x、y、腳高、方向、幀、v0.19.1 走的距離、至少幾成（第二條 v0.19.1 身體擦進招牌 8.6 公分；第九條繞過後走的是另一邊，兩條都沒有停住）
+  for (const [x, y, h, deg, fps, old, least = .8] of [[409,242.5,10.04,150.0,30,21.11],[570,228.5,6.15,35.0,30,28.07,0.45],[567.5,282.33,6.2,-214.4271,30,20.42],[613.32,237.9,6.34,-126.64,60,10.97],[615.05,277.92,6.13,144.1682,30,17.57],[601,412,15.59,-125.0,30,18.73],[857.5,326,11.92,145.0,30,20.78],[568.37,295.68,6.16,-144.2838,30,19.64],[536.74,211.61,6.17,-114.1623,30,20.13,0.75],[501.11,213.07,6.19,-18.5308,60,14.36]]) {
+    const u = Math.cos(deg * Math.PI / 180), v = Math.sin(deg * Math.PI / 180); let far = 0; spawn(w, x, y, h); for (let i = 0; i < fps * 3; i++) { tick(w, u, v, RUN, 1 / fps); far = Math.max(far, (P.X - x) * u + (P.Y - y) * v) }
+    if (far < old * least) fail.push(`(${x},${y}) ${deg.toFixed(0)} 度 走 ${far.toFixed(1)}，正式站 ${old}`)
+  }
+  assert.deepEqual(fail, [])
 })

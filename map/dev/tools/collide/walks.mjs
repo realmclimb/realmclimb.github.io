@@ -9,7 +9,7 @@ const SPEED = 5.04, DT = 1 / 60
 // 沿直線走過去，用正式的滑動函式。回傳 [到了沒, 秒數, 停頓秒數, 最大偏離]；each 每一步叫一次
 export function walk(w, [x0, y0, h0, x1, y1], { near = .6, slack = 2.2, each } = {}) {
   const P = w.P, J = w.jam, l = Math.hypot(x1 - x0, y1 - y0) || 1, max = l / SPEED * slack + .8; let still = 0, off = 0, t = 0
-  put(w, x0, y0, h0, 0); settle(w, h0); J.t = J.glide = 0; J.side = 1; if (w.FREE) { const F = w.FREE; F.ok = false; F.go = F.hold = null; F.t = F.guard = F.rep = F.it = 0; J.n = 0; F.trail.length = 0; for (let i = 0; i < 60 && w.solidHit(P.X, P.Y, P.y, P.y); i++) w.heroFree(DT) }   // 每段獨立；起點剛好在岩面圖的格子邊上時，先照正式遊戲讓開
+  put(w, x0, y0, h0, 0); settle(w, h0); J.t = J.glide = 0; J.side = 1; if (w.FREE) { const F = w.FREE; F.ok = false; F.go = F.hold = null; F.t = F.guard = F.rep = F.it = 0; J.n = 0; if (F.at) { F.side = F.loop = 0; F.at.length = F.pt.length = 0 } F.trail.length = 0; for (let i = 0; i < 60 && w.solidHit(P.X, P.Y, P.y, P.y); i++) w.heroFree(DT) }   // 每段獨立；起點剛好在岩面圖的格子邊上時，先照正式遊戲讓開
   for (; t < max; t += DT) {
     const dx = x1 - P.X, dy = y1 - P.Y, d = Math.hypot(dx, dy); if (d < near) return [1, t, still, off]
     const s = Math.min(d, SPEED * DT), h = P.y, x = P.X, y = P.Y; w.walkSlide(dx / d * s, dy / d * s, DT); settle(w, h)

@@ -61,6 +61,6 @@ node map/dev/tools/collide/accept.mjs --reach fill_out/reach.bin --dir accept_ou
 
 跑四件事：Astra 崖緣完整 186,192 次，陸地重力與正式水陸切換各一輪；全圖沒看過的起點走、跑、翻滾、跳走、跳跑；全圖邊緣走下來會不會穿過地面（每秒 60、30、20 格）。可以中斷，再執行一次會接著跑。
 
-結果含「按住前進倒退」：按住同一方向 4 秒，累計往回走超過 0.3 公尺就不合格；只跑這一項用 `node map/dev/tools/collide/back.mjs`。
+結果含「按住前進」：按住同一方向 4 秒，在同一處重複後退又沒有新進展（重複循環），或單次往後滑開超過 0.6 公尺，都不合格；只跑這一項用 `node map/dev/tools/collide/back.mjs`。
 
 交回 `accept_out/result.txt` 和 `accept_out/bad.json`。最後一行是「全部通過」才算過；有任何一項不是 0 都不能放寬門檻。
