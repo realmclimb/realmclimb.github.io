@@ -12,6 +12,8 @@ def steer(A,W,b,target,factor=1):
     E.bend(A,W,b,Rotation.from_rotvec(factor*r.as_rotvec()).as_matrix())
 
 def solve(A,path):
+    from sole_height import ground
+    ground(A)
     from skill_body import frames
     # MH_HV 的軀幹前傾與側傾，扭身角度另做。手臂使用同系重擊的雙手握柄姿勢。
     src=json.loads(path.read_text())
@@ -39,7 +41,7 @@ def solve(A,path):
     # 離地後才送腳，著地前先停止水平移動。
     height=curve([(0,0),(60,0),(63,.092),(66,0),(74,0),(75,.024),(80,.075),(85,.021),(86,0),(87,0)])
     reach=curve([(0,0),(61,0),(65,1),(75,1),(85,0),(87,0)])
-    pose['footL']=[(i,(.065*reach(i),height(i),.327*reach(i))) for i in range(88)]
+    pose['footL']=[(i,(.065*reach(i),height(i)+(.0026 if A.sex=='f' else 0),.327*reach(i))) for i in range(88)]
     k=knee0(A,'R')
     pose['kneeR']=[(0,k),(55,.42),(70,.26),(87,k)]
     k=knee0(A,'L')

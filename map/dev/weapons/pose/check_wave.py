@@ -71,6 +71,9 @@ def transition(A,hz,duration=1/30):
 if __name__=='__main__':
     src,sex,hz,*out=sys.argv[1:]
     A=Actor(src,'gs',sex)
+    from sole_height import ground, measure as soles
+    soles(A,json.loads((HERE.parents[2]/"c/gs_wave.json").read_text()),"GS_WAVE",lambda t:(t<=60 or 66<=t<=74 or t>=86,True))
+    ground(A)
     if out:sheet(A,out[0])
     if int(hz):
         measure(A,int(hz))
