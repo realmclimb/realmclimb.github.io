@@ -1,4 +1,4 @@
-import {gsSever} from './fx_gs_cleave.mjs'
+import {gsSever,severInk} from './fx_gs_cleave.mjs'
 import {iceSpear} from './fx_st_ice.mjs'
 import {twBack} from './fx_tw_back.mjs'
 import { gsSky } from './fx_gs_sky.mjs'
@@ -77,21 +77,28 @@ export function withStaff(base,T,scene,opt){
   }
   const identity=new T.Quaternion()
   const brush={frostSeen:new Set(),camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
-  function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
+  function prepareSever(){
+    if(tier>=3&&!brush.ink&&!base.gone&&typeof document!=='undefined')
+      brush.ink=severInk(T,scene,opt)
+  }
+  function clear(){brush.ink?.reset();effects.length=prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
+    warm(gs){base.warm(gs);if(gs)prepareSever()},
     primeBack(){if(!mesh && !base.gone){init(false);prime=2}},
     primeStaff(){if(!base.gone){init();prime=2}},
     cue(name,c,d,p,yaw){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
       if(name==='start'){
+        if(c.id==='gsSever')prepareSever()
         init(c.id==='meteor')
         effects.push({c,origin:p.clone(),p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
       }
       const s=effects.find(x=>x.c===c)
       if(!s)return false
+      if(name==='end'&&c.id==='gsSever')s.released=true
       if(name==='blink'){
         const x=d.x-600,z=550-d.y
         s.exit=V(x,opt.height?.(x,z)??p.y,z).clone()
@@ -146,6 +153,7 @@ export function withStaff(base,T,scene,opt){
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)
       if(!mesh)return
+      brush.ink?.reset()
       brush.frostSeen.clear()
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
@@ -156,11 +164,13 @@ export function withStaff(base,T,scene,opt){
         if(s.age<0||s.first){
           if(blades?.[0]?.tip && blades[0].tip.distanceToSquared(p)<12)s.tip.copy(blades[0].tip)
           else s.tip.copy(p).y+=1.5
+          if(s.c.id==='gsSever'&&brush.ink&&blades?.[0]?.root)(s.hilt??=p.clone()).copy(blades[0].root)
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
         if(!s.paint(brush,s,dt))effects.splice(i,1)
         s.first=false
       }
+      brush.ink?.flush()
       mesh.visible=count>0
       mesh.geometry.setDrawRange(0,count)
       if(count)for(const a of [pos,rgba]){
@@ -169,11 +179,11 @@ export function withStaff(base,T,scene,opt){
         a.needsUpdate=true
       }
     },
-    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].age<0)effects.splice(i,1)
+    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].age<0||(brush.ink&&effects[i].c.id==='gsSever'&&!effects[i].released))effects.splice(i,1)
       if(!effects.length)clear()
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();brush.ink?.dispose();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }
