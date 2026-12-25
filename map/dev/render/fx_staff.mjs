@@ -1,3 +1,4 @@
+import {backInk,paintBack} from './fx_tw_back_ink.mjs'
 import {gsGuard,guardPulse} from './fx_gs_guard.mjs'
 import {gsSever} from './fx_gs_cleave.mjs'
 import {iceSpear} from './fx_st_ice.mjs'
@@ -85,9 +86,14 @@ export function withStaff(base,T,scene,opt){
   const brush={save:()=>used,rewind:n=>{used=n},frostSeen:new Set(),camera:opt.camera,eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
   // 單一角色持有，僅回收已播完或取消的演出。每招至多保留兩筆，清掉跨格的對象引用。
   const free={chainBolt:[],nova:[],frostBloom:[]}
+  function prepareBack(){
+    if(tier>=3&&!brush.back&&!base.gone&&typeof document!=='undefined')
+      brush.back=backInk(T,scene,opt)
+  }
   function startEffect(c,p,yaw){
+    if(c.id==='twBack')prepareBack()
     const s=free[c.id]?.pop() ?? {origin:new T.Vector3(),p:new T.Vector3(),tip:new T.Vector3()}
-    s.c=c;s.paint=spells[c.id];s.yaw=yaw;s.age=-1
+    s.c=c;s.paint=c.id==='twBack'&&brush.back?paintBack:spells[c.id];s.yaw=yaw;s.age=-1
     s.p.copy(p);s.origin.copy(p);s.tip.copy(p)
     effects.push(s)
   }
@@ -100,11 +106,11 @@ export function withStaff(base,T,scene,opt){
     if(s.feet)s.feet.length=0
     list.push(s)
   }
-  function clear(){while(effects.length)remove(effects.length-1);prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
+  function clear(){brush.back?.clear();while(effects.length)remove(effects.length-1);prime=light.k=0;if(mesh)mesh.visible=false;if(brush.rock)brush.rock.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
-    primeBack(){if(!mesh && !base.gone){init(false);prime=2}},
+    primeBack(){prepareBack();if(!mesh && !base.gone){init(false);prime=2}},
     primeStaff(){if(!base.gone){init();prime=2}},
     cue(name,c,d,p,yaw){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
@@ -173,6 +179,7 @@ export function withStaff(base,T,scene,opt){
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)
       if(!mesh)return
+      brush.back?.clear()
       brush.frostSeen.clear()
       used=permanent;count=light.k=0
       eye.set(0,0,1).applyQuaternion(opt.camera?.()?.quaternion||identity)
@@ -189,6 +196,7 @@ export function withStaff(base,T,scene,opt){
         if(!s.paint(brush,s,dt))remove(i)
         s.first=false
       }
+      brush.back?.flush()
       mesh.visible=count>0
       mesh.geometry.setDrawRange(0,count)
       if(count)for(let j=0;j<2;j++){
@@ -203,6 +211,6 @@ export function withStaff(base,T,scene,opt){
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();brush.back?.dispose();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }
