@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as R from './skill_rules.mjs'
 import { MOTION, timesOf } from './skill_motion.mjs'
-import { READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
+import { attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
 import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
 
@@ -392,4 +393,77 @@ test('亂舞第五刀保留前三道扇面，末刀雙刃同亮、照明會退�
   run(w,.6)
   assert.equal(band.visible,false)
   assert.equal(w.C.fx.lamp,null)
+})
+
+test('破空巨刃五檔蓄滿、發射和穿透與飛行判定同格，收招後仍可命中',()=>{
+  for(let tier=0;tier<5;tier++){
+    const seen=[], mobs=[2,10.6,11.2].map(Y=>({X:0,Y,cb:{hp:100,body:.5,st:'chase'}}))
+    const w=world('gs',{grade:()=>tier,enemies:()=>mobs,hit:m=>seen.push(m.Y)})
+    const sword=new T.Group();sword.name='trial-sword';w.host.root().add(sword)
+    const [charge,wave]=w.host.scene.getObjectByName('GS_WAVE').children
+    assert.ok(w.C.cast('gsWave'))
+    run(w,60/60)
+    assert.ok(charge.visible&&charge.material.uniforms.flash.value>.99)
+    run(w,5/60);assert.equal(wave.visible,false)
+    run(w,1/60);assert.ok(wave.visible&&!charge.visible)
+    assert.equal(wave.scale.x,1.3)
+    assert.equal(wave.scale.y*2,2.6)
+    assert.equal(wave.position.y,1.3)
+    assert.ok(w.C.fx.blast?.k>0)
+    for(let f=1;f<=22;f++){
+      run(w,1/60)
+      assert.ok(Math.abs(wave.position.z+.4*f)<1e-6)
+    }
+    assert.ok(!w.CB.cast)
+    run(w,1/60)
+    assert.equal(wave.visible,false)
+    assert.deepEqual(seen,[2,10.6])
+    assert.ok(!w.C.fx.blast)
+    w.C.fx.dispose()
+  }
+})
+
+test('破空巨刃加速只縮短出手，蓄力遭中斷不發射，遠端只播演出',async()=>{
+  const {receiver}=await import('./skill_cast020.mjs')
+  const w=world('gs',{D:()=>({atkSpeed:2})})
+  w.C.cast('gsWave');run(w,.9);w.CB.cast=null;run(w,.7)
+  assert.ok(!w.host.scene.getObjectByName('GS_WAVE').visible)
+  const {root,hero}=skeleton('f')
+  const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+  const recv=receiver(w.host,data,()=>1000)
+  recv(r,[1,'v20','gsWave',1,0,500],[])
+  const show=r.show20, wave=w.host.scene.children.findLast(o=>o.name==='GS_WAVE').children[1]
+  const frame=ms=>{show.pose(1000+ms);show.draw(.016)}
+  frame(750);assert.equal(r.cur.time,.75)
+  frame(1049);assert.ok(!wave.visible)
+  frame(1150);assert.ok(wave.visible&&Math.abs(wave.position.z+2.4)<1e-6)
+  frame(1300);assert.ok(wave.visible)
+  frame(1426);assert.ok(!wave.visible)
+  assert.ok(!w.log.some(e=>e[0]==='hit'))
+  show.dispose()
+})
+
+test('破空巨刃後段收據仍屬於原施放者，遠端中斷不補射',async()=>{
+  const {receiver}=await import('./skill_cast020.mjs'), sent=[]
+  const w=world('gs',{D:()=>({atkSpeed:2}),visual:(...a)=>!!sent.push(a),hit:m=>w.C.contact(m,2)})
+  Object.assign(w.foe,{Y:10.6,net:{id:1,gen:3}})
+  w.C.cast('gsWave')
+  run(w,1.3)
+  assert.equal(w.CB.cast,null)
+  assert.equal(sent.length,1)
+  run(w,.2)
+  assert.equal(sent.length,2)
+  const [id,serial,phase,rows]=sent[1]
+  assert.deepEqual([id,serial,phase],['gsWave',1,1])
+  assert.ok(rows[0][3]>1300&&rows[0][3]<=1425)
+  const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'m',x:0,y:0,f:0,anim:{}}
+  const recv=receiver(w.host,data,()=>1000)
+  recv(r,[1,'v20',...sent[0]],[])
+  r.show20.pose(1700)
+  recv(r,[2,'v20',id,serial,2,0],[])
+  recv(r,[3,'v20',...sent[1]],[])
+  assert.equal(r.show20.pose(2200),false)
+  r.show20.draw(.016)
+  assert.ok(!w.host.scene.children.findLast(o=>o.name==='GS_WAVE').visible)
+  r.show20.dispose()
 })
