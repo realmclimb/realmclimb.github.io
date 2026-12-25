@@ -43,7 +43,8 @@ export function archery(host){
   function hide(){arrows.forEach(a=>a.visible=false);cord?.(null,1)}
   function dispose(){
     hide();fx.dispose();group.removeFromParent?.();scene.remove(group)
-    for(const a of arrows)a.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+    // 遠端可能從第二箭才入鏡。只釋放實際搭過的箭，跳過空索引。
+    arrows.forEach(a=>a.traverse(o=>{o.geometry?.dispose();o.material?.dispose()}))
   }
   return {fx,pose,hide,dispose,get live(){return fx.mesh.visible||arrows.some(a=>a.visible)}}
 }

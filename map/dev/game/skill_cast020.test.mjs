@@ -1343,3 +1343,20 @@ test('r128 遠端離開施法距離時不移除普通動作共用的骨架綁定
     r.mix.update(.01)
   }
 })
+
+test('遠端快射第二箭才入鏡，未搭過第一箭也能卸載', async()=>{
+  const {archery}=await import('./skill_bow020.mjs')
+  const scene=new T.Scene(), actor=new T.Group(), bow=new T.Group(), hand=new T.Bone()
+  bow.name='trial-bow'
+  hand.name='mixamorigRightHand'
+  actor.add(bow,hand)
+  const rig=archery({T,scene,grade:()=>2,height:()=>0})
+  rig.pose(actor,[0,0,0],{nock:[[0,.2],[.4,.6]]},.5)
+  assert.ok(rig.live)
+  let disposed=0
+  scene.traverse(o=>{if(o.geometry)o.geometry.addEventListener('dispose',()=>disposed++)})
+  rig.dispose()
+  assert.equal(scene.children.length,0)
+  assert.ok(disposed>0)
+  assert.equal(rig.live,false)
+})
