@@ -105,7 +105,8 @@ export function createCaster(host, data) {
     const { c, rows } = out
     if(bows[c.id]){
       if(!live){
-        if(out.cut&&!out.fired)host.visual(c.id,c.cast,2,0)
+        // 連射中斷沿用中斷事件，附已離弦數；飛行中的箭仍照常回報命中。
+        if(out.cut&&(!out.fired||out.fired<c.S.n))host.visual(c.id,c.cast,2,out.fired||0)
         out.closed=true
         sendArrows(out)
         out=null
@@ -136,7 +137,7 @@ export function createCaster(host, data) {
           d.first=Math.max(0,c.t-c.time.at-(d.hit?.i||0)*c.time.gap)
           d.batch=out
           if(out){
-            out.fired=true
+            out.fired=(d.hit?.i??0)+1
             if(c.S.move||name==='mark')host.visual(c.id,c.cast,3,[Math.round(d.x*100),Math.round(d.y*100)])
             if(c.S.hold)host.visual(c.id,c.cast,3,Math.round(Math.min(c.held,3)*1000))
           }

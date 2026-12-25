@@ -53,7 +53,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
   const rig=old?.rig||archery(host)
   old?.dispose(!!old.rig)
   const act=r.mix.clipAction(clip)
-  let elapsed=-1,pose,cut=false,begun=false,rows,mark,readOnce=false,held=S.hold?.max||0
+  let stopAt=0,elapsed=-1,pose,cut=false,begun=false,rows,mark,readOnce=false,held=S.hold?.max||0
   const expiry=S.cast*k+(S.hold?.max||0)+(S.delay||0)+(S.n-1)*time.gap+(S.shape.range||0)/(S.shape.speed||1)+2.5
   const shot=remoteBow(rig.fx,{id,serial,k,origin,pose:()=>pose,held})
   const near=m=>m?.g&&Math.hypot(m.X-r.x,m.Y-r.y)<(S.shape.range||S.shape.dist)+8
@@ -62,7 +62,13 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
     covers:m=>near(m)&&(!rows||rows.some(q=>q[0]===m.net?.id&&q[1]===m.net?.gen)),
     read(phase,v,stamp){
       if(cut||stamp-at>expiry*1000)return
-      if(phase===2&&v===0){cut=true;return}
+      if(phase===2&&!stopAt){
+        if(v===0){cut=true;return}
+        if(Number.isSafeInteger(v)&&v>0&&v<S.n&&S.shape.t==='shot'){
+          stopAt=v;shot.limit(v)
+        }
+        return
+      }
       if(phase===3&&!readOnce){
         if(S.hold&&Number.isInteger(v)&&v>=250&&v<=3000){held=v/1000;shot.releaseAt(held);readOnce=true}
         if((S.shape.t==='spot'||S.move)&&Array.isArray(v)&&v.length===2&&v.every(Number.isSafeInteger)){
@@ -86,7 +92,11 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
     pose(now){
       elapsed=(now-at)/1000
       this.released=false
-      if(cut||r.armIn!=='bo'||r.anim.n==='Death_A'||elapsed>expiry)return false
+      if(cut||r.anim.n==='Death_A'||elapsed>expiry)return false
+      if(r.armIn!=='bo'&&!stopAt){
+        if(!shot.fired)return false
+        stopAt=shot.fired;shot.limit(stopAt)
+      }
       if(elapsed<0)return true
       if(!begun){
         begun=this.posing=true;r.cur?.fadeOut(.05)
@@ -94,7 +104,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
       }
       if(this.posing){
         act.time=bowTime({S,time,held:elapsed,t:Math.max(0,elapsed-held)})
-        if(elapsed>=held+time.cast){this.posing=false;this.released=true;rig.hide()}
+        if(elapsed>=held+time.cast||(stopAt&&shot.fired>=stopAt)){this.posing=false;this.released=true;rig.hide()}
       }
       return true
     },

@@ -753,3 +753,43 @@ test('蓄力射短按只中第一隻，滿弦穿一隻，打斷不補箭',()=>{
     w.C.bow.dispose()
   }
 })
+
+for(const id of ['bowQuick','bowTriple','bowRain','bowCharge']) for(const why of ['打斷','翻滾','換武器']){
+ test(id+' '+why+' 後本機與遠端發射數相同，已放出的箭和區域仍播完',()=>{
+  const S=R.NEW[id]
+  for(const seconds of [0.1,.36,...(id==='bowTriple'?[.41]:[]),...(S.hold?[1.65]:[]),...(id==='bowRain'?[S.at+.04]:[])]){
+   const sent=[],w=world('bo',{visual:(...e)=>!!sent.push(e)})
+   w.foe.net={id:0,gen:2};w.foe.g=new T.Group()
+   w.host.hit=(m,d,s,h)=>w.C.contact(m,1,h.id)
+   assert.ok(w.C.cast(id))
+   let local=0,remote=0
+   const track=(fx,add)=>{for(const k of ['shot','mark']){
+    const orig=fx[k];fx[k]=(...a)=>{add();return orig(...a)}
+   }}
+   track(w.C.bow.fx,()=>local++)
+   const {root,hero}=skeleton('f'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'bo',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+   let clock=1000,n=0
+   const recv=receiver(w.host,data,()=>clock)
+   const deliver=()=>{while(n<sent.length)recv(r,[1,'v20',...sent[n++]],[w.foe])}
+   deliver();const show=r.show20
+   track(show.rig.fx,()=>remote++)
+   let ended=false
+   for(let i=0;i<360;i++){
+    clock=1000+i*1000/60
+    if(S.hold&&i===72)w.C.release()
+    if(i===Math.round(seconds*60)){
+     if(why==='換武器'){w.host.hand=()=> 'gs';r.armIn='gs'}
+     else {w.CB.cast=null;if(why==='翻滾')w.CB.dodge={kind:'roll'}}
+    }
+    run(w,1/60);deliver()
+    if(!ended&&show.pose(clock))show.draw(1/60)
+    else if(!ended){ended=true;show.dispose()}
+   }
+   if(id==='bowQuick'&&seconds===.36)assert.equal(local,1)
+   assert.equal(remote,local,id+' '+why+' '+seconds)
+   assert.ok(sent.length<=3)
+   assert.ok(!show.fx.live&&!w.C.bow.live)
+   w.C.bow.dispose()
+  }
+ })
+}

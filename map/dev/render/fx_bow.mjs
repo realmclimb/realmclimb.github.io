@@ -851,6 +851,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     hit,
     update,
     mesh,
+    trim(key,n){if(key===serial)shots=shots.filter(a=>a.i<n)},
     interrupt(key) {
       if (key === undefined) areas.length = 0
       else if (key !== serial) {
@@ -928,6 +929,12 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
     closed = false,
     last = -1
   return {
+    get fired(){return c.hits},
+    limit(n){
+      if(c.S.shape.t!=='shot'||!Number.isInteger(n)||n<1||n>=c.S.n)return
+      c.S={...c.S,n}
+      fx.trim?.(serial,n)
+    },
     releaseAt(seconds) {
       if(c.S.hold&&!c.loose&&Number.isFinite(seconds))releaseAt=Math.min(3,Math.max(seconds,c.S.hold.min))
     },
