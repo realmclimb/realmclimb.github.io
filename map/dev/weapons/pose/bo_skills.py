@@ -87,6 +87,9 @@ def plant(a,w,down,forward,heel=0):
         axis=E.nz(f-h)
         pole=k-h-axis*((k-h)@axis)
         rot=E.tip(heel if s=='R' else 0)
+        if s=='R' and heel:
+            # 支點在靴底前緣，低於趾骨。繞前緣轉，避免提踵把鞋尖壓入土裡。
+            t=t+np.array([0,-.053,.066])
         E.leg(a,w,s,t+rot@(f-t),pole,rot@a.W0[n+'Foot'][:3,:3])
 
 def curve(i,keys):
@@ -146,12 +149,26 @@ def build(a,plan):
             plant(a,w,down,step)
             E.bend(a,w,'Spine1',E.tip(pitch)@E.rz(roll))
             E.bend(a,w,'Neck',E.tip(-.32*pitch))
-        if a.sex=='m' and plan.get('sole'):
-            for b in w:w[b]=E.mat(np.eye(3),np.array([0,-.0044,0]))@w[b]
         if plan is PLANS['BO_RAIN']:
             pitch=curve(i,[(0,0),(11,-24),(22,-59),(27,-64),(31,-69),(43,-14),(57,0)])
             E.bend(a,w,'Spine1',E.tip(.41*pitch))
             E.bend(a,w,'Spine2',E.tip(.59*pitch))
+        if plan is PLANS['BO_EAGLE']:
+            down,step,turn=curve(i,[(0,[0,0,0]),(15,[.036,-.01,5]),(36,[.076,-.035,14]),
+                (52,[.076,-.035,14]),(54,[.074,.035,8]),(58,[.065,.123,-4]),(64,[.062,.092,0]),(78,[0,0,0])])
+            heel=curve(i,[(0,0),(46,0),(61,18),(77,0),(78,0)])
+            plant(a,w,down,step,heel)
+            E.bend(a,w,'Spine',E.ry(turn))
+            r=float(curve(i,[(0,0),(54,0),(58,1),(64,.76),(73,0),(78,0)]))
+            E.bend(a,w,'RightShoulder',E.ry(-34*r))
+            E.bend(a,w,'RightArm',E.ry(-21*r))
+            E.bend(a,w,'LeftArm',E.tip(-6*r))
+            E.bend(a,w,'Spine1',E.tip(10*r))
+            E.bend(a,w,'Spine2',E.ry(-turn))
+            E.bend(a,w,'RightShoulder',E.ry(-15*r))
+        if a.sex=='m' and plan.get('sole'):
+            offset=-.0042 if plan is PLANS['BO_EAGLE'] else -.0044
+            for b in w:w[b]=E.mat(np.eye(3),np.array([0,offset,0]))@w[b]
         F.append(w)
     return F
 
@@ -193,6 +210,9 @@ PLANS['BO_BIND']=dict(sole=True,dur=.75,shots=[.38],nock=[[0,.38]],poses=[
 
 PLANS['BO_RAIN']=dict(sole=True,dur=.95,shots=[.45],nock=[[0,.45]],poses=[
  (0,'idle'),(11,'nock'),(20,'short'),(26,'full'),(29,'full'),(38,'short'),(57,'idle')])
+
+PLANS['BO_EAGLE']=dict(cant=32,sole=True,dur=1.30,shots=[.90],nock=[[0,.90]],poses=[
+ (0,'idle'),(12,'nock'),(23,'short'),(34,'snap'),(54,'snap'),(58,'short'),(65,'short'),(78,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
