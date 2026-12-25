@@ -1,3 +1,4 @@
+import { backFit } from './weapon_back.mjs'
 import { assets, staffGrade } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
@@ -296,6 +297,7 @@ function attach(T, owner, root, sex, kind, clip, grips) {
         return mesh.material
       })
     : []
+  const rack = clip.pose === 2 ? backFit(T,kind,sex,parts,root,grabAt(clip)) : null
   const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head) : null
   function dispose() {
     clearance?.rest()
@@ -332,7 +334,9 @@ function attach(T, owner, root, sex, kind, clip, grips) {
       sw.visible = false
       active = true
       for (const o of parts) o.visible = true
+      rack?.restore()
       advance(p, n, act, dt, charging, paused)
+      rack?.update(dt,p,n,paused)
       paused = false
       clearance?.update(parts[0])
       for (const material of shine) {
