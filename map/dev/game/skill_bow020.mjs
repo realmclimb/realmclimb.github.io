@@ -1,8 +1,8 @@
 import {arrow,HOOK,stringer,ARROW} from '../animation/weapon_bow.mjs'
-import {bowIds,createBowFX,remoteBow} from '../render/fx_bow.mjs'
+import {layers} from './skill_layers020.mjs'
 import {NEW,clipTime,timing} from './skill_rules.mjs'
 
-export const bows=Object.fromEntries(bowIds.map(id=>[id,{clip:'BO_'+id.slice(3).toUpperCase(),gear:['trial-bow']}]))
+export const bows=Object.fromEntries(Object.keys(NEW).filter(id=>id.startsWith("bow")).map(id=>[id,{clip:'BO_'+id.slice(3).toUpperCase(),gear:['trial-bow']}]))
 export function bowTime(c){
   if(!c.S.hold)return clipTime(c)
   return c.t>0 ? c.S.hold.full+clipTime(c) : Math.min(c.held,c.S.hold.full)
@@ -11,7 +11,7 @@ export function bowTime(c){
 export function archery(host){
   const {T,scene}=host, group=new T.Group(), arrows=[], forward=new T.Vector3(0,0,1)
   group.position.set(-600,0,550);group.scale.z=-1;scene.add(group)
-  const fx=createBowFX(T,group,{tier:host.grade(),height:(x,y)=>host.height(x-600,550-y)})
+  const fx=layers.createBowFX(T,group,{tier:host.grade(),height:(x,y)=>host.height(x-600,550-y)})
   let hand,bow,cord,root,rest=0
   function pose(actor,base,motion,time,dt=0){
     const next=actor.getObjectByName('trial-bow')
@@ -55,7 +55,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
   const act=r.mix.clipAction(clip)
   let stopAt=0,elapsed=-1,pose,cut=false,begun=false,rows,mark,readOnce=false,held=S.hold?.max||0
   const expiry=S.cast*k+(S.hold?.max||0)+(S.delay||0)+(S.n-1)*time.gap+(S.shape.range||0)/(S.shape.speed||1)+2.5
-  const shot=remoteBow(rig.fx,{id,serial,k,origin,pose:()=>pose,held})
+  const shot=layers.remoteBow(rig.fx,{id,serial,k,origin,pose:()=>pose,held})
   const near=m=>m?.g&&Math.hypot(m.X-r.x,m.Y-r.y)<(S.shape.range||S.shape.dist)+8
   return {
     rig,id,serial,fx:rig,posing:false,released:false,

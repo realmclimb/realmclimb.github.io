@@ -4,13 +4,20 @@ import {skillAudio} from './skill_sound020.mjs'
 import { staffSlow } from './staff_slow.mjs'
 import {bows,bowTime,archery,remoteArchery} from './skill_bow020.mjs'
 import { withStaff } from '../render/fx_staff.mjs'
-import { withWave } from "../render/fx_gs_wave.mjs"
-import { withLunge } from "../render/fx_gs_lunge.mjs"
 import * as R from './skill_rules.mjs'
-import { withFlurry } from '../render/fx_tw_flurry.mjs'
 import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 
-const createSkill020 = (T, scene, opts) => withStaff(withLunge(withWave(withFlurry(original(T,scene,opts),T,scene,opts),T,scene,opts),T,scene,opts),T,scene,opts)
+import {layers} from './skill_layers020.mjs'
+export {loadLayers} from './skill_layers020.mjs'
+function addLayer(fx,T,scene,opts,id){
+  const wrap=id==='twFlurry'?layers.withFlurry:id==='gsWave'?layers.withWave:id==='gsLunge'?layers.withLunge:null
+  return wrap && !fx.supports(id) ? wrap(fx,T,scene,opts) : fx
+}
+function createSkill020(T,scene,opts){
+  let fx=original(T,scene,opts)
+  for(const id of ['twFlurry','gsWave','gsLunge'])fx=addLayer(fx,T,scene,opts,id)
+  return withStaff(fx,T,scene,opts)
+}
 // 原始片段保留 1.45 秒；只在播放器末端複製末格，供混合淡出。
 // 0.82 秒落在第 49.2 格。求解檔保留第 50 格給量測插值，播放末尾由 attachClip 補齊。
 export function attachCleave(data,src){
@@ -108,7 +115,8 @@ export function createCaster(host, data) {
   const audio=host.recording && skillAudio(host.recording)
   const sound = audio ? undefined : (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
-  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  let localOptions
+  const make = (create) => create(T, host.scene, localOptions={ height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
@@ -249,6 +257,8 @@ export function createCaster(host, data) {
     if (CB.gcd > 0) return false
     if (CB.mp < S.mp) return host.say('魔力不足'), false
     if (host.draw(id)) return true
+    if(!data.clips[READY[id].clip]){data.request?.(S.wp).catch(()=>{});return false}
+    fx=addLayer(fx,T,host.scene,localOptions,id)
     const name = clip(id); if (!name) return false
     const rolling=CB.dodge?.kind==="roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
@@ -320,8 +330,9 @@ export function createCaster(host, data) {
       const next=Object.keys(READY).find(id=>R.NEW[id].wp===hand&&!host.acts()[READY[id].clip])
       if(next)clip(next)
     }
-    if(hand==='tw')fx.primeBack()
-    if(!live && hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    if(hand==='tw' && layers.withFlurry){fx=addLayer(fx,T,host.scene,localOptions,'twFlurry');fx.primeBack()}
+    if(hand==='gs' && layers.withWave)for(const id of ['gsWave','gsLunge'])fx=addLayer(fx,T,host.scene,localOptions,id)
+    if(!live && hand==='st' && layers.lavaRock && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
@@ -349,9 +360,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const opts={height:host.height,camera:host.camera,light:host.light,night:host.night,body:()=>r.root,tier,who:r.peer}
     let fx=withStaff(original(T,host.scene,opts),T,host.scene,opts)
     function ensure(id){
-      const wrap=id==='twFlurry'?withFlurry:id==='gsWave'?withWave:id==='gsLunge'?withLunge:null
-      if(wrap&&!fx.supports(id))fx=wrap(fx,T,host.scene,opts)
-      return fx
+      return fx=addLayer(fx,T,host.scene,opts,id)
     }
     const actions=new Map()
     return r.skillPool={
@@ -367,12 +376,15 @@ export function receiver(host, data, now = () => performance.now()) {
       dispose(){fx.dispose();for(const a of actions.values())this.mix.uncacheAction(a.getClip());actions.clear();if(r.skillPool===this)r.skillPool=null}
     }
   }
+  const loading=new WeakMap()
   function receive(r, e, mobs) {
     if (!r?.mix || !r.root || e.length !== 6) return
     let [, , id, serial, phase, arg] = e
     if (typeof id !== 'string' || !Object.hasOwn(READY, id) || !uint(serial, 1e9) || !serial) return
     const at = now(), old = r.show20
     if (phase !== 0) {
+      const q=loading.get(r)
+      if(q && q.serial===serial && q.id===id && q.more.length<3)q.more.push([phase,arg,at])
       if (old?.serial === serial && old.id === id) old.read(phase, arg, at)
       return
     }
@@ -388,6 +400,22 @@ export function receiver(host, data, now = () => performance.now()) {
     if (serial <= (r.lastCast20 || 0) || at < r.nextCast20 || !uint(arg, 2000) || arg < 250 || r.armIn !== S.wp) return
     r.nextCast20 = at + 750 // 共用冷卻一秒，留給網路抖動
     r.lastCast20 = serial
+    loading.delete(r)
+    if(!data.clips[G.clip] && data.request){
+      const q={serial,id,more:[],root:r.root}
+      loading.set(r,q)
+      data.request(S.wp).then(()=>{
+        if(loading.get(r)!==q || !r.mix || !r.root || r.root!==q.root || r.armIn!==S.wp || r.lastCast20!==serial || now()-at>750)return
+        if(!data.clips[G.clip] || q.more.some(([phase,x])=>phase===2&&x===0))return
+        startRemote(r,id,G,S,serial,at,preview,arg,mobs)
+        if(r.show20?.serial===serial)for(const args of q.more)r.show20.read(...args)
+      }).catch(e=>console.warn('遠端技能準備失敗',e)).finally(()=>{if(loading.get(r)===q)loading.delete(r)})
+      return
+    }
+    startRemote(r,id,G,S,serial,at,preview,arg,mobs)
+  }
+  function startRemote(r,id,G,S,serial,at,preview,arg,mobs){
+    const old=r.show20
     if(bows[id]){
       let cache=bowClips.get(r.root)
       if(!cache)bowClips.set(r.root,cache=new Map())
@@ -532,6 +560,7 @@ export function receiver(host, data, now = () => performance.now()) {
   }
   receive.prepare=r=>{
     if(!r.root||!r.mix||r.show20||!['gs','tw','st'].includes(r.armIn))return false
+    if(data.request && !data.clips[{st:'ST_NOVA',gs:'GS_CRAG',tw:'TW_FLOW'}[r.armIn]])return false
     const pool=prepare(r),id=pool.pending()
     if(id){pool.action(READY[id].clip);return true}
     // 遠端只有當前武器可信，不猜副手。切換時只補本武器。
