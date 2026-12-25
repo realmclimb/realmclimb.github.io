@@ -4876,6 +4876,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
   const [M,data,tw,ST_NOVA,ST_THUNDER,ST_BLOOM,ST_CHAIN,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json?v=2bdfbecb7c'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_thunder.json?v=43a03cfb96'),loadJSON('c/st_bloom.json?v=873a06900b'),loadJSON('c/st_chain.json?v=45b10972b1'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
+  M.attachClip(data,await loadJSON('c/gs_sky.json?v=7601907f9d'),'GS_SKY');
   M.attachClip(data,ST_NOVA,'ST_NOVA');
   M.attachClip(data,ST_CHAIN,'ST_CHAIN');
   M.attachClip(data,ST_BLOOM,'ST_BLOOM');

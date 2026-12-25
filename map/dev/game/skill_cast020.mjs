@@ -31,7 +31,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
@@ -182,7 +182,9 @@ export function createCaster(host, data) {
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     if(rolling)rollEntry(c,host.acts().Dodge_Forward)
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
-    out = host.visual?.(id, c.cast, 0, Math.round(c.time.k * 1000)) ? { c, rows: [] } : null
+    const speed=Math.round(c.time.k*1000)
+    const preview=id==='gsSky' && c.target?.cb?.hp>0 && Math.hypot(c.target.X-P.X,c.target.Y-P.Y)<=S.shape.dist+(c.target.cb.body??.6)
+    out = host.visual?.(id,c.cast,0,preview?[speed,Math.round(c.target.X*100),Math.round(c.target.Y*100)]:speed) ? { c, rows: [] } : null
     owner = host.root(); host.name(S.name); host.hold(name,c.entry||0,c.fade||READY[id].fade); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
@@ -210,7 +212,7 @@ export function createCaster(host, data) {
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
+    R.stepCast(c, dt, W); if(c.id==='gsSky')Q.t=c.t; advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
@@ -239,7 +241,7 @@ export function receiver(host, data, now = () => performance.now()) {
   const clips = new WeakMap()
   return (r, e, mobs) => {
     if (!r?.mix || !r.root || e.length !== 6) return
-    const [, , id, serial, phase, arg] = e
+    let [, , id, serial, phase, arg] = e
     if (typeof id !== 'string' || !Object.hasOwn(READY, id) || !uint(serial, 1e9) || !serial) return
     const at = now(), old = r.show20
     if (phase !== 0) {
@@ -247,6 +249,14 @@ export function receiver(host, data, now = () => performance.now()) {
       return
     }
     const S = R.NEW[id], G = READY[id]
+    let preview
+    if(id==='gsSky'&&Array.isArray(arg)){
+      if(arg.length!==3||!arg.every(Number.isSafeInteger))return
+      const X=arg[1]/100,Y=arg[2]/100
+      if(Math.hypot(X-r.x,Y-r.y)>S.shape.dist+3)return
+      preview={X,Y,cb:{hp:1}}
+      arg=arg[0]
+    }
     if (serial <= (r.lastCast20 || 0) || at < r.nextCast20 || !uint(arg, 2000) || arg < 250 || r.armIn !== S.wp) return
     r.nextCast20 = at + 750 // 共用冷卻一秒，留給網路抖動
     r.lastCast20 = serial
@@ -260,6 +270,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
+    if(preview)c.target=preview
     let mark=null, marked=false
     const expiry=Math.max(time.cast,time.at+(S.delay||0)+(S.shape.t==='shot'?S.shape.range/S.shape.speed:0))
     const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (chain ? S.shape.range+S.shape.jumps*S.shape.hop+8 : id === 'gsLunge' ? S.move.dist+S.shape.w+2 : id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag'||id==='twFlow' ? 7 : S.wp==='st' ? (S.shape.range||S.shape.dist||0)+(S.shape.r||0)+2 : 5)
