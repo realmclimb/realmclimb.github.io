@@ -47,31 +47,26 @@ export function iceSpear(B,s){
   const b=t<0?V().copy(tip):polar(p,d,f,1.14)
   const along=(l,x,y)=>polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y)
   // 霧從晶肩往後展開，保留施法者到杖尖的淨空。靠鏡頭看也沒有分立的霧片。
-  const length=Math.min(2.08,d-2.25)
+  const length=Math.min(1.68,d-2.25)
   if(t>=0 && length>0){
     const axis=V(Math.sin(f),0,Math.cos(f))
     const cross=V().crossVectors(B.eye,axis).normalize()
-    const n=14+tier*4,opacity=Math.min(1,length/.59)
+    const n=14+tier*4,opacity=Math.min(1,length/.42)
     let prev
     for(let i=0;i<=n;i++){
       const u=i/n,phase=c.t*6+u*4.7
       const v=along(1.08+length*u,.035*Math.sin(phase),.06*Math.cos(phase)+.08*u)
-      const w=(.148+.185*u)*(1-u*u)**.62
-      const a=.51*opacity*Math.sin(Math.PI*Math.sqrt(u))**1.45
+      const w=(.345+.032*Math.sin(phase))*(1-u)**.58
+      const a=.88*opacity*(1-Math.exp(-17*u))*(1-u**1.6)**1.25
       const at=k=>V().copy(v).addScaledVector(cross,w*k)
       const row=[at(-1.34),at(-.5),v,at(.5),at(1.34)]
       if(prev)for(let j=0;j<4;j++){
         const A=prev.row[j],C=prev.row[j+1],E=row[j+1],F=row[j]
-        const shade=(x,j,m)=>B.vertex(x,j===2?0xcdfaff:0x69c6ff,m*(j===2?1:j===0||j===4?0:.47))
+        const shade=(x,j,m)=>B.vertex(x,j===2?0xcdfaff:0x56bfff,m*(j===2?1:j===0||j===4?0:.57))
         shade(A,j,prev.a);shade(C,j+1,prev.a);shade(E,j+1,a)
         shade(E,j+1,a);shade(F,j,a);shade(A,j,prev.a)
       }
       prev={a,row}
-    }
-    for(let i=0;i<7+3*tier;i++){
-      const u=(c.t*2.4+i*.618)%1,a=i*2.39996,r=.08+.21*u
-      const v=along(1.09+u*length,r*Math.sin(a),r*Math.cos(a))
-      streak(v,polar(v,-.058,f,.015),.013,0xecffff,opacity*Math.sin(Math.PI*u)**2)
     }
   }
   // 八稜有肩、長尖與不等長的斷口。剔除背面，避免背稜疊亮迎光切面。
