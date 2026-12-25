@@ -1,3 +1,4 @@
+import {frostDuration} from '../game/staff_slow.mjs'
 import {crystal,frost} from './fx_st_ice.mjs'
 
 // 霜脈自中心沿地表分枝，內圈先起，外圈向兩側打開，最後向外碎裂。
@@ -10,7 +11,8 @@ export function frostBloom(B,s){
   if(t>=c.S.slow.dur)return false
   for(const q of s.feet||[]){
     if(q.m.net?.gen!==q.gen||q.m.cb?.st==='dead'||q.m.g?.visible===false)continue
-    frost(B,q.m.g?.position||q.p,t,c.S.slow.dur,q.m)
+    const dur=frostDuration(q.m,'frostBloom')
+    if(t<dur)frost(B,q.m.g?.position||q.p,t,dur,q.m)
   }
   if(t>1.4)return !!s.feet?.length
   const k=Math.min(1,(1.4-t)*1.8),r=c.S.shape.r

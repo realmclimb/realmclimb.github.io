@@ -1,15 +1,28 @@
 // 只改自主移動的距離。戰鬥時鐘、轉身、出招位移與外力不乘倍率。
-import { fxHit, fxPack, fxRestore, moveMul } from './skill_rules.mjs'
+import { fxOf, fxHit, fxPack, fxRestore, moveMul } from './skill_rules.mjs'
 
 const clock = () => performance.now()/1000
-const allowed = m => m?.cb && !m.marsh && !m.boss && !m.cb.boss && m.sp!=='lynx' && m.sp!=='marsh' && m.cb.st!=='dead'
+const allowed = m => m?.cb && m.cb.st!=='dead'
+// 任務標記的 boss 不改成守關首領。只把分級交給效果表，不改怪物本身的戰鬥旗標。
+function target(m){
+  const elite = m.sp==='lynx'||m.sp==='marsh'||m.marsh
+  const c=m.cb
+  return {st:c.st,elite:elite||c?.elite,boss:!elite&&(m.boss||c?.boss),
+    skillFx:c?.skillFx}
+}
+export function frostDuration(m,id){
+  const {elite,boss}=target(m)
+  return fxOf(id,elite,boss)[0][2]
+}
 const known = id => id==='iceSpear'||id==='frostBloom'
 
 export const staffSlow = {
   hit(m,id,by,seq){
     if(!allowed(m)||!known(id)||!Number.isSafeInteger(seq)||seq<1)return
     const gen=m.net?.gen||0
-    fxHit(m.cb,gen,{id,by,cast:seq,i:0,gen},clock())
+    const t=target(m)
+    fxHit(t,gen,{id,by,cast:seq,i:0,gen},clock())
+    m.cb.skillFx=t.skillFx
   },
   speed(m){
     if(!allowed(m)||!m.cb.skillFx)return 1
@@ -31,7 +44,9 @@ export const staffSlow = {
       typeof r[1]==='string'&&r[1].length<=128&&Number.isFinite(r[2])&&r[2]>0))return
     const prev=m.cb.skillFx
     if(prev&&prev.seq>row[1])return
-    fxRestore(m.cb,[row[1],row[2],[]],clock())
+    const t=target(m)
+    fxRestore(t,[row[1],row[2],[]],clock())
+    m.cb.skillFx=t.skillFx
     // 同一序號的週期快照、網路抖動不能延長效果。
     if(prev?.seq===row[1])for(const [id,e] of Object.entries(m.cb.skillFx.on.slow||{})){
       const old=prev.on.slow?.[id]

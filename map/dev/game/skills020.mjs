@@ -141,7 +141,7 @@ export const NEW = {
   // ---------------- 法杖（火球術、魔法飛彈沿用現有數值，見 KEEP） ----------------
   iceSpear: {
     name: '冰槍', wp: 'st', kind: 'magic', el: 'ice', col: 0x9fe3ff, lv: 4, req: { int: 16 }, x: 1.5, cd: 5, mp: 10, cast: 0.6, at: 0.32,
-    shape: { t: 'shot', range: 22, speed: 28, w: 0.4, pierce: 0 }, slow: { k: 0.3, dur: 3, elite: 1.5 }, force: 1, mine: '*',
+    shape: { t: 'shot', range: 22, speed: 28, w: 0.4, pierce: 0 }, slow: { k: 0.3, dur: 3, elite: 2, boss: 1 }, force: 1, mine: '*',
     desc: '投出冰槍，命中後目標移動變慢 {slow}%，持續 {sldur} 秒。',
   },
   thunder: {
@@ -156,7 +156,7 @@ export const NEW = {
   },
   frostBloom: {
     name: '霜華綻放', wp: 'st', kind: 'magic', el: 'ice', rare: 1, col: 0x86d4ff, lv: 8, req: { int: 26 }, x: 2.3, cd: 14, mp: 22, cast: 1.05, at: 0.58,
-    shape: { t: 'spot', dist: 16, r: 4 }, slow: { k: 0.5, dur: 4, elite: 2 }, force: 3, brk: 1, mine: '*',
+    shape: { t: 'spot', dist: 16, r: 4 }, slow: { k: 0.5, dur: 4, elite: 2.7, boss: 1.3 }, force: 3, brk: 1, mine: '*',
     desc: '冰晶在 {dist} m 內的目標腳下綻開，周圍 {r} m 受到冰傷，移動變慢 {slow}%，持續 {sldur} 秒。',
   },
   chainBolt: {

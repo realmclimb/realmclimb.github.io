@@ -134,11 +134,11 @@ const KINDS = ['sunder', 'slow', 'root'], KEEP_SEEN = 48, OLD_CASTS = 24
 const newFx = () => ({ on: {}, seq: 0, seen: [] })
 const fxTable = id => (typeof id === 'string' && Object.hasOwn(NEW, id) ? KINDS.filter(k => NEW[id][k]) : [])
 // 菁英的減速與定身照表縮短，破甲不縮
-export const fxOf = (id, elite) => fxTable(id).map(k => { const E = NEW[id][k]; return [k, k === 'root' ? 1 : E.k, elite && E.elite != null ? E.elite : E.dur] })
+export const fxOf = (id, elite, boss = false) => fxTable(id).map(k => { const E = NEW[id][k]; return [k, k === 'root' ? 1 : E.k, boss && E.boss != null ? E.boss : elite && E.elite != null ? E.elite : E.dur] })
 const uint = v => Number.isSafeInteger(v) && v >= 0
 function put(c, id, by, now, left = Infinity) {
   const F = (c.skillFx ||= newFx())
-  for (const [kind, k, dur] of fxOf(id, !!c.elite)) {
+  for (const [kind, k, dur] of fxOf(id, !!c.elite, !!c.boss)) {
     const all = (F.on[kind] ||= {}), was = all[id], until = now + Math.min(dur, left)
     for (const q in all) if (all[q].until <= now) delete all[q]
     if (until > now) all[id] = { k, until: was ? Math.max(was.until, until) : until, by }

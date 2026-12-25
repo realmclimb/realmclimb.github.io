@@ -1,3 +1,4 @@
+import {frostDuration} from '../game/staff_slow.mjs'
 // 冰晶共用六面切面。軸向是實際彈道，只有後方霧帶向兩側散開。
 export function crystal({V,tau,vertex,streak},a,b,w,n=6){
   const axis=V().subVectors(b,a).normalize()
@@ -39,8 +40,9 @@ export function iceSpear(B,s){
     const {m,gen,p:feet}=s.struck
     if(m.net?.gen!==gen||m.cb?.st==='dead'||m.g?.visible===false)return false
     if(m.g)feet.copy(m.g.position)
-    if(a>=c.S.slow.dur)return false
-    frost(B,s.struck.p,a,c.S.slow.dur,m)
+    const dur=frostDuration(m,'iceSpear')
+    if(a>=dur)return false
+    frost(B,s.struck.p,a,dur,m)
     return true
   }
   const d=q?q.d:t*G.speed
