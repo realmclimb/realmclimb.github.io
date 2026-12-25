@@ -11,6 +11,7 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
@@ -509,3 +510,18 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
     }
   })
 }
+
+test('冰槍：出手後晚於收招命中，命中才留霜，目標換代就停',()=>{
+  const w=world('st')
+  const actual=w.host.hit
+  w.host.hit=(m,dmg,S,h)=>{actual(m,dmg,S,h);w.C.contact(m,1,h.id)}
+  w.foe.net={id:1,gen:1};w.foe.Y=19
+  w.C.cast('iceSpear');run(w,.7)
+  assert.ok(!w.C.live&&!w.log.some(a=>a[0]==='hit'))
+  run(w,.7)
+  assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
+  const m=w.host.scene.getObjectByName('staff-fx')
+  assert.ok(m.visible)
+  w.foe.net.gen++;run(w,.05)
+  assert.ok(!m.visible)
+})

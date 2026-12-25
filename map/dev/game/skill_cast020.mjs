@@ -21,6 +21,7 @@ export function attachClip(data, wave, name) {
 }
 const staff = clip => ({clip,gear:['trial-staff'],root:-.5667,tip:.805})
 export const READY = {
+  iceSpear:staff('ST_ICE'),
   nova:staff('ST_NOVA'), gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
@@ -70,7 +71,8 @@ export function createCaster(host, data) {
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
   let out = null, flying = null
-  function contact(m, grade) {
+  function contact(m, grade, id) {
+    if(id) fx.staffContact?.(id,m)
     const batch = flying ? flying.batch : out
     if (batch?.rows && m.net && batch.rows.length < 16)
       batch.rows.push([m.net.id, m.net.gen, grade, Math.round((flying ? batch.c.time.at + flying.d / batch.c.S.shape.speed : batch.c.t) * 1000)])
@@ -223,7 +225,7 @@ export function receiver(host, data, now = () => performance.now()) {
       id, serial, fx, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
-        if (cut || stamp - at > time.cast * 1000 + 500) return
+        if (cut || stamp - at > (time.cast + (S.shape.t==='shot'?S.shape.range/S.shape.speed:0)) * 1000 + 500) return
         if (phase === 2 && value === 0) { cut = true; fx.interrupt(); return }
         if (phase !== 1 || rows || !Array.isArray(value) || !value.length || value.length > 16) return
         const counts = new Map()
@@ -231,7 +233,7 @@ export function receiver(host, data, now = () => performance.now()) {
         for (const q of value) {
           if (!Array.isArray(q) || q.length !== 4) return
           const [n, gen, grade, ms] = q
-          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, 3) || !uint(ms, Math.max(time.cast, time.at+(id==='gsWave'?S.shape.range/S.shape.speed:0)) * 1000 + 120) || ms < last) return
+          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, 3) || !uint(ms, Math.max(time.cast, time.at+(S.shape.t==='shot'?S.shape.range/S.shape.speed:0)) * 1000 + 120) || ms < last) return
           counts.set(n, (counts.get(n) || 0) + 1)
           if (counts.get(n) > S.n) return
           last = ms
@@ -241,7 +243,7 @@ export function receiver(host, data, now = () => performance.now()) {
       pose(rt) {
         const t = (rt - at) / 1000
         this.released = false
-        if (cut || t > time.cast + 1.6 || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
+        if (cut || t > time.cast + (S.slow?.dur || 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
         if (t < 0) return true
         c.t = t
         if (!started) {
@@ -259,7 +261,7 @@ export function receiver(host, data, now = () => performance.now()) {
             full=true
             fx.cue('full',c,null,r.g.position,r.f)
           }
-          if (id==='gsWave' && !swings && t>=time.at) fx.cue('shot',c,null,r.g.position,r.f)
+          if (S.shape.t==='shot' && !swings && t>=time.at) fx.cue('shot',c,null,r.g.position,r.f)
           while (swings < S.n && t >= time.at + time.gap * swings)
             fx.cue('swing', c, swings++, r.g.position, r.f)
           if (t >= time.cast) {
@@ -285,6 +287,7 @@ export function receiver(host, data, now = () => performance.now()) {
         while (rows && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
           const [n, gen, grade] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
+          fx.staffContact?.(id,m)
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade)
           if (id === 'gsSweep') gap = c.t + .03
         }

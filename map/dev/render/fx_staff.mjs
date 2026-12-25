@@ -1,6 +1,7 @@
+import { iceSpear } from './fx_st_ice.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { nova,}
+const spells = { iceSpear, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -71,11 +72,18 @@ export function withStaff(base,T,scene,opt){
       }
       const s=effects.find(x=>x.c===c)
       if(!s)return false
+      if(name==='shot')s.q=d
       if(name==='swing'){
         s.age=Math.max(0,c.t-c.time.at);s.first=true;s.p.copy(p);s.yaw=yaw
         opt.sound?.('gust',.8,1.2)
       }
       return true
+    },
+    staffContact(id,m){
+      const s=effects.find(e=>e.c.id===id && !e.struck)
+      if(!s||id!=="iceSpear")return
+      const x=m.X-600,z=550-m.Y
+      s.struck={at:s.age,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
     },
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)

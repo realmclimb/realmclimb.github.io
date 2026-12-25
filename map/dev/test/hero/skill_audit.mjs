@@ -20,6 +20,7 @@ const json = (p) => JSON.parse(readFileSync(at(p)))
 const data = attachWave(json('c/skill020.json'),json('c/gs_wave.json')),
   base = { m: json('cc/base_m.json'), f: json('cc/base_f.json') }
 attachClip(data,json('c/st_nova.json'),'ST_NOVA')
+attachClip(data,json('c/st_ice.json'),'ST_ICE')
 const fail = (...args) => {
   console.error('異常', ...args)
   process.exitCode = 1
