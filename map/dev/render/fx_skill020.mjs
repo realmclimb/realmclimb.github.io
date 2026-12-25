@@ -31,9 +31,9 @@ void main(){
 
 // ---------- 迴身橫掃的刀光：照劍尖每一格的方位、高度鋪成的一圈 ----------
 // v.x：0 內緣 → 1 外緣；v.y：0 劍剛經過 → 1 快消失；arc：從起掃算起轉了幾弧度。筆觸順著掃的方向拉長
-const RING_V = 'attribute float side;varying vec2 v;varying float arc;void main(){v=uv;arc=side;vec4 p=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.45,-.3),1.);gl_Position.z=near.z/near.w*gl_Position.w;}'
+const RING_V = 'attribute float side;varying vec2 v;varying float arc,facing;void main(){facing=dot(normal.xz,normalize(cameraPosition-position).xz);v=uv;arc=side;vec4 p=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.45,-.3),1.);gl_Position.z=near.z/near.w*gl_Position.w;}'
 const RING_F = NOISE + `
-uniform vec3 hot,body,deep;uniform float seed,power,thin,wall;varying vec2 v;varying float arc;
+uniform vec3 hot,body,deep;uniform float seed,power,thin,wall;uniform vec2 ends;varying vec2 v;varying float arc,facing;
 void main(){
   float u=v.x,t=clamp(v.y,0.,1.),silk=.6*noise(vec2(u*21.+seed,arc*1.15))+.4*noise(vec2(u*55.,arc*2.6+seed)),tear=fbm(vec2(arc*2.3+seed,u*3.2));
   float back=mix(-.08,.84,pow(t,.62)); // 越舊越往外緣收窄，頭寬尾尖
@@ -50,7 +50,15 @@ void main(){
   float a=power*live*lead*gone*cut*clamp(mix(sheet*(.46+.80*silk)+lip+head*.42,strand*1.1+lip*.30*smoothstep(.45,.75,noise(vec2(arc*1.3,seed+1.))),thin),0.,1.);
   if(wall>.5){ // 風牆：由草面往上散掉的斜絲，上下都沒有邊線
     float lean=noise(vec2(u*7.+arc*2.2+seed,arc*1.1)),gust=smoothstep(.24,.78,.55*lean+.45*silk+.12*u);
-    a=min(.92,power*live*lead)*gust*smoothstep(-.10+.45*t,.62,u+.40*(lean-.5))*(1.-smoothstep(.72,1.,u))*(.55+.45*tear);c=mix(body,hot,.25*gust);
+    // u=0 是頂緣。弧長與年齡分開，停劍後的最新一列也維持透明。
+    // 兩端各留三成弧長消散。雜紋只調整過渡內部，端點必為透明。
+    float along=clamp(min(ends.x-arc,arc-ends.y)/max(.001,.30*(ends.x-ends.y)),0.,1.);
+    float eddy=noise(vec2(arc*3.2-t*4.0+seed,u*4.+t*2.))-.5;
+    float fringe=along+eddy*along*(1.-along)*.66;
+    float softness=smoothstep(.0,.38,u)*smoothstep(.0,1.,fringe);
+    // 視線與風帶相切處只柔化透明度，不移動頂點。
+    softness*=smoothstep(.18,.84,abs(facing)+.105*eddy);
+    a=softness*min(.92,power*live*lead)*gust*smoothstep(-.10+.45*t,.62,u+.40*(lean-.5))*(1.-smoothstep(.72,1.,u))*(.55+.45*tear);c=mix(body,hot,.25*gust);
   }
   gl_FragColor=vec4(c*a*(1.+.35*lip*(1.-wall)),a*.93);
 }`
@@ -255,7 +263,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     const g = new T.BufferGeometry(), n = RN + 1, attr = (size) => new T.BufferAttribute(new Float32Array(n * 2 * size), size).setUsage(T.DynamicDrawUsage), pos = attr(3), uv = attr(2), side = attr(1), idx = []
     for (let i = 0; i < RN; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
-    const u = { hot: { value: C(LOOK.gsSweep.hot) }, body: { value: C(k === 2 ? 0xa892ff : LOOK.gsSweep.body) }, deep: { value: C(LOOK.gsSweep.deep) }, seed: { value: 2 + k * 5.7 }, power: { value: q.power }, thin: { value: q.thin }, wall: { value: q.wall ? 1 : 0 } }
+    if (q.wall) g.setAttribute('normal', attr(3))
+    const u = { hot: { value: C(LOOK.gsSweep.hot) }, body: { value: C(k === 2 ? 0xa892ff : LOOK.gsSweep.body) }, deep: { value: C(LOOK.gsSweep.deep) }, seed: { value: 2 + k * 5.7 }, power: { value: q.power }, thin: { value: q.thin }, wall: { value: q.wall ? 1 : 0 }, ends: { value: new T.Vector2() } }
     return { ...q, u, m: add(g, paint(RING_V, RING_F, u, { defines: { ...fine } }), k === 2 ? 5 : 6), pos, uv, side }
   }), LONG = Math.max(...rings.map((q) => q.life))
   const swept = { rows: [], arc: 0, az: 0, on: false, dust: 0, spark: 0, mote: 0, cut: -1, scar: null }
@@ -411,8 +420,28 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
       const A = L[j], B = L[j + 1], f = clamp((A.arc - arc) / Math.max(1e-5, A.arc - B.arc)), age = Math.max((A.t + (B.t - A.t) * f) / q.life, (i / RN) ** 3), az = L[0].az - (L[0].arc - arc), e = A.ext + (B.ext - A.ext) * f, tall = A.y + (B.y - A.y) * f
       const out = A.r + (B.r - A.r) * f + (q.out + q.grow * age) * e, inn = Math.max(0.85, out - q.wide * (0.35 + 0.65 * e)), y = here.y + tall + q.dy * e, s = Math.sin(az), c = Math.cos(az), drop = (A.slope + (B.slope - A.slope) * f) * (out - inn) * 0.92
       q.pos.setXYZ(2 * i, here.x + s * inn, y - drop, here.z + c * inn); q.pos.setXYZ(2 * i + 1, here.x + s * out, y, here.z + c * out)
-      if (q.wall) { const g = height(here.x + s * out, here.z + c * out), h = q.wall * e * (0.45 + 0.55 * Math.sin(Math.min(1, age * 2.2) * 1.5708)); q.pos.setXYZ(2 * i, here.x + s * (out + 0.22 * age), g + 0.22 + h, here.z + c * (out + 0.22 * age)); q.pos.setXYZ(2 * i + 1, here.x + s * out, g + 0.20, here.z + c * out) }
+      if (q.wall) {
+        if (!i) q.u.ends.value.set(L[0].arc, L[end].arc)
+        const g = height(here.x + s * out, here.z + c * out)
+        // 只循實際弧長略收高度，左右端保留八成；不做畫面空間變形。
+        const taper = .8 + .2 * smooth(0, .30, Math.min(i, RN - i) / RN)
+        const h = q.wall * e * (0.45 + 0.55 * Math.sin(Math.min(1, age * 2.2) * 1.5708))
+        const top = out + 0.22 * age
+        q.pos.setXYZ(2 * i, here.x + s * top, g + .20 + (.02 + h) * taper, here.z + c * top)
+        q.pos.setXYZ(2 * i + 1, here.x + s * out, g + .20, here.z + c * out)
+      }
       q.uv.setXY(2 * i, 0, age); q.uv.setXY(2 * i + 1, 1, age); q.side.setX(2 * i, arc); q.side.setX(2 * i + 1, arc)
+    }
+    if (q.wall) {
+      // 取實際風帶切線，含劍尖半徑在起收招時的變化。
+      const N = q.m.geometry.attributes.normal
+      for (let i = 0; i <= RN; i++) {
+        const a = 2 * Math.max(0, i - 3) + 1, b = 2 * Math.min(RN, i + 3) + 1
+        const x = q.pos.getZ(b) - q.pos.getZ(a), z = q.pos.getX(a) - q.pos.getX(b)
+        const d = Math.max(1e-6, Math.sqrt(x*x + z*z))
+        N.setXYZ(2*i, x/d, 0, z/d); N.setXYZ(2*i+1, x/d, 0, z/d)
+      }
+      N.needsUpdate = true
     }
     q.pos.needsUpdate = q.uv.needsUpdate = q.side.needsUpdate = true
   }
