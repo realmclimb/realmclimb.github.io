@@ -17,7 +17,7 @@ def motion(A, src):
     source={b:sample(b) for b in ('Spine','Spine1','Spine2')}
     kl,kr=knee0(A,'L'),knee0(A,'R')
     keys={
-      'hip':[(0,(0,0,0)),(5,(0,-.065,-.04)),(10,(0,.015,.02)),(14,(0,.048,.04)),(20,(0,-.075,.112)),(23,(0,-.126,.143)),(30,(0,-.045,.06)),(39,(0,0,0))],
+      'hip':[(0,(0,0,0)),(5,(0,-.065,-.04)),(10,(0,.015,.02)),(14,(0,.048,.067)),(20,(0,-.056,.233)),(23,(0,-.096,.226)),(30,(0,-.045,.06)),(39,(0,0,0))],
       'footL':[(0,(0,0,0)),(5,(0,.03,-.14)),(10,(0,.16,-.05)),(15,(0,.19,.16)),(20,(0,0,.11)),(26,(0,0,.11)),(30,(0,.073,.065)),(34,(0,0,0))],
       'footR':[(0,(0,0,0)),(5,(-.07,.014,-.12)),(10,(-.15,.06,-.32)),(16,(-.14,.12,-.4)),(20,(-.14,.045,-.24)),(24,(-.09,.018,-.04)),(28,(0,0,0))],
       'ballR':[(0,(0,0)),(6,(-45,24)),(12,(-75,53)),(19,(-66,48)),(24,(-36,22)),(28,(0,0))],
@@ -26,9 +26,9 @@ def motion(A, src):
       'kneeR':[(0,kr),(9,.16),(21,.23),(32,kr)],
       'phase':[(0,0),(6,.23),(13,.43),(20,.66),(26,.84),(39,1)],
       'mix':[(0,0),(6,.48),(20,.54),(24,.68),(39,0)],
-      'lean':[(0,0),(6,13),(13,38),(20,32),(24,37),(39,0)],
-      'shrugR':[(0,(0,0)),(7,(-5,0)),(20,(23,5)),(39,(0,0))],
-      'shrugL':[(0,(0,0)),(7,(12,0)),(20,(29,4)),(39,(0,0))],
+      'lean':[(0,0),(6,13),(13,38),(20,20),(24,27),(39,0)],
+      'shrugR':[(0,(0,0)),(7,(-5,0)),(20,(44,16)),(39,(0,0))],
+      'shrugL':[(0,(0,0)),(7,(12,0)),(20,(40,16)),(39,(0,0))],
       'drive':[(0,0),(6,.35),(11,.43),(19,1),(21,1),(25,.78),(39,0)]
     }
     C=Curves({k:[(i/60,v) for i,v in rows] for k,rows in keys.items()},.65,soft=0)
@@ -44,6 +44,9 @@ def motion(A, src):
     # 雙手共用一條劍軸。腕角留插值餘裕，碰撞求解先用膠囊，
     # 驗收改用穿戴實際髮型、握拳後的蒙皮與 GS1 網格。
     from scipy.optimize import least_squares
+    from skill_body import frames
+    ready=frames(A,'','GS_CRAG',False)[0]
+    prep=E.angles(ready,A.sex)
     for i in range(40):
         t=i/60
         W=body(A,C,t,torso)
@@ -51,11 +54,14 @@ def motion(A, src):
         k=C('drive',t)
         u=min(1,k/.35)
         v=max(0,(k-.35)/.65)
-        target=(1-u)*start+u*((1-v)*np.array([-.26,.71,.32])+v*np.array([-.125,.61,.625]))
+        target=(1-u)*start+u*((1-v)*np.array([-.26,.72,.32])+v*np.array([-.125,.61,.625]))
         direction=E.nz((1-u)*axis+u*((1-v)*np.array([.025,.12,1])+v*np.array([.035,.075,1])))
+        thrust=float(np.interp(i,[0,10,12,17,19,22,26,30,39],[0,0,.12,.85,1,1,.45,0,0]))
+        target=target*(1-thrust)+np.array([-.09,.74,.69])*thrust
+        direction=nz(direction*(1-thrust)+np.array([.063,.08,1])*thrust)
         field=E.Body(W,.062)
         funcs=[E.wrists(W,s) for s in 'LR']
-        def solve(seed,reg=.006,funcs=funcs,field=field,W=W,direction=direction,target=target,u=u,v=v,i=i):
+        def solve(seed,reg=.006,funcs=funcs,field=field,W=W,direction=direction,target=target,u=u,v=v,i=i,thrust=thrust):
             x0=np.array([seed[s][a] for s in 'LR' for a in KEYS])
             def res(X):
                 (l,le),(r,re)=[f(x) for f,x in zip(funcs,np.hsplit(X,2))]
@@ -68,35 +74,42 @@ def motion(A, src):
                 dist=np.linalg.norm(pr[:,None]+a[:,None]*np.arange(.1,.85,.1)[None,:,None]-(W['Head']@np.array([0,.14,0,1]))[:3],axis=2)
                 return np.column_stack((
                     55*(pl-pr+.142*a),
-                    (2.3+1.8*u)*(a-direction),
+                    (2.3+1.8*u+52*thrust)*(a-direction),
                     .68*(l[:,:3,2]-a),
-                    5*(pr-target),
+                    (5+19*thrust)*(pr-target),
                     21*avoid,
-                    7*np.minimum(0,dist-.40),
+                    7*np.minimum(0,dist-.29),
                     (pr[:,0]+a[:,0]*1.393-.002-.016*np.clip(i-20.4,-3,3))*v**6*24,
                     reg*(X-x0),
                     24*np.minimum(0,pr[:,1]-.77+.19*v+.02*u),
                     22*np.minimum(0,pr[:,1]-.31*a[:,1]-.582+.29*u**4),
                     17*np.minimum(0,pr[:,2]-.27-v*.30),
-                    .045*v**4*np.maximum(0,X[:,10]-25),
+                    .045*(1-thrust)*v**4*np.maximum(0,X[:,10]-25),
                     10*np.maximum(0,pr[:,0]+.195*u-.10*v),
                     22*np.maximum(0,pr[:,0]-.31*a[:,0]+.123-.08*v)*u
                 ))
             def jac(x):
                 y=res(x+np.vstack([np.zeros(14),np.eye(14)*.001]))
                 return (y[1:]-y[0]).T*1000
-            lo=np.array([-83,-50,-95,4,-95,-18.4,-18.4]*2)
+            lo=np.array([-83,-55,-95,4,-82,-18.4,-18.4]*2)
             hi=np.array([89,95,110,140,95,18.4,18.4]*2)
+            lo[4]=-64 if A.sex=='f' else -80
+            hi[8]=160
+            lo[11]=-170
             fit=least_squares(lambda x:res(x[None])[0],np.clip(x0,lo,hi),jac=jac,bounds=(lo,hi),max_nfev=30)
             return {s:dict(zip(KEYS,x)) for s,x in zip('LR',fit.x.reshape(2,7))}
         from skill_gs import HOLD
         a=np.clip(k/.4,0,1)**1.8
         base={s:{x:(1-a)*A.q0[s][x]+a*HOLD[A.sex]['q'][s][x] for x in KEYS} for s in 'LR'}
         q=solve(base)
+        if 12<=i<=25:
+            base={s:dict(zip(KEYS,row)) for s,row in zip('LR',[(6,24,60,75,-65,17,-6),(84,128,42,70,-169,17,17)])}
+            q=solve(base)
         Q.append(q);solvers.append(solve)
     # 將起手、回收的腕肘動作分配到相鄰格，再把兩手約束回劍柄。
     anchors=[0,2,8,12,16,20,24,29,37,39]
-    Q[24]=Q[16]; Q[29]=Q[10]; Q[37]=Q[2]
+    Q[37]=Q[2]
+    Q[24]=Q[20];Q[29]=Q[12];Q[0]=Q[39]=prep
     X=PchipInterpolator(anchors,[[Q[i][s][a] for s in 'LR' for a in KEYS] for i in anchors])(np.arange(40))
     for sigma,reg in [(1.4,.042),(1.7,.029)]:
         X=gaussian_filter1d(X,sigma,axis=0,mode='nearest')
@@ -104,12 +117,13 @@ def motion(A, src):
         X=np.array([[q[s][a] for s in 'LR' for a in KEYS] for q in Q])
     # 頭尾貼回指定架勢，掌根多留一點淨空。
     for i in (0,39):
-        Q[i]=solvers[i](A.q0,.092)
+        Q[i]=solvers[i](prep,.092)
+
     F=[E.put(w,q,A.sex) for w,q in zip(Ws,Q)]
 
     # 命中前把重心送到前腳上，煞停時順勢把肩帶回。
     for i,w in enumerate(F):
-        pitch=np.interp(i,[0,7,12,16,20,23,28,39],[0,0,6,11,17,15,0,0])
+        pitch=np.interp(i,[0,7,12,16,20,23,28,39],[0,0,4,4,2,4,0,0])
         E.bend(A,w,'Spine',E.tip(pitch))
         E.bend(A,w,'Neck',E.tip(-pitch*.75))
         # 肩線當共同轉軸，讓女角起手從腿前繞過，兩手的相對位置不變。
@@ -146,7 +160,15 @@ def generate(src,out):
     import skill_pose
     for sex in 'mf':
         A=Actor(src/'a','gs',sex)
-        F=motion(A,src)
+        from lunge_fit import fit
+        # 先量化一次，再按成品的局部旋轉與骨盆位置做蒙皮約束。
+        rows=[local(A,w) for w in motion(A,src)]
+        parts=json.loads((HERE.parents[2]/'c/skill020.json').read_text())['parts']
+        R=[(1e4*smooth_quats([q[b] for q,h in rows],0)).round() for b in parts]
+        rest=local(A,A.W0)[0]
+        seed=[world(A,{**rest,**{b:r[i] for b,r in zip(parts,R)}},(h*1e4).round()*1e-4)
+              for i,(q,h) in enumerate(rows)]
+        F=fit(A,seed,src/'a')
         np.save(src/'a'/f'GS_LUNGE_{sex}.npy',[[W[b] for b in A.bones] for W in F])
     skill_pose.CLIPS={'GS_LUNGE':('gs',.65)}
     skill_pose.export(src/'a',out)
