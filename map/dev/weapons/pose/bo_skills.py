@@ -79,6 +79,19 @@ def interp(a,frames,t):
     b=u*((1-f)*np.sinc((1-f)*theta/np.pi))[:,None]+v*(f*np.sinc(f*theta/np.pi))[:,None]
     return world(a,dict(zip(q,b)),h+f*(j-h))
 
+def plant(a,w,down,forward,heel=0):
+    # 髖相對腳移動。以原膝蓋的投影為彎曲方向，腳趾為提踵軸。
+    for b in w:w[b]=E.mat(np.eye(3),np.array([0,-down,forward]))@w[b]
+    for s,n in [('L','Left'),('R','Right')]:
+        h,k,f,t=[a.W0[n+b][:3,3] for b in ('UpLeg','Leg','Foot','ToeBase')]
+        axis=E.nz(f-h)
+        pole=k-h-axis*((k-h)@axis)
+        rot=E.tip(heel if s=='R' else 0)
+        E.leg(a,w,s,t+rot@(f-t),pole,rot@a.W0[n+'Foot'][:3,:3])
+
+def curve(i,keys):
+    return PchipInterpolator(*zip(*keys))(i)
+
 def build(a,plan):
     times,keys=zip(*plan['poses'])
     poses={p:local(a,arms(a,p)) for p in set(keys)}
@@ -91,6 +104,11 @@ def build(a,plan):
             angle=np.interp(i,[0,10,17,19,22,24,28,30,42],[0,10,13,16,13,16,13,18,0])
             E.bend(a,w,'Spine2',E.rz(angle))
             E.bend(a,w,'Head',E.rz(-angle*.35))
+        if plan is PLANS['BO_PIERCE']:
+            down,step,pitch=curve(i,[(0,[0,0,0]),(12,[.048,-.04,-4]),(24,[.078,-.073,-11]),
+                                     (27,[.068,-.024,-2]),(32,[.081,.075,13]),(40,[.05,.036,7]),(51,[0,0,0])])
+            plant(a,w,down,step)
+            E.bend(a,w,'Spine',E.tip(pitch))
         F.append(w)
     return F
 
@@ -110,6 +128,9 @@ PLANS['BO_QUICK']=dict(dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
 
 PLANS['BO_TRIPLE']=dict(dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
  (0,'idle'),(10,'nock'),(16,'short'),(18,'full'),(20,'short'),(23,'full'),(25,'short'),(28,'full'),(31,'short'),(42,'idle')])
+
+PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
+ (0,'idle'),(10,'nock'),(17,'short'),(26,'full'),(30,'full'),(38,'short'),(51,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
