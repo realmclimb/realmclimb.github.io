@@ -11,6 +11,7 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/gs_sky.json',import.meta.url))),'GS_SKY')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 attachLunge(data,JSON.parse(readFileSync(new URL('../../c/gs_lunge.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
@@ -514,10 +515,10 @@ test('貫虹突遠端依插值位置拉光，雙端被中斷不出氣圈',async(
   r.show20.dispose()
 })
 
-for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
+for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'||id==='gsSky'){
   test(id+'：五檔施放、提前中斷、遠端只播畫面',()=>{
     for(let tier=0;tier<5;tier++){
-      const w=world('st',{grade:()=>tier,D:()=>({castMul:.8})})
+      const w=world(R.NEW[id].wp,{grade:()=>tier,D:()=>({castMul:.8})})
       const t=R.timing(id,{castMul:.8})
       assert.ok(w.C.cast(id))
       run(w,t.at*.5)
@@ -539,13 +540,14 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
       assert.ok(peak>60&&!mesh.visible)
       assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
       const {root,hero}=skeleton('f')
-      const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+      const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:R.NEW[id].wp,sex:'f',x:0,y:0,f:Math.PI,anim:{}}
       const recv=receiver(w.host,data,()=>1000)
-      recv(r,[1,'v20',id,1,0,800],[])
+      recv(r,[1,'v20',id,1,0,id==='gsSky'?[1000,0,200]:800],[])
       const show=r.show20
       const frame=t=>{show.pose(1000+t*1000);show.draw(.016)}
       frame(t.at*.5)
       assert.ok(show.fx.live)
+      if(id==='gsSky')recv(r,[1,'v20',id,1,3,[100,210]],[])
       frame(t.at+.01)
       assert.ok(show.fx.live)
       assert.equal(w.log.filter(a=>a[0]==='hit').length,1)
@@ -554,3 +556,18 @@ for(const [id,G] of Object.entries(READY))if(R.NEW[id].wp==='st'){
     }
   })
 }
+
+test('裂天劍：移動目標只在第 42 格結算一次，送出最後的實際落點',()=>{
+  const packets=[]
+  const w=world('gs',{visual:(...msg)=>packets.push(msg)})
+  w.CB.target=w.foe
+  assert.ok(w.C.cast('gsSky'))
+  run(w,41/60)
+  assert.equal(w.log.filter(row=>row[0]==='hit').length,0)
+  w.foe.Y=6.77
+  run(w,1/60)
+  assert.equal(w.log.find(row=>row[0]==='hit')[1],.7)
+  run(w,1.5)
+  assert.equal(w.log.filter(row=>row[0]==='hit').length,1)
+  assert.deepEqual(packets.slice(0,2),[['gsSky',1,0,[1000,0,200]],['gsSky',1,3,[0,677]]])
+})

@@ -1,6 +1,7 @@
+import { gsSky } from './fx_gs_sky.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { nova,}
+const spells = { gsSky, nova }
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -56,7 +57,7 @@ export function withStaff(base,T,scene,opt){
     }
   }
   const identity=new T.Quaternion()
-  const brush={tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
+  const brush={eye,tier,V,tau,vertex,band,streak,polar,ring,flash,light,ground:opt.height,sound:opt.sound,shake:opt.shake}
   function clear(){effects.length=prime=light.k=0;if(mesh)mesh.visible=false}
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
@@ -71,6 +72,10 @@ export function withStaff(base,T,scene,opt){
       }
       const s=effects.find(x=>x.c===c)
       if(!s)return false
+      if(c.id==='gsSky' && name==='mark'){
+        const x=d.x-600,z=550-d.y
+        s.target=V(x,opt.height?.(x,z)??p.y,z).clone()
+      }
       if(name==='swing'){
         s.age=Math.max(0,c.t-c.time.at);s.first=true;s.p.copy(p);s.yaw=yaw
         opt.sound?.('gust',.8,1.2)
