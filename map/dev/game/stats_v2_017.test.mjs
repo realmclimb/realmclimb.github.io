@@ -556,3 +556,35 @@ test('舊存檔遷移：Lv1、Lv3 留點、已學千羽、已領未學專屬球�
     }
   }
 })
+
+// 正式站 4db8c329 的單欄格式。主武器沿用鍛造庫，不預造二套武器或技能升階資料。
+import { createLoadout } from './weapon_swap.mjs'
+const smoke = JSON.parse(readFileSync(new URL('../test/smoke/weapon_save.json',import.meta.url)))
+for (const [lv,n] of [[1,0],[8,4],[15,10],[20,17]]) test('正式舊檔兩次讀寫保留配點、球、技能、快捷列與裝備 Lv.' + lv,()=>{
+  const sk=smoke.rc_grow.sk.slice(0,n), left=lv-1
+  const grow={lv,exp:0,st:{str:5+9*left,agi:5,end:5,acc:5,int:5,luk:5},pts:left,kc:{},sk,orb:lv-n,orbR:Math.floor(lv/8)}
+  const inv=structuredClone(smoke.rc_inv_qa)
+  inv.h6.w=inv.h6.w.filter(([id])=>id<8)
+  if(lv===1){inv.swords=[];inv.h6.w=inv.h6.w.slice(0,1)}
+  else {inv.h6.w[0][1]=1;inv.h6.td=2}
+  const bar=Array(20).fill(null)
+  sk.forEach((id,i)=>{bar[(i*7)%20]={t:'sk',id}})
+  bar[bar.indexOf(null)]={t:'it',id:'potion'}
+  if(!grow.orbR)delete grow.orbR
+  const store=disk({rc_grow:JSON.stringify(grow),[INVKEY]:JSON.stringify(inv),rc_hotbar_t:JSON.stringify(bar)})
+  const controls=[line('const HB=[]'),line('let hbCid='),line('function hbLoad('),line('function hbSave(')].join('\n')
+  for(let i=0;i<2;i++){
+    const p=page(store)
+    assert.equal(p.GROW.bad,'')
+    assert.ok(p.growWrite());assert.ok(p.INV.save())
+    const saved=JSON.parse(store.getItem('rc_grow')),bag=JSON.parse(store.getItem(INVKEY))
+    for(const k of ['lv','pts','sk','orb','orbR','st'])assert.deepEqual(saved[k],grow[k],k)
+    for(const k of ['style','swords','h6'])assert.deepEqual(bag[k],inv[k],k)
+    const LO=createLoadout({store,cid:'t',owns:()=>false})
+    assert.deepEqual(LO.slot,['sw',''])
+    const result=Function('LO','window','localStorage',controls+'\nhbLoad();hbSave();return HB')(LO,p.win,store)
+    assert.deepEqual(result,bar)
+    assert.deepEqual(JSON.parse(store.getItem('rc_hotbar_t')),bar)
+    assert.equal(store.getItem('rc_hotbar2_t'),null)
+  }
+})
