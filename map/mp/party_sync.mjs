@@ -60,6 +60,31 @@ export function reconcile(t,me,peers,present,version){
     const witness=active(old)?old:t.m.find(p=>active(p)&&party(p).v===2)
     if(!witness){
       if(t.m.some(p=>status(p)<0&&peers.get(p)?.pty?.id===t.id))return 'incompatible'
+      // 借用一次快照給地圖與分經驗，絕不覆寫本機的正式名單、任期或選舉順序。
+      if(t.trial){
+        const q=party(t.trial.ld)
+        if(active(t.trial.ld)&&q.ld===t.trial.ld&&q.v===2&&roster(q)&&
+           Number.isSafeInteger(q.term)&&q.term>=t.trial.term&&!q.m.includes(me))return 'removed'
+        return 'wait'
+      }
+      // 原隊長回來時若並未收過這位陌生人，不能讓待確認者替他背書。
+      if(old===me&&t.m.some(p=>joined(p)&&party(p).back&&party(p).ld===me&&
+         party(p).trial&&!t.m.includes(party(p).trial))){
+        t.back=false
+        return 'change'
+      }
+      if(!t.m.some(p=>p!==me&&present.has(p))){
+        const candidates=[...peers.keys()].filter(p=>{
+          const q=party(p)
+          return active(p)&&q.v===2&&q.ld===p&&roster(q)&&q.m.includes(me)&&
+            Number.isSafeInteger(q.term)&&q.term>t.term
+        })
+        if(candidates.length===1){
+          const q=party(candidates[0])
+          t.trial={ld:q.ld,m:q.m.slice(),term:q.term}
+          return 'change'
+        }
+      }
       // 所有舊席位都宣告重連、也沒有新成員維持隊伍，才知道曾全員離線。
       return t.m.every(p=>p===me||party(p)?.back&&joined(p))&&
         ![...peers.keys()].some(active)?'removed':'wait'
@@ -74,7 +99,7 @@ export function reconcile(t,me,peers,present,version){
          !roster(lead)||lead.m.length!==q.m.length||!q.m.every((p,i)=>lead.m[i]===p))return 'wait'
     }
     if(!q.m.includes(me))return 'removed'
-    Object.assign(t,{ld:q.ld,term:q.term,m:q.m.slice(),inv:[],back:false,established:true})
+    Object.assign(t,{trial:null,ld:q.ld,term:q.term,m:q.m.slice(),inv:[],back:false,established:true})
     return 'change'
   }
   let authority=old

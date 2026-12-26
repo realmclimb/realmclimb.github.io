@@ -197,7 +197,8 @@ test('離線後才入隊的 C 由原隊長 A 確認，B 保留席位',()=>{
  a.api.promote('c');pump();a.drop();pump()
  b.up();pump(86400000)
  assert.equal(b.api.state().pending,true)
- assert.equal(b.api.state().members.length,2)
+ assert.equal(b.api.state().members.length,3)
+ assert.equal(b.api.state().provisional,true)
  a.up();pump();check('abc','c','cab')
  assert.equal(b.api.state().pending,false)
 })
@@ -219,4 +220,43 @@ test('原隊長不在線，舊隊員 D 可見證新入隊的 C 接任',()=>{
  b.drop();pump();a.api.invite('c');pump();c.api.accept('a');pump()
  a.api.promote('c');pump();a.drop();pump();b.up();pump()
  check('bcd','c','cabd')
+})
+function absentFounder(){
+ const s=squad(2),{a,b,c,pump}=s
+ b.drop();pump();a.api.invite('c');pump();c.api.accept('a');pump()
+ a.drop();pump();b.up();pump()
+ return s
+}
+test('B 待確認時看得到接任的 C，能分經驗但不接受換人、改任期或移交',()=>{
+ const {a,b,c,pump,check}=absentFounder()
+ check('bc','c','cab')
+ const view=b.api.state()
+ assert.ok(view.provisional&&view.pending&&view.members[0].online&&c.api.state().members[2].online)
+ assert.equal(b.api.distance('c'),40)
+ const code=readFileSync(new URL('mobsync.mjs',import.meta.url),'utf8')
+ const credit=runInNewContext('('+code.slice(code.indexOf('function credit()'),code.indexOf('function solo()'))+')',
+   {window:{RC_PARTY:b.api},me:'b',P:{X:0,Y:0},SHARE_R:40})
+ assert.equal(credit.call({follow:true,book:new Map([['c',3]]),deathX:5,deathY:0}),2)
+ c.api.invite('d');pump()
+ const before=c.pr.pty
+ c.partyPeers=()=>{}
+ c.pr.pty={...before,m:['a','b','c','d'],ld:'d',term:999};pump()
+ check('b','c','cab')
+ c.pr.pty=before;a.up();pump();check('abc','c','cab')
+ assert.equal(b.api.state().pending,false)
+})
+test('冒牌 C 未獲見證，原隊長重連後 B 回到 AB 且不繼承假任期',()=>{
+ const {a,b,c,pump,check}=squad(2)
+ b.drop();a.drop();pump()
+ c.partyPeers=()=>{}
+ c.pr.pty={...b.pr.pty,back:false,ld:'c',m:['a','b','c'],term:999}
+ b.up();pump();assert.ok(b.api.state().provisional)
+ a.up();pump();check('ab','a','ab')
+ assert.equal(b.api.state().pending,false)
+ assert.equal(b.pr.pty.term,0)
+})
+test('待確認隊長只可移出 B，不能藉此把 B 交給陌生人',()=>{
+ const {b,c,pump}=absentFounder()
+ assert.ok(c.api.kick('b'));pump()
+ assert.equal(b.api.state().id,'')
 })

@@ -624,7 +624,7 @@ function ptSend() {
   if (!room) return
   const me = myPeer(), now = Date.now()
   PT.inv = PT.inv.filter(v => now - v.t < INV_MS)
-  room.presence({ pty: { v:2, back:PT.back, term:PT.term, id:PT.id, ld:PT.ld, m:PT.m.slice() }, pinv: PT.inv.map(v => ({ ...v })) })
+  room.presence({ pty: { v:2, back:PT.back, trial:PT.trial?.ld, term:PT.term, id:PT.id, ld:PT.ld, m:PT.m.slice() }, pinv: PT.inv.map(v => ({ ...v })) })
 }
 function ptAnswer(to, id, ok) {
   const now = Date.now()
@@ -642,7 +642,7 @@ function ptTick() {
   if (PT.answers.some(v => now - v.t >= ANS_MS)) { PT.answers = PT.answers.filter(v => now - v.t < ANS_MS); room.presence({ pans: PT.answers.map(v => ({ ...v })) }) }
   if (PT.last) try { partyPeers(PT.last) } catch (e) { LOG('組隊同步失敗', e && e.message) }
 }
-function ptReset(msg) { PT.established=false;PT.term=0;PT.back=false;PT.names.clear();PT.modern=false;PT.id = ''; PT.ld = ''; PT.m = []; PT.inv = []; PT.wait = 0; ptSend(); ptEmit('change', msg ? { msg } : null) }
+function ptReset(msg) { PT.established=false;PT.term=0;PT.back=false;PT.trial=null;PT.names.clear();PT.modern=false;PT.id = ''; PT.ld = ''; PT.m = []; PT.inv = []; PT.wait = 0; ptSend(); ptEmit('change', msg ? { msg } : null) }
 // 中繼斷線就會通知其他玩家移除本機。保留已確認的隊籍，清空待處理邀請與回覆。
 function ptOffline() {
   PT.last = null
@@ -665,29 +665,30 @@ function ptFind(who) {
   for (const [peer, r] of remotes) if ((r.name || '').toLowerCase() === k) return peer
   return ''
 }
+function visibleParty(){return PT.trial||PT}
 function memberInfo(peer) {
-  const me=peer===myPeer(),r=remotes.get(peer),online=connected&&(me?!PT.back:!!r&&(!PT.m.includes(peer)||ptVersion(r)===1&&!r.pty?.back))
+  const me=peer===myPeer(),r=remotes.get(peer),online=connected&&(me?!PT.back||!!PT.trial:!!r&&(!visibleParty().m.includes(peer)||ptVersion(r)===1&&(!r.pty?.back||r.pty.trial===PT.ld)))
   const [x,y]=me?[H.P.X,H.P.Y]:online&&r.lastS?r.lastS:[]
   return {peer,name:ptName(peer),online,lv:me?myLv():online?r.lv??null:null,
     ...describe(H,me?vitals(H):online?r.pv20:null,x,y)}
 }
 window.RC_PARTY = {
   get online() { return !!(room && connected) },
-  state() { const me = myPeer(); return { id: PT.id, leader: PT.ld, me, isLeader: !!PT.id && !PT.back && PT.ld === me, pending: !!PT.wait||PT.back,
-    members: PT.m.slice().sort((a,b)=>Number(b===PT.ld)-Number(a===PT.ld)).map(peer => ({ ...memberInfo(peer), leader: peer === PT.ld, me: peer === me })),
+  state() { const me = myPeer(),view=visibleParty(); return { id: PT.id, leader: view.ld, provisional:!!PT.trial&&connected&&ptVersion(remotes.get(view.ld))===1&&remotes.get(view.ld)?.pty?.id===PT.id&&!remotes.get(view.ld).pty.back, me, isLeader: !!PT.id && !PT.back && PT.ld === me, pending: !!PT.wait||PT.back,
+    members: view.m.slice().sort((a,b)=>Number(b===view.ld)-Number(a===view.ld)).map(peer => ({ ...memberInfo(peer), leader: peer === view.ld, me: peer === me })),
     invited: PT.inv.map(v => ({ peer: v.to, name: ptName(v.to), left: Math.max(0, Math.ceil((INV_MS - (Date.now() - v.t)) / 1000)) })),
     incoming: [...PT.incoming.values()].map(v => ({ peer: v.from, name: v.name, size: v.size })) } },
   // 位置只在變動時廣播。站著不動並不代表斷線，依連線與有效座標判斷。
   distance(peer) {
     const r = remotes.get(peer)
-    if (!connected || !H?.P || !r?.ns || !PT.m.includes(peer)) return null
+    if (!connected || !H?.P || !r?.ns || !visibleParty().m.includes(peer)) return null
     const [x, y] = r.lastS
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null
     return Math.hypot(x - H.P.X, y - H.P.Y)
   },
   /* 隊友位置（小地圖畫藍點）；不在線上的隊友略過 */
-  mates(out) { out.length = 0; if (!PT.id) return out; const me = myPeer(); for (const peer of PT.m) { if (peer === me) continue; const r = remotes.get(peer); if (r) out.push(r) } return out },
-  nearby() { const out = []; if (!H) return out; for (const [peer, r] of remotes) out.push({ ...memberInfo(peer), inParty: PT.m.includes(peer) }); out.sort((a, b) => a.dist - b.dist); return out },
+  mates(out) { out.length = 0; if (!PT.id) return out; const me = myPeer(); for (const peer of visibleParty().m) { if (peer === me) continue; const r = remotes.get(peer); if (r) out.push(r) } return out },
+  nearby() { const out = []; if (!H) return out; for (const [peer, r] of remotes) out.push({ ...memberInfo(peer), inParty: visibleParty().m.includes(peer) }); out.sort((a, b) => a.dist - b.dist); return out },
   invite(who) {
     if (!room || !connected) return { ok: false, msg: '目前沒有連線，無法組隊' }
     if(PT.back)return {ok:false,msg:'等待隊伍確認'}
@@ -720,7 +721,7 @@ window.RC_PARTY = {
     PT.incoming.delete(from)
     if (!live || Date.now() - v.at > INV_MS) { ptEmit('change', { msg: '這個邀請已經失效' }); return false }
     if (PT.id && PT.ld === myPeer()) PT.inv = []
-    PT.modern=r.pty?.v===2;PT.established=false;PT.term=0;PT.back=false;PT.names.clear()
+    PT.modern=r.pty?.v===2;PT.established=false;PT.term=0;PT.back=false;PT.trial=null;PT.names.clear()
     PT.id = v.id; PT.ld = from; PT.m = []; PT.wait = Date.now()
     ptAnswer(from, v.id, 1); ptSend(); ptEmit('change', { msg: '已接受 ' + v.name + ' 的邀請，等待隊長確認…' }); return true
   },
