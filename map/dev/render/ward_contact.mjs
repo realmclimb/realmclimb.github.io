@@ -128,7 +128,7 @@ export function wardContact(T,scene,panels,pivot,group){
     const o=group.position,sin=Math.sin(group.rotation.y),cos=Math.cos(group.rotation.y)
     let margin=Infinity
     aerial=near=false
-    if(active&&rise<1&&!mobs.some(m=>m.sp==='lynx'&&m.g?.visible&&m.cb&&m.cb.st!=='dead'&&
+    if(active&&rise<1&&!mobs.some(m=>(m.sp==='lynx'||m.sp==='wolf')&&m.g?.visible&&m.cb&&m.cb.st!=='dead'&&
       Math.hypot(m.g.position.x-o.x,m.g.position.z-o.z)<4.6))rise=1
     if(active||settle>0)for(const m of mobs){
       const g=m.g
@@ -168,7 +168,9 @@ export function wardContact(T,scene,panels,pivot,group){
         const pace=m.cb.moves?.[m.cb.mv]?.shape==='leap' ? .0498 : .049
         // 起手先扣除既有模型跟隨的偏差；反擊時可借用 2.5 公分緩衝的一部分。
         const budget=(offsets.get(g)?.value||0)+Math.max(0,pace*Math.min(1,dt*60)-initialLag)
-        const required=m.sp==='lynx'?Math.max(actual-.015,Math.min(actual,budget)):actual
+        // 灰狼緊貼劍尖時，起手不可為了放進完整盾面而將牠瞬移出去。
+        const opening=m.sp==='wolf'&&rise<1
+        const required=opening?Math.min(actual,budget):m.sp==='lynx'?Math.max(actual-.015,Math.min(actual,budget)):actual
         const need=Math.max(required,Math.min(ahead,budget))
         margin=Math.min(margin,Math.max(0,need)-actual)
         if(need>0){
@@ -177,6 +179,12 @@ export function wardContact(T,scene,panels,pivot,group){
           offset.target=need
         }
       }
+    }
+    // 劍尖尚未收回且中間沒有容納盾面的空隙時，先保留蓄光。只影響這格繪製。
+    if(active&&rise<1&&margin<-.001&&undo){
+      const visible=pivot.visible
+      pivot.visible=false
+      undo.push(()=>{pivot.visible=visible})
     }
     // 在已驗過的空間內用空隙把盾迎向對手，最靠近的一隻決定上限。
     if(active&&Number.isFinite(margin)&&margin>0&&travel>0){
