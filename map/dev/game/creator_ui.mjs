@@ -164,7 +164,7 @@ export function createCreator(root, host) {
     const q = CARDS[kind + sex], i = q ? q.ids.indexOf(v) : -1, e = H('span', { class: 'p' })
     if (i < 0) { e.classList.add('none'); return e }
     const x = i % q.cols, y = Math.floor(i / q.cols)
-    e.style.cssText = `background-image:url("${new URL(assetPath('../../cc/cards/' + q.file), import.meta.url).href}");background-size:${q.cols * 100}% ${q.rows * 100}%;background-position:${q.cols > 1 ? x / (q.cols - 1) * 100 : 0}% ${q.rows > 1 ? y / (q.rows - 1) * 100 : 0}%`
+    e.style.cssText = `background-image:url("${new URL(assetPath(q.file), import.meta.url).href}");background-size:${q.cols * 100}% ${q.rows * 100}%;background-position:${q.cols > 1 ? x / (q.cols - 1) * 100 : 0}% ${q.rows > 1 ? y / (q.rows - 1) * 100 : 0}%`
     return e
   }
   const PART = { face: '臉型', eye: '眼型', brow: '眉型', nose: '鼻型', mouth: '嘴型', hair: '髮型', mark: '臉上的記號', beard: '鬍子', makeup: '眼妝' }

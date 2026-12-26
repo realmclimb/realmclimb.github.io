@@ -46,7 +46,7 @@ def main(only):
         w, h = items[0][1].size; rows = -(-len(items) // COLS); sheet = Image.new('RGB', (w * COLS, h * rows), (27, 44, 66))
         for n, (_, im) in enumerate(items): sheet.paste(im, (n % COLS * w, n // COLS * h))
         f = OUT / f'{kind}_{sex}.webp'; sheet.save(f, 'WEBP', quality=80, method=6); size += f.stat().st_size
-        old[kind + sex] = dict(file=f'{f.name}?v={hashlib.md5(f.read_bytes()).hexdigest()[:10]}', cols=COLS, rows=rows, ids=[i for i, _ in items])
+        old[kind + sex] = dict(file=f'../../cc/cards/{f.name}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:10]}', cols=COLS, rows=rows, ids=[i for i, _ in items])
     JS.write_text('/* dev/creator/cards.py 產生，不要手改。每張圖集裡依序是哪些款式的編號 */\nexport const CARDS = ' + json.dumps(old, separators=(',', ':')) + '\n', encoding='utf-8')
     print('圖卡', sum(map(len, shots.values())), '張', size // 1024, 'KB')
 

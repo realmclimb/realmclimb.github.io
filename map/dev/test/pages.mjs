@@ -277,7 +277,7 @@ for (const [, id] of group(/const HAIRS=(.*?);window.HAIRS/, text('/cc/cc.js')).
   if (id === '0') continue
   if (id !== '201') check(home, 'cc/h/h' + id + '.json')
 }
-for (const [, f] of text('/dev/game/creator_cards.mjs').matchAll(/"file":"([^"]+)"/g)) check(home, 'cc/cards/' + f)   // 創角圖卡
+for (const [, f] of text('/dev/game/creator_cards.mjs').matchAll(/"file":"([^"]+)"/g)) check('/dev/game/creator_cards.mjs', f)   // 創角圖卡
 const cloak = '/dev/game/cloak_shapes.mjs'
 for (const sex of ['m', 'f']) {
   const v = group(new RegExp(sex + ": '([^']+)'"), text(cloak))

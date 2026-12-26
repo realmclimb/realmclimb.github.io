@@ -7,7 +7,7 @@ history.replaceState(0, '', '/map/')   // cc.js 裡的路徑都從 map/ 算
 const { hairPair } = await import('/map/cc/hair_pair.mjs'), ui = await import('/map/dev/game/creator_ui.mjs')
 const T = THREE, R = new T.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }), J = (f) => fetch(f).then((r) => { if (!r.ok) throw Error(f); return r.json() })
 R.outputEncoding = T.sRGBEncoding; R.setClearColor(0x24364f, 1)
-const X = { R3: R, face: await J('cc/face.json'), det: {}, look: { sex: 'f' }, json: (f) => (/h\/h\d+\.json$/.test(f) ? hairPair(f.match(/h(\d+)\.json/)[1]) : J(f)).then((j) => { const m = /h\/h(\d+)\.json$/.exec(f); if (m && j.extras?.det) X.det[m[1]] = j.extras.det; return j }) }, fake = {}
+const X = { R3: R, face: await J('cc/face.json'), det: {}, look: { sex: 'f' }, hd: () => 2, fl: () => 2, hairHD: () => import('/map/dev/render/hair_hd.mjs'), faceHD: () => import('/map/dev/render/face_hd.mjs'), json: (f) => (/h\/h\d+\.json$/.test(f) ? hairPair(f.match(/h(\d+)\.json/)[1]) : J(f)).then((j) => { const m = /h\/h(\d+)\.json$/.exec(f); if (m && j.extras?.det) X.det[m[1]] = j.extras.det; return j }) }, fake = {}
 CCEMBED(X, { getElementById: (id) => (fake[id] ||= document.createElement(id === 'c' ? 'canvas' : 'div')), createElement: (t) => document.createElement(t), querySelectorAll: () => [] })
 await X.boot
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, .05, 40), pose = await J('dev/creator/idle_pose.json'), hemi = new T.HemisphereLight(0xe6f1ff, 0x9a8a66, .72), key = new T.DirectionalLight(0xfff1d8, .95), rim = new T.DirectionalLight(0xbfe0ff, .3)
