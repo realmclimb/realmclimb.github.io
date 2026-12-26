@@ -92,7 +92,7 @@ export function mountChat({ blocked, sync }) {
 
   addEventListener('rc:chat', (e) => {
     const d = e.detail || {}
-    line(d.name || '旅人', d.text || '', d.me ? 'me' : '')
+    line(d.name || '旅人', d.text || '', d.pm ? 'pm' : d.me ? 'me' : '')   // pm＝好友私訊，只有自己看得到，用紫色
   })
 
   function open() {

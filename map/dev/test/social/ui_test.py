@@ -138,6 +138,85 @@ def party(b, base):
         check(f'手機 {w} 關閉', not p.evaluate('PARTY.isOpen')); p.context.close()
 
 
+def friends(b, base):
+    for w, h in SIZES:
+        p = page(b, base, w, h, 'friends'); size = f'{w}x{h}'; ev = p.evaluate
+        p.wait_for_function('FRIENDS.enabled')
+        if w == 1280:
+            check('上線時一張總結，不逐則洗聊天欄', '你有 2 則未讀私訊' in p.inner_text('#rcWhisper') and ev("document.querySelectorAll('#rcChat .pm').length") == 0); shot(p, '好友_上線未讀')
+        p.keyboard.press('o'); p.wait_for_timeout(350)
+        check(size + ' O 打開並跳到有未讀的人', ev('FRIENDS.isOpen') and p.inner_text('#rcFriend .who h3') == '白露')
+        check(size + ' 對話排版', not (q := ev(LAYOUT, 'rcFriend')), q); shot(p, f'好友_{size}_私訊')
+        p.click('#rcFriend [data-act=add]'); p.wait_for_timeout(150)
+        check(size + ' 加好友排版', not (q := ev(LAYOUT, 'rcFriend')), q); shot(p, f'好友_{size}_加好友')
+        if w != 1280: p.context.close(); continue
+        T = lambda s='#rcFriend': p.inner_text(s)
+        check('讀了就標已讀到最後一則', any(c.startswith('read b2c3d4 ') for c in ev('fakeF.calls')) and p.locator('#rcFriend .fr u:visible').count() == 0)
+        names = ev("[...document.querySelectorAll('#rcFriend button.fr b span')].filter(e=>e.getClientRects().length).map(e=>e.textContent).join()")
+        check('線上在前、離線用記下的名字', names == '米朵,白露,石墨,阿澈,小滿', names)
+        subs = ev("[...document.querySelectorAll('#rcFriend .fr.off small')].filter(e=>e.getClientRects().length).map(e=>e.textContent).join()")
+        check('離線只寫「離線」', subs == '離線,離線', subs)
+        check('附近只列 40 公尺內；已是好友不能再加', '小滿' not in T('#rcFriend .ad') and '已是好友' in T('#rcFriend .ad'), T('#rcFriend .ad'))
+        check('看得到自己的好友碼', 'K7M2 QX94 TB3H' in T('#rcFriend .code'))
+        p.click('#rcFriend [data-peer=n1]'); p.wait_for_timeout(150); check('點附近玩家加好友', 'add n1' in ev('fakeF.calls') and '已送出' in T('#rcFriend .ad') and '已送出好友邀請給 青禾' in T('#rcFriend .ft'))
+        p.fill('#rcFriend [name=code]', 'k7m2 qx94 tb3h'); p.keyboard.press('Enter'); p.wait_for_timeout(80); check('擋下自己的好友碼', '你自己的好友碼' in T('#rcFriend .ft'))
+        p.fill('#rcFriend [name=code]', '黑白打'); p.keyboard.press('Enter'); p.wait_for_timeout(80); check('好友碼長度不對', '12 個' in T('#rcFriend .ft'))
+        p.fill('#rcFriend [name=code]', 'aaaa bbbb cccc'); p.keyboard.press('Enter'); p.wait_for_timeout(150); check('用好友碼加', 'add AAAABBBBCCCC' in ev('fakeF.calls'))
+        p.click('#rcFriend [data-tab=q]'); p.wait_for_timeout(100); t = T('#rcFriend .ls'); check('邀請頁：沒有名字寫「—」、送出的記得是青禾', '—（3F2A）' in t and '青禾' in t and '等對方接受' in t, t)
+        check('邀請頁排版', not (q := ev(LAYOUT, 'rcFriend')), q); shot(p, '好友_邀請')
+        p.click('#rcFriend [data-act=accept]'); p.wait_for_timeout(200); check('接受後直接打開對話', T('#rcFriend .who h3') == '青禾' and '打個招呼' in T('#rcFriend .ch'))
+        shot(p, '好友_空對話')
+        # 私訊：純文字、長度、重複送、失敗還字
+        p.click('#rcFriend .fr:has-text("米朵")'); p.wait_for_timeout(100)
+        bad = '<img src=x onerror=window.pwn=1> pxo1'
+        ev('presses.length=0'); p.click('#rcFriend [name=msg]'); p.keyboard.type(bad); check('打字不觸發快捷鍵', ev('presses.length') == 0 and ev('FRIENDS.isOpen'))
+        ev('fakeF.slow=250'); p.keyboard.press('Enter'); p.wait_for_timeout(80); check('送出中先看得到', p.locator('#rcFriend .ms.going').count() == 1)
+        p.wait_for_timeout(700); ev('fakeF.slow=0')
+        check('訊息是純文字、只出現一次', not ev("window.pwn||document.querySelector('#rcFriend img,#rcChat img')") and ev("[...document.querySelectorAll('#rcFriend .ms')].filter(e=>e.textContent.startsWith('<img')).length") == 1)
+        check('自己送的也進聊天欄（紫色）', '你對 米朵 悄悄說' in p.inner_text('#rcChat .pm') and ev("getComputedStyle(document.querySelector('#rcChat .pm')).color") == 'rgb(227, 187, 255)')
+        p.fill('#rcFriend [name=msg]', '🐺' * 130); check('最多 120 字', ev("[...document.querySelector('#rcFriend [name=msg]').value].length") == 120 and '120 / 120' in T('#rcFriend .n120'))
+        ev("fakeF.fail='limit'"); p.keyboard.press('Enter'); p.wait_for_timeout(120); check('失敗說原因並還回文字', '太快' in T('#rcFriend .ft') and ev("document.querySelector('#rcFriend [name=msg]').value.length") > 0); ev("fakeF.fail=''"); p.fill('#rcFriend [name=msg]', '')
+        p.click('#rcFriend .fr:has-text("阿澈")'); p.wait_for_timeout(120); p.fill('#rcFriend [name=msg]', '我先去碼頭'); p.keyboard.press('Enter'); p.wait_for_timeout(200)
+        check('離線好友：對方上線後會收到、不能邀請組隊', p.locator('#rcFriend .wt').is_visible() and p.locator('#rcFriend [data-act=invite]').is_hidden()); shot(p, '好友_離線')
+        ev("()=>{const l=fakeF.db.f1;l.length=0;for(let i=0;i<50;i++)l.push({seq:1000+i,mine:i%3===0,body:'第 '+i+' 則',sent:new Date(Date.now()-60000*(50-i)).toISOString(),seen:true})}")
+        p.click('#rcFriend .fr:has-text("米朵")'); p.wait_for_timeout(150)
+        ev("fakeF.seq=2000;fakeF.receive('f1','第五十一則')"); p.wait_for_timeout(200)
+        r = ev("()=>{const l=document.querySelector('#rcFriend .log');return [l.querySelectorAll('.ms').length,l.querySelector('.ms').textContent,l.scrollHeight-l.scrollTop-l.clientHeight<2]}")
+        check('滿 50 則時最舊的退場、捲到最新', r == [50, '第 1 則', True], r)
+        check('開著對話收到就算已讀，不跳提示', p.locator('#rcWhisper').is_hidden() and any(c == 'read a1b2c3 2001' for c in ev('fakeF.calls')))
+        p.click('#rcFriend [data-act=invite]'); p.wait_for_timeout(100); check('邀請組隊', 'invite a1b2c3' in ev('fakeF.calls'))
+        # 刪除、封鎖
+        p.click('#rcFriend .mo'); p.wait_for_timeout(60); shot(p, '好友_更多'); p.click('#rcFriend [data-act=ask-remove]'); p.wait_for_timeout(80)
+        check('刪除要再確認', not any(c.startswith('remove') for c in ev('fakeF.calls')) and '不能復原' in T('#rcFriend .sure')); shot(p, '好友_確認刪除')
+        p.click('#rcFriend [data-act=no]'); check('取消就沒事', not any(c.startswith('remove') for c in ev('fakeF.calls')))
+        p.click('#rcFriend .mo'); p.click('#rcFriend [data-act=ask-block]'); p.click('#rcFriend [data-act=yes]'); p.wait_for_timeout(150)
+        check('封鎖後離開清單', 'block a1b2c3' in ev('fakeF.calls') and '米朵' not in T('#rcFriend .ls'))
+        p.click('#rcFriend [data-tab=b]'); p.wait_for_timeout(80); check('封鎖頁看得到名字', '米朵' in T('#rcFriend .ls')); shot(p, '好友_封鎖')
+        p.click('#rcFriend .fr:has-text("米朵") [data-act=unblock]'); p.wait_for_timeout(120); check('解除封鎖', 'unblock a1b2c3' in ev('fakeF.calls') and '米朵' not in T('#rcFriend .ls'))
+        # 收到私訊
+        p.keyboard.press('Escape'); check('Esc 關閉', not ev('FRIENDS.isOpen||RC_MODAL||RC_TYPING'))
+        ev("fakeF.receive('f3','快來，牠又出現了')"); p.wait_for_timeout(450)
+        check('關著時：右下提示加聊天欄紫字', '石墨' in T('#rcWhisper') and '快來' in T('#rcWhisper') and '石墨 悄悄說：快來，牠又出現了' in p.inner_text('#rcChat .log')); shot(p, '好友_收到私訊')
+        n = ev("document.querySelectorAll('#rcChat .pm').length"); ev('fakeF.push()'); p.wait_for_timeout(150); check('同一則不重複提示', ev("document.querySelectorAll('#rcChat .pm').length") == n)
+        ev("fakeF.db.f3.at(-1).seen=true"); p.click('#rcWhisper'); p.wait_for_timeout(200); check('點提示打開那段對話', T('#rcFriend .who h3') == '石墨')
+        # P、O 互換與快捷鍵
+        p.keyboard.press('p'); check('好友開著按 P 換到隊伍', ev('PARTY.isOpen&&!FRIENDS.isOpen&&RC_MODAL')); p.keyboard.press('o'); check('隊伍開著按 O 換到好友', ev('!PARTY.isOpen&&FRIENDS.isOpen&&RC_MODAL'))
+        ev('presses.length=0'); [p.keyboard.press(k) for k in ['Space', 'r', 'x', '1', 'w']]; check('開著視窗按戰鬥鍵沒有反應', ev('presses.length') == 0)
+        p.keyboard.press('o'); check('O 再按一次關閉', not ev('FRIENDS.isOpen||RC_MODAL'))
+        # 不重建
+        r = ev('''async()=>{FRIENDS.open();await new Promise(r=>setTimeout(r,200));let adds=0;const o=new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)if(n.nodeType===1)adds++});o.observe(rcFriend,{childList:true,subtree:true});const t=[];for(let i=0;i<300;i++){for(const m of fake.members)m.region='地'+i%7;const a=performance.now();FRIENDS.refresh();t.push(performance.now()-a)}await 0;t.sort((a,b)=>a-b);return [t[150],t[285],t[299],adds]}''')
+        print('好友視窗更新一次（毫秒，中位／95%／最長）', [round(v, 2) for v in r[:3]], flush=True); check('更新不重建節點、中位低於 2 毫秒', r[3] == 0 and r[0] < 2, r)
+        # 訪客、停用
+        ev("fakeF.linked=false;fakeF.contacts=[];fakeF.push()"); p.wait_for_timeout(120); check('訪客說明', T('#rcFriend .guest') == '綁定 Google 後就能加好友' and p.locator('#rcFriend .ad').is_hidden()); shot(p, '好友_訪客')
+        ev("window.toasts=[];fakeF.enabled=false;fakeF.push()"); p.wait_for_timeout(80); check('登出後自動收起', not ev('FRIENDS.isOpen||RC_MODAL'))
+        p.keyboard.press('o'); p.wait_for_timeout(80); check('停用時按 O 沒有任何反應', not ev('FRIENDS.isOpen||RC_MODAL||toasts.length') and p.locator('#rcWhisper').is_hidden())
+        p.context.close()
+    for w, h in [(390, 844), (844, 390)]:
+        p = page(b, base, w, h, 'friends', touch=True); p.wait_for_function('FRIENDS.enabled'); p.tap('#rcFriendOpen'); p.wait_for_timeout(300)
+        q = p.evaluate("()=>{const r=rcFriend.getBoundingClientRect(),b=[];if(r.left<0||r.right>innerWidth||r.top<0||r.bottom>innerHeight)b.push('出框');for(const e of rcFriend.querySelectorAll('.who,.sd,.fr,.hd,.ft'))if(e.getClientRects().length&&e.scrollWidth>e.clientWidth+1)b.push('橫向超出 '+e.className);return b}")
+        check(f'手機好友 {w}x{h}', not q, q); shot(p, f'好友_手機{w}'); p.tap('#rcFriend [data-x]'); check(f'手機好友 {w} 關閉', not p.evaluate('FRIENDS.isOpen')); p.context.close()
+
+
 if __name__ == '__main__':
     http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
     threading.Thread(target=http.serve_forever, daemon=True).start()

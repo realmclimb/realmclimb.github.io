@@ -141,6 +141,71 @@ body.rc-soc > #rcPartyInv { left:50%; top:10px; transform:translateX(-50%) }
 body.rc-soc :is(#rcPartyFrame,#rcPartyTip,.rc-tut) { display:none !important }
 #rcPartyOpen:active { filter:brightness(1.2) }
 
+/* 好友視窗 */
+#rcFriend .tb { grid-template-columns:repeat(3,1fr) }
+#rcFriend .mn { position:relative; grid-template-columns:minmax(0,380px) minmax(0,1fr) }
+#rcFriend .lf { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line) }
+#rcFriend .ls { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; padding:8px 10px }
+#rcFriend .ls h3, #rcFriend .ad h3 { padding:8px 10px 4px; font:700 14px/1.5 var(--ser); letter-spacing:.18em; color:#cfe4ff }
+#rcFriend .ls .note { padding:28px 10px; text-align:center }
+#rcFriend .fr { display:grid; grid-template-columns:46px minmax(0,1fr) auto; gap:12px; align-items:center; width:100%; padding:7px 10px; border-radius:12px }
+#rcFriend button.fr:hover { background:#ffffff0d } #rcFriend .fr.sel { background:linear-gradient(90deg,#ffd98a2e,#ffd98a08) !important; box-shadow:inset 0 0 0 1px #ffd98a66 }
+#rcFriend .fr .ph { --s:44px; box-shadow:none }
+#rcFriend :is(button.fr,.who) .ph::after { content:""; position:absolute; right:-1px; bottom:-1px; width:12px; height:12px; border-radius:50%; background:#59d98b; border:2px solid #0d1522 }
+#rcFriend .fr b { display:flex; align-items:baseline; gap:8px; font:700 16px/1.3 var(--ser) } #rcFriend .fr b span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#rcFriend :is(.fr,.rw) em { flex:none; font:700 13px Cinzel,var(--ser); color:var(--gold) }
+#rcFriend .fr small { display:block; font-size:13px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#rcFriend .fr u { text-decoration:none; display:grid; place-items:center; min-width:22px; height:22px; padding:0 6px; border-radius:99px; background:#c8323a; color:#fff; font:700 13px var(--san) }
+#rcFriend .off .ph { filter:grayscale(1) brightness(.6); border-color:#8a93a3 } #rcFriend .off .ph::after { background:#7b8594 !important }
+#rcFriend .fr.off :is(b,small) { color:#97a1b0 } #rcFriend .fr.off em { color:#a59b83 }
+#rcFriend .pair { display:flex; gap:6px } #rcFriend .pair :is(.go,.no) { min-height:34px; font-size:14px }
+#rcFriend .addb { flex:none; padding:8px 18px 12px } #rcFriend .addb .no { width:100% } #rcFriend .addb .no.on { border-color:var(--gold); background:#ffd98a1c }
+#rcFriend .rt { position:relative; display:flex; flex-direction:column; min-height:0; background:#0a111c99 }
+#rcFriend .ch { position:relative; flex:1; min-height:0; display:flex; flex-direction:column }
+#rcFriend .who { flex:none; display:grid; grid-template-columns:58px minmax(0,1fr) auto auto; gap:14px; align-items:center; padding:10px 18px; border-bottom:1px solid #ffffff1c }
+#rcFriend .who .ph { --s:52px; box-shadow:none } #rcFriend .who h3 { font:700 20px/1.3 var(--ser); overflow:hidden; text-overflow:ellipsis; white-space:nowrap } #rcFriend .who p { font-size:14px; color:var(--dim) }
+#rcFriend .who .mo { grid-column:4; width:40px; height:40px; border-radius:10px; border:1px solid var(--line); text-align:center; line-height:34px; color:var(--gold); font-weight:700; font-size:18px } #rcFriend .who .mo:hover { border-color:var(--gold); background:#ffd98a1c }
+#rcFriend .pop { position:absolute; right:18px; top:64px; z-index:3; width:160px; padding:6px; border-radius:12px; background:#0d1522; border:1px solid var(--gold); box-shadow:0 10px 30px #000c }
+#rcFriend .pop button { display:block; width:100%; padding:9px 14px; border-radius:8px } #rcFriend .pop button:hover { background:#ffd98a1f } #rcFriend .pop .bad { color:#ff9d8d }
+#rcFriend .log { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; padding:14px 18px; display:flex; flex-direction:column; gap:8px; outline:0 }
+#rcFriend .log > :first-child { margin-top:auto }
+#rcFriend .log time { align-self:center; font-size:13px; color:#9aa5b5 }
+#rcFriend .ms { flex:none; align-self:flex-start; max-width:74%; padding:8px 14px; border-radius:14px 14px 14px 4px; background:#22344e; line-height:1.5; overflow-wrap:anywhere; user-select:text }
+#rcFriend .ms.me { align-self:flex-end; border-radius:14px 14px 4px 14px; background:#5a4524; color:#fff3d8 } #rcFriend .ms.going { opacity:.6 }
+#rcFriend .emp { margin:auto; padding:20px; text-align:center; color:var(--dim) } #rcFriend .ch .emp { position:absolute; inset:45% 0 auto } #rcFriend .guest { font:700 18px var(--ser); color:#ffe3a6 }
+#rcFriend .wt { flex:none; padding:0 20px 6px; text-align:right; font-size:13px; color:#9aa5b5 }
+#rcFriend .sd { flex:none; margin:0; display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:8px; padding:8px 18px 12px } #rcFriend .sd > div { position:relative } #rcFriend .sd .in { height:40px }
+#rcFriend .n120 { position:absolute; right:10px; top:-24px; padding:0 8px; border-radius:6px; background:#0d1522; font-size:13px; color:#ffe0a0 }
+#rcFriend .ad { flex:1; min-height:0; display:flex; flex-direction:column; padding:10px 22px 12px } #rcFriend .ad h3 { flex:none; padding-inline:0 }
+#rcFriend .mine, #rcFriend .cf { flex:none; margin:0 0 4px; display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:10px; align-items:center }
+#rcFriend .code { padding:3px 14px; border-radius:10px; border:1px solid #ffffff1c; background:#0005; font:700 23px/1.5 Cinzel,var(--ser); letter-spacing:.08em; color:#ffe3a6; user-select:text }
+#rcFriend .cf .in { height:40px }
+#rcFriend .ad .rows { min-height:0; overflow:auto; scrollbar-width:thin }
+#rcFriend .rw { display:grid; grid-template-columns:42px minmax(0,1fr) 34px 70px 82px; align-items:center; gap:12px; padding:5px 2px; border-top:1px solid #ffffff14 } #rcFriend .rw:first-child { border:0 }
+#rcFriend .rw .ph { --s:36px; box-shadow:none } #rcFriend .rw b { display:flex; align-items:baseline; gap:9px; font:700 16px/1.4 var(--ser) } #rcFriend .rw b span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#rcFriend .rw small { color:var(--dim); font-size:14px; text-align:right; white-space:nowrap } #rcFriend .rw .no { min-height:34px; font-size:14px; padding:0 6px }
+#rcFriend .sure { position:absolute; inset:0; z-index:4; display:grid; place-items:center; background:#070c14b8 }
+#rcFriend .sure > div { width:min(400px,92%); padding:20px 22px; border-radius:14px; background:#132236; border:1px solid var(--gold); box-shadow:0 12px 40px #000c; text-align:center }
+#rcFriend .sure h3 { font:700 19px/1.4 var(--ser); overflow-wrap:anywhere } #rcFriend .sure p { margin:8px 0 16px; color:var(--dim) }
+#rcFriend .sure .ac { display:grid; grid-template-columns:1fr 1fr; gap:8px } #rcFriend .sure .go { color:#fff; background:linear-gradient(#d9584c,#9c2522); box-shadow:inset 0 1px 0 #fff5 }
+
+/* 收到私訊：右下角提示、聊天欄紫字 */
+#rcWhisper { position:fixed; right:16px; bottom:104px; z-index:13; display:grid; grid-template-columns:52px minmax(0,1fr); gap:12px; align-items:center; width:310px; padding:12px 14px; border-radius:14px; color:#f6f1e6; background:#0d1522f5; border:1px solid #ffd98a; box-shadow:0 10px 30px #000a; animation:rcWhisperIn .3s ease-out }
+@keyframes rcWhisperIn { from { opacity:0; transform:translateX(24px) } }
+#rcWhisper .ph { --s:46px; box-shadow:none } #rcWhisper b { display:block; font:700 16px/1.4 var(--pm-serif,serif); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#rcWhisper p { margin:0; font-size:14px; line-height:1.45; color:#e3bbff; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden } #rcWhisper small { font-size:12.5px; color:#aeb8c6 }
+body #rcChat .log p.pm, body #rcChat .log p.pm b { color:#e3bbff !important }
+.rc-touch #rcFriendOpen { position:fixed; top:132px; left:236px; z-index:12; min-height:40px; padding:0 13px; color:var(--ui-accent,#ffdb92); border:1px solid var(--ui-edge,#bca87f); border-radius:var(--round,10px); background:var(--ui-panel-solid,#142230); font:700 15px var(--pm-serif,serif) }
+.rc-touch #rcFriendOpen[hidden], .rc-touch:is(.ccm,.mmbig,.rc-soc,:has(#load,#rcPanel:not([hidden]),#skWin:not([hidden]),dialog[open])) #rcFriendOpen { display:none !important }
+.rc-touch.rc-soc :is(#tbtn,#joy,#rcPartyOpen,#rcPartyInv) { display:none !important }
+.rc-touch #rcWhisper { bottom:auto; top:60px; right:12px; width:min(300px,70vw) }
+@media (max-width:920px), (max-height:540px) { .rc-touch #rcFriendOpen { top:93px; left:224px } }
+@media (max-width:700px) { /* 直向手機：清單在上、對話在下 */
+  #rcFriend .mn { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,2fr) minmax(0,3fr) } #rcFriend .lf { border-right:0; border-bottom:1px solid var(--line) }
+  #rcFriend .addb { padding:4px 12px 8px } #rcFriend .who { padding:6px 12px; gap:8px } #rcFriend .sd, #rcFriend .ad { padding-inline:12px } #rcFriend .ad { overflow:auto } #rcFriend .ad .rows { overflow:visible }
+  #rcFriend .rw { grid-template-columns:38px minmax(0,1fr) 28px 62px 74px; gap:8px }
+}
+
 /* 矮螢幕收緊，保留標題與操作列 */
 @media (max-height:800px) {
   :is(#rcParty,#rcFriend) .hd { padding-block:7px } :is(#rcParty,#rcFriend) .tb button { padding-block:6px } :is(#rcParty,#rcFriend) .ft { padding-block:5px }
