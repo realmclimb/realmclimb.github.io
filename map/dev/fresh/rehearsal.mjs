@@ -2,7 +2,6 @@
 import {createRequire} from 'node:module'
 import {mkdtempSync,readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 const PG=createRequire(import.meta.url)('embedded-postgres').default
 const db=new PG({databaseDir:mkdtempSync('/tmp/rc-start-'),user:'postgres',password:crypto.randomUUID(),port:56678,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{}})
 const sql=f=>readFileSync(new URL(f+'.sql',import.meta.url),'utf8')
@@ -37,7 +36,10 @@ try{
  await q('drop schema rc_before20 cascade')
  console.log('未安裝選用表，清除還原通過')
  await q(sql('../docs/hidden/hidden_quota_v10'))
- await q(execFileSync('git',['show','5ad726dd:map/dev/social/install.sql'],{encoding:'utf8'}))
+ await q(sql('../social/install'))
+ await q('alter table auth.users add column if not exists is_anonymous boolean default false')
+ await q(sql('../creator/install'))
+ await q("insert into character_names(uid,name,key) select id,'n'||left(id::text,8),'n'||left(id::text,8) from auth.users")
  await q(`insert into social_profiles(uid) select id from auth.users;
  insert into friendships(sender,recipient,status) select a.uid,b.uid,'accepted' from social_profiles a,social_profiles b where a.uid<b.uid;
  insert into direct_messages(thread,sender,recipient,body) select id,sender,recipient,'測試' from friendships;
@@ -55,7 +57,7 @@ try{
  console.log('拒絕重複備份、非授權讀取、筆數或內容不符，中斷全回滾')
  await q(clear)
  const zero=await count()
- assert.equal(zero.filter(v=>v==='0').length,15)
+ assert.equal(zero.filter(v=>v==='0').length,16)
  assert.equal(zero.find(v=>v!=='0'),'11')
  await fail(clear,/已經執行過/)
  await q(restore)

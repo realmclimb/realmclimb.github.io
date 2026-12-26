@@ -13,7 +13,7 @@ declare
  'public.hidden_rewards','public.hidden_rolls','public.hidden_letters',
  'public.hidden_chars','public.hidden_guest_rolls','public.hidden_slots',
  'public.direct_messages','public.friendships','public.social_blocks',
- 'public.social_limits','public.social_profiles','auth.identities','auth.users'];
+ 'public.social_limits','public.social_profiles','public.character_names','auth.identities','auth.users'];
  r text; b text; total bigint; i int:=0;
 begin
  foreach r in array names loop

@@ -6,7 +6,7 @@ lock table rc_before20.inventory in access exclusive mode;
 do $$
 declare x record; b text; cols text; n bigint; different boolean;
 begin
- if (select count(*) from rc_before20.inventory where cleared)<>16 then raise exception '不是待還原狀態'; end if;
+ if (select count(*) from rc_before20.inventory where cleared)<>17 then raise exception '不是待還原狀態'; end if;
  for x in select * from rc_before20.inventory order by ord loop
   if (to_regclass(x.rel) is null)<>(x.n is null) then raise exception '安裝狀態改變'; end if;
   if x.n is null then continue; end if;
@@ -51,7 +51,7 @@ with targets(rel) as (
  ('public.hidden_rewards'),('public.hidden_rolls'),('public.hidden_letters'),
  ('public.hidden_chars'),('public.hidden_guest_rolls'),('public.hidden_slots'),
  ('public.direct_messages'),('public.friendships'),('public.social_blocks'),
- ('public.social_limits'),('public.social_profiles'),('auth.identities'),('auth.users')
+ ('public.social_limits'),('public.social_profiles'),('public.character_names'),('auth.identities'),('auth.users')
 )
 select rel,case when to_regclass(rel) is not null then
  (xpath('/row/n/text()',query_to_xml(format('select count(*) n from %s',rel),false,true,'')))[1]::text::bigint end as rows

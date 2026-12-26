@@ -4,7 +4,7 @@ with targets(rel) as (
  ('public.hidden_rewards'),('public.hidden_rolls'),('public.hidden_letters'),
  ('public.hidden_chars'),('public.hidden_guest_rolls'),('public.hidden_slots'),
  ('public.direct_messages'),('public.friendships'),('public.social_blocks'),
- ('public.social_limits'),('public.social_profiles'),('auth.identities'),('auth.users')
+ ('public.social_limits'),('public.social_profiles'),('public.character_names'),('auth.identities'),('auth.users')
 )
 select rel,case when to_regclass(rel) is not null then
  (xpath('/row/n/text()',query_to_xml(format('select count(*) n from %s',rel),false,true,'')))[1]::text::bigint end as rows
