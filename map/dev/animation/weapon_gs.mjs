@@ -427,7 +427,7 @@ const limitSky=wristLimit(T,19.3)
       }
       if (at < 12 && /^(MH_A1>GS_(LUNGE|SEVER)|MH_HV>GS_LUNGE|(Dodge_Forward|Sword_Block)>GS_(LUNGE|WAVE|GUARD))$/.test(entry)) {
         const w = Math.sin(at * Math.PI / 12) * (
-          entry === 'MH_A1>GS_SEVER' ? .4 : entry === 'MH_HV>GS_LUNGE' ? .29 :
+          entry === 'MH_A1>GS_SEVER' ? .5 : entry === 'MH_HV>GS_LUNGE' ? .29 :
           entry.startsWith('Dodge_') ? .72 : 1)
         if (entry === 'MH_A1>GS_LUNGE') {
           veer.x += .12 * w
@@ -447,7 +447,6 @@ const limitSky=wristLimit(T,19.3)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
   const GRIP_SPIN = (31 * Math.PI) / 180
-  let settle = 0
   const recorded = arms.map(Q), goalArm = arms.map(Q)
   const out4 = [Q(), Q(), Q(), Q()] // 左臂上一格的樣子
   let was = 1 / 60, way = null, chase = false, done = 0, soft = false
@@ -579,9 +578,8 @@ const limitSky=wristLimit(T,19.3)
     }
     // 進格擋時肘部偶爾換解。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
     if (clip.sex === 'm') {
-      settle = told === 'Sword_Block' ? .23 : Math.max(0, settle-dt)
-      if (!fresh && (settle > 0 || (told === 'GS_LUNGE' && clock < .25))) {
-        const limit = dt * 60 * .59
+      if (!fresh && p === 1) {
+        const limit = dt * 60 * .603
         const fits = () => arms.every((arm,j) => arm.quaternion.angleTo(recorded[j]) <= limit)
         if (!fits()) {
           let lo=0, hi=1
@@ -627,7 +625,7 @@ const limitSky=wristLimit(T,19.3)
     return key
   }
   play.busy = () => age < fade || !!spot.edge
-  play.reset = () => { settle = 0; waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
+  play.reset = () => { waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
   play.body = body
   play.entry = () => entry // 給離線工具對照用
   return play

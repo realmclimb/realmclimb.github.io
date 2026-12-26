@@ -434,7 +434,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
-  const TWIN_SPIN = (31 * Math.PI) / 180
+  const TWIN_SPIN = (31 * Math.PI) / 180, recorded = arms.map(Q)
   let lag = false
   let spellExit = 0, staffLink = false
   let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
@@ -586,6 +586,15 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     }
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length === 5 && bones.Head && !fresh) spread(id === 'draw' ? T.MathUtils.smoothstep(p, 0.36, 0.42) : p === 1 && /^up:/.test(id) && (still || !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN|TW_\w+)$/.test(id)), dt)
+    // 男角雙刀：片段銜接時手臂偶爾一格轉過 40 度，左右各用一個比例退回，下一格補上。
+    if (twin && clip.sex === 'm' && !fresh && p === 1) {
+      const most = dt * 60 * .59
+      for (const o of [0, 4]) {
+        let worst = 0
+        for (let j = o; j < o + 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
+        if (worst > most) for (let j = o; j < o + 4; j++) { arms[j].quaternion.slerpQuaternions(recorded[j], r.copy(arms[j].quaternion), most / worst); shown[j].copy(arms[j].quaternion) }
+      }
+    }
     chest.updateWorldMatrix(true, true)
     const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0
     // 邊跑邊拔收：還沒握住的盾照跑步的背法（離身遠一點），不然會被往後踢的腳跟踢到
@@ -629,6 +638,16 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const away = p < before_
     before_ = p
     if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    if (clip.sex === 'm') {
+      // 法杖左手是最後才扣上杖身的，扣的那一格也要守住同一個上限，差的下一格補上。
+      if (clip.both && !fresh && p === 1) {
+        const most = dt * 60 * .59
+        let worst = 0
+        for (let j = 0; j < 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
+        if (worst > most) for (let j = 0; j < 4; j++) { arms[j].quaternion.slerpQuaternions(recorded[j], r.copy(arms[j].quaternion), most / worst); shown[j].copy(arms[j].quaternion) }
+      }
+      for (let j = 0; j < arms.length; j++) recorded[j].copy(arms[j].quaternion)
+    }
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }
