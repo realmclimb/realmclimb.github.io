@@ -1,4 +1,4 @@
-// 全圖驗收，多行程。Astra 崖緣 10,344 起點×18 向（陸地、游泳各 186,192 次）、全圖新起點五種動作、全圖邊緣掉穿、按住前進的累計倒退。用法見 README.md
+// 全圖驗收，多行程。Astra 崖緣 10,304 起點×18 向（陸地、游泳各 185,472 次）、全圖新起點五種動作、全圖邊緣掉穿、按住前進的累計倒退。用法見 README.md
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { cpus, freemem } from 'node:os'
@@ -19,7 +19,7 @@ const one = ([n, a]) => new Promise(ok => { let o = ''; const p = spawn(process.
 await Promise.all(Array.from({ length: jobs }, async () => { while (todo.length) { const j = todo.shift(); await one(j) } }))
 if (failed.length) { console.log('沒跑完', failed.length, '件，再執行一次同樣的指令會補跑\n' + failed.slice(0, 3).join('\n')); process.exit(1) }
 const read = n => readFileSync(path.join(dir, n + '.txt'), 'utf8'), out = []; let pass = true
-for (const m of ['', '--swim']) { let n = 0, bad = 0; const rows = []; for (let i = 0; i < N; i++) { const t = read(`cliff${m}_${i}`); n += +t.match(/'?方向總數'?: (\d+)/)[1]; bad += +t.match(/'?超標方向'?: (\d+)/)[1]; rows.push(...t.split(/\r?\n/).filter(l => /^\d/.test(l))) } pass &&= n === 186192 && !bad; out.push(`Astra 崖緣 ${m ? '正式水陸切換' : '陸地重力'}：${n} 次，超標 ${bad}`, ...rows.slice(0, 30)) }
+for (const m of ['', '--swim']) { let n = 0, bad = 0; const rows = []; for (let i = 0; i < N; i++) { const t = read(`cliff${m}_${i}`); n += +t.match(/'?方向總數'?: (\d+)/)[1]; bad += +t.match(/'?超標方向'?: (\d+)/)[1]; rows.push(...t.split(/\r?\n/).filter(l => /^\d/.test(l))) } pass &&= n === 185472 && !bad; out.push(`Astra 崖緣 ${m ? '正式水陸切換' : '陸地重力'}：${n} 次，超標 ${bad}`, ...rows.slice(0, 30)) }
 const T = {}, B = []; let starts = 0; for (let i = 0; i < N; i++) { const j = JSON.parse(readFileSync(path.join(dir, `audit_${i}.json`))); starts += j.starts; B.push(...j.bad); for (const m in j.T) { const t = T[m] ??= { n: 0, over: 0, late: 0, stuck: 0, max: 0, sunk: 0 }; for (const k in t) t[k] = k === 'max' ? Math.max(t.max, j.T[m].max) : t[k] + j.T[m][k] } }
 out.push(`全圖新起點：${starts} 個`); for (const m in T) { const t = T[m]; pass &&= !(t.late + t.stuck + t.sunk); out.push(`  ${m} ${t.n} 次：不合格 ${t.late}、卡住 ${t.stuck}、掉到地面下 ${t.sunk}、最深 ${t.max.toFixed(1)}`) } writeFileSync(path.join(dir, 'bad.json'), JSON.stringify(B))
 let fn = 0, fb = 0; for (let i = 0; i < N; i++) { const t = read(`falls_${i}`).match(/次 (\d+) 掉穿 (\d+)/); fn += +t[1]; fb += +t[2] } pass &&= !fb; out.push(`邊緣掉穿：${fn} 次，掉穿 ${fb}`)

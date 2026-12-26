@@ -38,6 +38,15 @@ node map/dev/tools/collide/pins.mjs --carve
 
 第一行寫進 `solid.bin`（換細點和崖面圖層，岩面覆蓋圖不動）。`fix.json` 是驗收後補的少數幾點，由 `pins.mjs --fix 清單.json` 產生。第二行讓路：`walks.json` 每一段重走一次，被細點擋住的就拿掉。之後照平常蓋章、跑測試。
 
+## 只重做一塊（岩塊換過的地方）
+
+1. `build.mjs` 的 `SITES` 給 `box` 和 `keep`；`keep` 範圍裡 `VAL`、`CL` 開頭各表的舊盒子會一起清掉。現有 `VALF`（谷口到高地的山路）、`CLR`（惠斯崖攀繩點）
+2. 這個範圍的細點、崖面圖層、岩面格從 `solid.bin` 清掉，`build.mjs VALF,CLR` 重做盒子
+3. `pins.mjs --mask --range x0,y0,x1,y1 --out 暫存.bin` 重做岩面格，`fill.mjs --range` 重算細點和崖面圖層，都只把範圍內的併回
+4. 岩塊換過，`walks.json`、`starts.json` 裡已經在石頭裡的舊路段、舊起點要拿掉，不然讓路那一步會把該擋的點挖掉
+
+驗收用的走遍檔用 `pins.mjs --rebuild --keep --reach 檔` 產生（帶著細點走）。不加 `--keep` 會先清掉細點，清單會多出被細點擋住、其實到不了的位置，量出來是假的不合格。
+
 ## 標準答案（先比對這三塊，再跑全圖）
 
 - 提交：`9c27c47c`（取點規則第三版；之後只改說明文字的提交也適用）
@@ -59,7 +68,7 @@ node map/dev/tools/collide/pins.mjs --carve
 node map/dev/tools/collide/accept.mjs --reach fill_out/reach.bin --dir accept_out --jobs 16
 ```
 
-跑四件事：Astra 崖緣完整 186,192 次，陸地重力與正式水陸切換各一輪；全圖沒看過的起點走、跑、翻滾、跳走、跳跑；全圖邊緣走下來會不會穿過地面（每秒 60、30、20 格）。可以中斷，再執行一次會接著跑。
+跑四件事：Astra 崖緣完整 185,472 次，陸地重力與正式水陸切換各一輪；全圖沒看過的起點走、跑、翻滾、跳走、跳跑；全圖邊緣走下來會不會穿過地面（每秒 60、30、20 格）。可以中斷，再執行一次會接著跑。
 
 結果含「按住前進」：按住同一方向 4 秒，在同一處重複後退又沒有新進展（重複循環），或單次往後滑開超過 0.6 公尺，都不合格；只跑這一項用 `node map/dev/tools/collide/back.mjs`。
 

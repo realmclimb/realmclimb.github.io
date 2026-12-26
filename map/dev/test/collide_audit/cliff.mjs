@@ -1,7 +1,7 @@
 // 每條射線只記第一次超標，保留起點和實際碰撞位置，輸出至 stdout。
 import { w, P, geometry, reset, depth, dt, read } from './physics.mjs'
 const starts = JSON.parse(read('starts.json'))
-if (starts.length !== 10344) throw Error('起點清單不完整')
+if (starts.length !== 10304) throw Error('起點清單不完整')
 const near = await geometry([260, 818, 825, 977], key => key === '惠斯崖')
 if (!near.items.length) throw Error('未載入惠斯崖')
 const retry = process.argv.includes('--failed')

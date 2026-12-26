@@ -1,6 +1,6 @@
 // 細點碰撞：從走得到的位置往十六向走，身體（膝上到頭頂）陷進三角面 7.8 公分以上，就在最近的那一點放一個細點（中心 29 公分內擋住，兩點之間隔二十公分也漏不進去），馬上生效再繼續走。
 // 擺在地面上、沒有前後傾斜的模型存模型座標，全圖同款共用；其他存地圖座標。
-// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space｜--play（補掃）] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 dev/game/solid.bin；--fresh 從空的開始）
+// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖，給 --range 就只算並只留那一塊，要自己併回）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space｜--play（補掃）] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 dev/game/solid.bin；--fresh 從空的開始）
 import { readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync, renameSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { open, collect, Near, MAP, blockers } from './solid.mjs'
@@ -146,7 +146,7 @@ function play(w, near, nodes, hit) {
 }
 globalThis.rcPinFlat = 1   // 要能逐點增減，全部攤開到地圖上
 const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = .29, over = w.PINR - LIM; w.WALKERS.length = 0   // 取點時一個點當 29 公分用；遊戲裡再多 7 公釐，補掉格點之間的縫
-if (process.argv.includes('--dir') || process.argv.includes('--rebuild')) w.PINC.clear(), w.rockAir.clear()   // 全圖重算從沒有細點開始，不受檔案裡現有的影響
+if (process.argv.includes('--dir') || process.argv.includes('--rebuild') && !process.argv.includes('--keep')) w.PINC.clear(), w.rockAir.clear()   // 全圖重算從沒有細點開始，不受檔案裡現有的影響
 // 沒有存細點、又直立擺著的模型，才能全圖共用一份
 const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
 for (const f of w.FOOT) if (f.asset && f.root) (byAsset[f.asset] ??= []).push(f)
@@ -195,7 +195,7 @@ if (process.argv.includes('--carve')) {
 }
 // 岩面覆蓋圖：每格取九個點，從腳踩地面一路往上追到石頭頂（中空的岩殼裡面也算），任一點身體會陷進岩面就算。石頭要從膝蓋以下的高度就碰得到才記；懸在頭上的交給細點
 if (process.argv.includes('--mask')) {
-  const box = [256, 816, 1096, 1100], key = /惠斯崖|界門谷岩壁|谷口散石/, mask = new Map(); let cells = 0
+  const box = arg('range')?.split(',').map(Number) || [256, 816, 1096, 1100], key = /惠斯崖|界門谷岩壁|谷口散石/, mask = new Map(); let cells = 0
   for (let bx = box[0]; bx < box[2]; bx += 40) for (let by = box[1]; by < box[3]; by += 40) {
     const near = new Near(await collect(w, { box: [bx - 2, by - 2, bx + 42, by + 42], only: k => key.test(k) })); if (!near.items.some(i => i.n)) continue
     for (let X = bx; X < bx + 40; X += 8) for (let Y = by; Y < by + 40 && Y < 1100; Y += 8) {
@@ -210,7 +210,7 @@ if (process.argv.includes('--mask')) {
       mask.set(X / 8 * 140 + Y / 8, a)
     }
   }
-  const rock = packRock(mask); console.log('岩面格', cells, '壓縮後', rock.length); writeTable(readTable().T, rock); process.exit()
+  const rock = packRock(mask); console.log('岩面格', cells, '壓縮後', rock.length); writeTable(readTable().T, rock, arg('out')); process.exit()
 }
 let nodes; const fr = arg('reach')
 if (process.argv.includes('--rebuild')) { nodes = reach(w); writeFileSync(fr, Buffer.from(nodes.buffer, nodes.byteOffset, nodes.byteLength)); console.log('走得到的位置', nodes.length / 4); process.exit() }
