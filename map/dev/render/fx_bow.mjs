@@ -1,3 +1,4 @@
+import {bindInk} from './fx_bow_bind.mjs'
 import {rainInk} from './fx_bow_rain.mjs'
 import { eagleInk } from './fx_bow_eagle.mjs'
 // 弓技專用演出。每位角色一個實例，shot 保留規則的飛箭參照，只有 hit 會點亮命中。
@@ -229,6 +230,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
+  let shade = null
   let storm = null
   let gold = null
   let chains = null,
@@ -251,6 +253,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     ;({serial, style, S, age, effects, rain, shots, count, launch} = state)
   }
   function clear() {
+    shade?.begin()
     storm?.begin()
     gold?.begin()
     if (chains) chains.mesh.count = 0
@@ -282,7 +285,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     style = styles[id]
     if (style.rain && level >= 3 && typeof document !== "undefined") storm ??= rainInk(T,scene,height,level)
     if (style.eagle && level >= 3 && typeof document !== "undefined") gold ??= eagleInk(T,scene,height)
-    if (style.bind) chains ??= chainMesh(T, scene, level)
+    if (style.bind && level >= 3 && typeof document !== 'undefined') shade ??= bindInk(T,scene,height,level)
+    else if (style.bind) chains ??= chainMesh(T, scene, level)
     if (style.hop && point(base)) launch = base.slice()
     active = true
     return true
@@ -302,10 +306,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots.push({ q, pose, power, trail: [], i: count++, age: 0 })
   }
   function hit(key, p, extra = {}) {
-    const owner = key === serial ? (active && {effects, S}) : areas.find(a => a.serial === key)
+    const owner = key === serial ? (active && {effects, S, shots}) : areas.find(a => a.serial === key)
     if (!owner || !point(p) || owner.effects.length >= 16) return
     const root = owner.S.root
-    owner.effects.push({ p, t: 0, extra, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
+    owner.effects.push({ p, t: 0, extra, dir:root && shade ? owner.shots[0]?.q.dir : undefined, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
   }
   // 以箭尖為局部原點。翼骨沿前後方向折回，兩層飛羽各沿三次曲線起伏。
   function eagle(p, dir, u, beat, alpha) {
@@ -692,6 +696,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
     const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
+    if (style.bind && shade) { shade.fly(a,trail.at(-1),fade,effects.length>0); return true }
     if (style.eagle && gold) { gold.fly(a,trail.at(-1),fade,effects.at(-1)); return true }
     const front = trail.at(-1),
       prev = trail.at(-2),
@@ -783,6 +788,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (key !== serial) return
     if ((!active && !areas.length) || !Number.isFinite(dt) || dt < 0) return
     if (chains) chains.mesh.count = 0
+    shade?.begin()
     storm?.begin()
     gold?.begin()
     if (areas.length) {
@@ -796,6 +802,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       load(current)
     }
     if (active) draw(dt,pose)
+    shade?.finish()
     storm?.finish()
     gold?.finish()
     pen.flush()
@@ -806,6 +813,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       if (!launch && point(pose?.base)) launch = pose.base.slice()
       if (launch) wind(launch)
     }
+    if (style.bind && shade && !count && !effects.length && age<S.at) shade.draw(pose,age,S.at)
     if (rain) shower()
     else if (style.rain && storm && age < S.at) storm.draw(pose,sat(age/S.at),age)
     if (style.eagle && !count && point(pose?.tip) && age < 2.5) {
@@ -828,6 +836,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
+      if (style.bind && shade) return shade.impact(e)
       if (style.rain && storm) return storm.impact(e)
       if (style.eagle && gold) return gold.impact(e,e === effects[0])
       if (style.charge || style.eagle || style.quick || style.fan) {
@@ -884,6 +893,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     dispose() {
       areas.length = 0
       clear()
+      shade?.dispose()
       storm?.dispose()
       gold?.dispose()
       chains?.dispose()
