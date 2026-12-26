@@ -9,7 +9,7 @@ export function wardKit(T,tier){
 }
 
 async function loadWard(T){
-  const r=await fetch(new URL('./ward020.bin?v=1',import.meta.url))
+  const r=await fetch(new URL('./ward020.bin?v=f4d01d6ae5',import.meta.url))
   if(!r.ok)throw Error(r.status)
   const buf=await r.arrayBuffer(),n=new DataView(buf).getUint32(0,true)
   const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)))

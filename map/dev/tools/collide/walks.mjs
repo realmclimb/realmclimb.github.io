@@ -9,7 +9,7 @@ const SPEED = 5.04, DT = 1 / 60
 // 沿直線走過去，用正式的滑動函式。回傳 [到了沒, 秒數, 停頓秒數, 最大偏離]；each 每一步叫一次
 export function walk(w, [x0, y0, h0, x1, y1], { near = .6, slack = 2.2, each } = {}) {
   const P = w.P, J = w.jam, l = Math.hypot(x1 - x0, y1 - y0) || 1, max = l / SPEED * slack + .8; let still = 0, off = 0, t = 0
-  put(w, x0, y0, h0, 0); settle(w, h0); J.t = J.glide = 0; J.side = 1
+  put(w, x0, y0, h0, 0); settle(w, h0); J.t = J.glide = 0; J.side = 1; if (w.FREE) { const F = w.FREE; F.ok = false; F.go = F.hold = null; F.t = F.guard = F.rep = F.it = 0; J.n = 0; F.trail.length = 0; for (let i = 0; i < 60 && w.solidHit(P.X, P.Y, P.y, P.y); i++) w.heroFree(DT) }   // 每段獨立；起點剛好在岩面圖的格子邊上時，先照正式遊戲讓開
   for (; t < max; t += DT) {
     const dx = x1 - P.X, dy = y1 - P.Y, d = Math.hypot(dx, dy); if (d < near) return [1, t, still, off]
     const s = Math.min(d, SPEED * DT), h = P.y, x = P.X, y = P.Y; w.walkSlide(dx / d * s, dy / d * s, DT); settle(w, h)
@@ -21,9 +21,9 @@ export function walk(w, [x0, y0, h0, x1, y1], { near = .6, slack = 2.2, each } =
 export const STEP = 4
 export function resample(L, step = STEP) { const o = []; let need = 0; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let t = need; for (; t < l; t += step) o.push([a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]); need = t - l } const e = L[L.length - 1]; if (o.length && Math.hypot(e[0] - o[o.length - 1][0], e[1] - o[o.length - 1][1]) > .8) o.push([e[0], e[1]]); return o }
 // 界門谷西側鋪開的山徑（cliff.mjs 岩塊讓開兩側 2.6 公尺的那條）
-export const VALLEY = [[868.6, 1004], [842, 984], [836, 975], [831, 967], [820, 958]]
+export const VALLEY = [[868.6, 1004], [848, 988.5], [840, 979.5], [832, 969.5], [822, 962.5], [810, 959.5], [785, 954.8]]
 // 民居門廊：模型內座標，[門前要站的位置, 街上的起點距離]
-export const DOORS = { A21A: [[0, 1.9, 3.2]], A21B: [[0, 3.3, 2.4]], A21C: [[.1, 2.8, 2]], A16: [[0, 1.9, 3.5], [0, -1.8, 3.5]], A14: [[1, 2.9, 2]], A07: [[0, 4.8, 2.4]] }
+export const DOORS = { A21A: [[0, 1.9, 3.2]], A21B: [[0, 3.3, 2.4]], A21C: [[.1, 2.8, 2]], A16: [[0, 1.9, 3.5]], A14: [[1, 2.9, 2]], A07: [[0, 4.8, 2.4]] }
 export const ANGLES = [['正面', 0], ['左斜', .6], ['右斜', -.6]]
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

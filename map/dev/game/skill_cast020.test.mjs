@@ -1322,8 +1322,8 @@ test('遠端連續崩山斬與原版每次獨立建立的裂紋序列相同，�
 })
 
 test('每招在死亡、傳送、換手、斷線、切頁時只付一次，恢復後沒有殘留',()=>{
- const tp=readFileSync(new URL('../../index.html',import.meta.url),'utf8').match(/function teleport\(X,Y,same\)\{[\s\S]*?\n[^\n]*?\}\}/)[0]
- const jump=new Function('CB','P','afterAction',`const swapDrop=()=>{},resetWaterPick=swapDrop,motion=null,jam={},heroContact=null,CL=x=>x,walkTop=()=>0,blocked=()=>false;${tp};teleport(630,410)`)
+ const tp=readFileSync(new URL('../../index.html',import.meta.url),'utf8').match(/function teleport\(X,Y,same\)\{[^\n]+/)[0]
+ const jump=new Function('CB','P','afterAction',`const FALLRIDE={},heroLand=()=>{},swapDrop=()=>{},resetWaterPick=swapDrop,motion=null,jam={},heroContact=null,CL=x=>x,walkTop=()=>0,blocked=()=>false;${tp};teleport(630,410)`)
  for(const stage of ['start','middle'])for(const id of Object.keys(READY))for(const cause of ['death','teleport','swap','disconnect','resume']){
   const S=R.NEW[id],w=world(S.wp,{D:()=>({atkSpeed:1,castMul:1}),visual:()=>true,move(l){this.P.Y+=l}})
   const {host,C,CB,foe}=w

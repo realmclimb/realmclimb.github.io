@@ -40,7 +40,7 @@ export function openLetter(T,acts,mix){
 let atlas,users=0
 function gild(T,parent){
   if(typeof document!=='undefined'){
-    atlas??=new T.TextureLoader().load(new URL('./senba_ink.webp?v=4',import.meta.url).href)
+    atlas??=new T.TextureLoader().load(new URL('./senba_ink.webp?v=7e57951b27',import.meta.url).href)
     users++
   }
   const g=new T.BufferGeometry(),N=18432

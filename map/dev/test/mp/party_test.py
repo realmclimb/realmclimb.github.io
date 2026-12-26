@@ -32,7 +32,7 @@ try:
         width = int(os.getenv('TOUCH_WIDTH', '0'))
         ctx = b.new_context(viewport={'width': width or 1280, 'height': {390:844,844:390}.get(width,720)},
                             is_mobile=bool(width), has_touch=bool(width))
-        ctx.add_init_script("if(!localStorage.getItem('rc_name'))localStorage.setItem('rc_name','阿蘭測試');")
+        ctx.add_init_script("if(!localStorage.getItem('v020/rc_name'))localStorage.setItem('v020/rc_name','阿蘭測試');")
         perf = os.getenv('PARTY_PERF')
         if perf:
             if perf not in ('full', 'sync', 'logic'): raise ValueError('PARTY_PERF=full、sync 或 logic')

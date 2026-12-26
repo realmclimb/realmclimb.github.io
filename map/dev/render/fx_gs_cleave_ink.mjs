@@ -167,7 +167,7 @@ export function severPaint(B,s){
 // 超高與極致共用一張八筆圖集。每位持劍者一個動態批次，刀弧與命中花共用。
 let atlas, users=0
 export function severInk(T,scene,opt){
-  atlas??=new T.TextureLoader().load(new URL('./sever_emerald.webp?v=1',import.meta.url).href)
+  atlas??=new T.TextureLoader().load(new URL('./sever_emerald.webp?v=24e092efc7',import.meta.url).href)
   users++
   const g=new T.BufferGeometry(),capacity=4096
   function attribute(name,n){

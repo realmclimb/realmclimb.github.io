@@ -5,7 +5,7 @@ export const steep = (w, x, y, h, swim) => !swim && h <= w.gridH(x, y) + .05 && 
 const S = .5, NX = 2400, NY = 2200, SWIM = 1.078
 
 export function settle(w, y) {   // 移動後落腳（和 step 的貼地、游泳同一套條件）
-  w.P.vy = 0; const P = w.P, g = w.landingFloor(P.X, P.Y, y, w.heroFloor(P.X, P.Y, y + .05)), ws = w.waterAt(P.X, P.Y)
+  w.P.vy = 0; const P = w.P, g = w.landingFloor(P.X, P.Y, y, w.heroFloor(P.X, P.Y, y + .05)), ws = (w.heroWater || w.waterAt)(P.X, P.Y, y)
   P.swim = ws - g > (P.swim ? 1.028 : 1.108); P.y = P.swim ? Math.max(g, ws - SWIM) : g; P.onG = true; P.vy = 0
 }
 export function put(w, x, y, h, swim) { const P = w.P; P.X = x; P.Y = y; P.y = h; P.swim = !!swim; P.onG = true; P.vy = 0 }
