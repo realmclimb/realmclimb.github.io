@@ -31,7 +31,7 @@ const hooks = [
   block('const ENCH=', 'const enchEl='),
   block('function enchVisual(', '\n'),
   block('{const base=hitMob;', '{const base=skillHit;'),
-  'v2Setup(); ({EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, shield:(m,x,y)=>townShield(m,false,x,y), inTown:(x,y)=>townGap(x,y)<0, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
+  'v2Setup(); CRANE={launch(){}}; ({run(s,dt){SEN=s;return SV2.senbaStep(s,dt,SW)},EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, shield:(m,x,y)=>townShield(m,false,x,y), inTown:(x,y)=>townGap(x,y)<0, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
 ].join('\n')
 const nop = () => {}
 function pair(t, specs, versions = [true, true], receiver = createMobSync, sender = createMobSync) {
@@ -43,7 +43,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
     const MOBS = specs.map(([hp, X = 1, sp = 'boar']) => ({
       sp,
       X,
-      Y: 0,
+      Y: 0, g:{position:{x:X,y:0,z:0}},
       head: 0,
       cb: { lv: 3, hp, max: hp, st: 'roam', death: ['a', 'b'], moves: {}, mcd: {}, capW: 0, immune: 0, vx: 0, vy: 0 },
     }))
@@ -105,7 +105,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
         },
         add: nop,
       }),
-      THREE: { Vector3: class {} },
+      MOBS, scene: {}, hero: {position:{}}, THREE: { Vector3: class {} },
       burst: nop,
       lockOk: () => true,
       dmgNum: (_, d) => log.push(+d),
@@ -152,7 +152,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
     }
     p.sync = win.__mobSync = (id === 'b' ? receiver : sender)(room, world)
     p.shoot = (i, m = MOBS[0], d = 10, seq = 1) => p.sync.crane(seq, { i, m, gen: m.net?.gen }, d)
-    p.run = (s, dt) => V.senbaStep(s, dt, game.sw)
+    p.run = game.run
     clients.push(p)
     return p
   }

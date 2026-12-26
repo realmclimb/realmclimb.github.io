@@ -44,7 +44,7 @@ function hooks(strN) {
     D: { v2: V.derive(allStr(strN), 3).v2 },
     GROW: { lv: 3, st: allStr(strN) },
     P: { X: 0, Y: 0 },
-    SK: {}, SK_FX: {}, SKW_TABS: [], window: {}, cbEnemies: () => [], bodyR: () => 0.5,
+    SK: {}, SK_FX: {}, SKW_TABS: [], THREE: {}, scene: {}, window: {}, cbEnemies: () => [], bodyR: () => 0.5,
     // 怪物僵直：照 combat.js 的 mobStagger 記下狀態（stag、計時歸零、免疫＝D＋0.9）
     mobStagger: (m, dur) => { calls.push(dur); Object.assign(m.cb, { st: 'stag', t: 0, stagD: dur, immune: dur + 0.9 }) },
   }

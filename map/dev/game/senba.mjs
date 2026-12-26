@@ -10,7 +10,7 @@
 //
 // 多人：共享野獸的紙鶴命中交給 mobsync 主控計數、選取爆裂目標與結算。
 // 私有目標在施放端結算，仍把命中位置交給主控處理波及的共享野獸。護身只影響自己。
-// 尚待其他工作處理：遠端環繞與飛行特效、共享野獸的爆裂僵直同步。
+// 尚待其他工作處理：共享野獸的爆裂僵直同步。
 // 學會跟著角色存檔（rc_grow 的 sk）；冷卻和一般技能一樣只在當頁有效（CB.skCd 不存檔，重新整理就歸零）。
 import { V2 } from './stats_v2_table.mjs'
 import { remain } from './stats_v2.mjs'
@@ -19,10 +19,10 @@ export const SENBA_ID = 'thousand_cranes'
 export const SENBA_ORB = 'orb_thousand_cranes'
 const C = V2.senba
 
-// 技能列與技能視窗用的資料（combat.js 載入新數值模組後登記進 SK）。圖示、施放動作、紙鶴模型都是暫代，待建模。
+// 技能列與技能視窗用的資料（combat.js 載入新數值模組後登記進 SK）。施放與紙鶴見 fx_senba.mjs。
 export const SENBA_SKILL = {
   name: '千羽迴信', glyph: '羽', col: 0xf3e7b0, mp: C.mp, cd: C.cd, cast: 0.5, at: 0.25,
-  clip: 'Spellcast_Raise', fb: 'Spellcast_Raise', // 暫代：沿用治癒之光的舉手施法，待 Meshy 正式施放動作
+  clip: 'SENBA_OPEN', fb: 'Spellcast_Raise',
   senba: 1, noTier: 1, orbItem: SENBA_ORB,
   desc:
     '獨特技能。' + C.cranes + ' 隻紙鶴環繞 ' + C.dur + ' 秒，每 ' + C.every + ' 秒飛向 ' + C.range + ' m 內一個敵人（鎖定目標優先），' +
@@ -92,12 +92,21 @@ function land(s, w) {
     if (k.done || s.t + 1e-9 < k.t + C.fly) continue
     k.done = true
     if (!w.alive(k.m) || k.gen !== k.m.net?.gen) continue
+    if (k.m.g?.position?.clone) {
+      k.landed = k.m.g.position.clone()
+      k.landed.y += k.m.cb.h || .6
+    }
     const d = w.damage(k.m)
-    if (w.submit?.(s.seq, k, d)) continue
+    if (w.submit?.(s.seq, k, d)) {
+      // 網路傷害仍只由主控結算，這裡只選紙片爆散的大小。
+      k.burst = s.cranes.filter(q => q.landed && q.m === k.m && q.gen === k.gen).length % C.burstEvery === 0
+      continue
+    }
     w.hit(k.m, d)
     const n = (s.hits.get(k.m) || 0) + 1
     if (n >= C.burstEvery && s.bursts < C.burstMax) {
       s.hits.set(k.m, 0)
+      k.burst = true
       s.bursts++
       const victims = []
       for (const m of w.enemies()) if (w.alive(m) && w.distTo(m, k.m) <= C.burstR) victims.push(m)
@@ -105,5 +114,24 @@ function land(s, w) {
       w.burst(k.m, victims, burstDamage())
       if (w.alive(k.m)) w.poise(k.m, C.burstPoise)
     } else s.hits.set(k.m, n)
+  }
+}
+
+export {letterStart,flightPacket,openLetter,letterFlock,peerLetters} from '../render/fx_senba.mjs'
+
+// 私有怪沒有對方可跟隨的實體，只在飛行中補送座標。不得由畫面事件提交命中。
+export function guideLetters(s,w,send){
+  for(const k of s.cranes){
+    if(k.done||k.m.net||k.closed)continue
+    if(!w.alive(k.m)){
+      send(SENBA_ID,s.seq,1+C.cranes+k.i,0)
+      k.closed=true
+      continue
+    }
+    if(s.t-k.t<.07||s.t-k.lastGuide<.075)continue
+    const p=k.m.g.position
+    if(Math.hypot(k.gx-p.x,k.gy-p.y,k.gz-p.z)<.025)continue
+    k.gx=p.x;k.gy=p.y;k.gz=p.z;k.lastGuide=s.t
+    send(SENBA_ID,s.seq,1+C.cranes+k.i,[p.x,p.y+(k.m.cb.h||.6)-.6,p.z].map(v=>Math.round(v*100)))
   }
 }
