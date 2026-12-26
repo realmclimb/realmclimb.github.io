@@ -174,8 +174,10 @@ def run(ctx, case, cache):
             "window.__dbg?.CCM && document.getElementById('load')?.classList.contains('out') || window.__dbg?.CCM && !document.getElementById('load')"
         )
         p.evaluate("times.cc=performance.now()")
+        p.click("#ccRail button:last-child")   # 名字在最後一頁
         p.fill("#ccName", "黎明旅人")
         p.wait_for_timeout(2000)
+        p.click("#ccNext")
         p.click("#ccGo")
     if os.getenv("SKIP"):
         p.wait_for_selector("#lskip:visible")

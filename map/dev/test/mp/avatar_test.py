@@ -105,7 +105,7 @@ def look(i):
             dict(
                 sex="mf"[i % 2],
                 hair=i // 2 % 3,
-                hairColor=(i * 3) % 10,
+                hairColorP=(i * 3) % 10,
                 skin=i % 8,
                 face=i % 4,
                 shoulder=0.94 + i % 4 * 0.04,
@@ -185,7 +185,7 @@ def place(p, n, spread):
     !a.every(
       (r, i) =>
         r.sex === 'mf'[i % 2] &&
-        r.cc.look.hairColor === (i * 3) % 10 &&
+        r.cc.look.hairColorP === (i * 3) % 10 &&
         r.cc.look.skin === i % 8 &&
         Math.abs(r.root.scale.x - (0.92 + (i % 5) * 0.04)) < 0.001 &&
         r.cc.face.value.image.width === r.size &&

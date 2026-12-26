@@ -60,6 +60,7 @@ export function sync(box, list, keyOf, make, paint, hold = false) {
    照片拍好時再發一次 rc:avatar 事件，畫面會重新問一次。 */
 let shoot = null
 export function useAvatars(fn) { shoot = fn; globalThis.dispatchEvent?.(new Event('rc:avatar')) }
+export const hasAvatars = () => !!shoot
 export function avatarOf(look) {
   if (!look || !shoot) return ''
   let url = ''

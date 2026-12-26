@@ -27,7 +27,7 @@ async function run(name, opt) {
   const placeAt = p => (out.placed = [p.X, p.Y]), choose = async (t, x) => { out.prompts.push(t); out.texts.push(x); if (out.start) throw Error('還沒選就開始寫'); return opt.choose || 2 }
   const LOG = () => {}, collectLS = () => ({ rc_grow: '{"lv":1}' }), when = () => '', myName = () => '新', localStorage = { setItem: (k, v) => store.set(k, v) }, OWNER0 = '', refreshTok = async () => {}, svHud = () => {}, setAway = () => {}, ask = () => {}, withTimeout = p => p
   const f = new Function('ENV', 'H', 'document', 'ls', 'SV', 'Q', 'posDone', 'DEV', 'CID0', 'POS_KEY', 'remote', 'saver', 'restore', 'placeAt', 'choose', 'LOG', 'collectLS', 'when', 'myName', 'localStorage', 'OWNER0', 'refreshTok', 'svHud', 'setAway', 'ask', 'withTimeout', 'decide', 'K', 'SAVE_KEY', 'PKEY',
-    'const remember=()=>{}, proven=()=>{}, sameProgress=()=>false, reconcile=async()=>false;\n' + ask2 + '\n' + po + '\n' + ci + '\nreturn cloudInit()')
+    'const remember=()=>{}, proven=()=>{}, sameProgress=()=>false, reconcile=async()=>false, NAMES={claim(){}};\n' + ask2 + '\n' + po + '\n' + ci + '\nreturn cloudInit()')
   // 創角：開頁就在創角，GET 等待中（opt.ccEndMs）玩家確認新角色
   setTimeout(() => { store.set('rc_cid', 'new1'); store.set('mp_pos', JSON.stringify({ X: 470, Y: 243, cid: 'new1' })); H.ccNew = true; H.ccMode = false }, opt.ccEndMs)
   await f(ENV, H, document, ls, SV, Q, posDone, DEV, CID0, POS_KEY, remote, saver, restore, placeAt, choose, LOG, collectLS, when, myName, localStorage, OWNER0, refreshTok, svHud, setAway, ask, withTimeout, decide, K, KEY, PKEY)

@@ -75,6 +75,45 @@ test('新站模組維持相同目錄與內容章，舊站沿用查詢版。未�
     assert.ok(rewrite.includes('/_rc/:hash/bgm/* /bgm/:splat 200'))
   }
 })
+// 帶章的網址要有轉址規則，少了會回首頁的 html（12-27 創角圖卡全空白就是這樣）。掃全部會上線的原始碼，不列舉已知資料夾
+test('每一個用 assetPath／rcVersioned 取的檔，所在資料夾都有轉址與快取規則', () => {
+  const files = execFileSync('git', ['ls-files', '-z', 'map', 'js'], { cwd: new URL('../', root), encoding: 'utf8' }).split('\0')
+    .filter((f) => /\.(html|css|js|mjs)$/.test(f) && !/\.test\.mjs$|^map\/dev\/(test|docs|out|creator|social|weapons|arsenal19|assets_src)\//.test(f))
+  const cf = bootstrap(pages), dirs = new Map(), blind = []
+  const source = (f) => { try { return readFileSync(new URL('../' + f, root), 'utf8') } catch { return execFileSync('git', ['show', ':' + f], { cwd: new URL('../', root), encoding: 'utf8', maxBuffer: 1e8 }) } }   // 工作樹可能只取出一部分
+  const note = (url, from) => dirs.set(new URL('.', new URL(url, new URL(from, 'https://' + pages + '/'))).pathname, from)
+  for (const f of files) {
+    const at = '/' + f.replace(/^map\//, ''), src = source(f), here = f === 'map/index.html' || f === 'map/dev/combat/combat.js' ? '/' : at   // 戰鬥原始碼是貼進首頁跑的
+    for (const m of src.matchAll(/\b(?:assetPath|rcVersioned)\(\s*([^)]*)/g)) {
+      const before = src.slice(src.lastIndexOf('\n', m.index) + 1, m.index), arg = m[1].trim()
+      if (/^\s*(\/\/|\*)/.test(before) || /function\s+$|=>\s*\(?$|\?\s*globalThis\.$/.test(before) || !arg) continue
+      const lit = /^(['"`])([^'"`$]*)/.exec(arg)
+      if (lit && lit[2].includes('/')) note(lit[2], here)
+      else blind.push([f, arg, at])
+    }
+  }
+  // 引數是變數的：網址寫在別的地方，把那個地方的每一個帶章網址都列進來。這裡沒登記的新寫法直接失敗，逼人說明網址從哪來
+  const listed = (path) => [...read(path).matchAll(/["'(]((?:\.{1,2}\/)*[\w/.-]+)\?v=[a-f0-9]{10}/g)].map((m) => m[1])
+  const from = {
+    'map/index.html rcAliases.imports[key]': () => Object.keys(cf.aliases).map((k) => [k, '/']),
+    'map/index.html e.name': () => [['/ui/orb_frame.png', '/'], ['/dev/fx/presets.json', '/']],
+    "map/index.html el.getAttribute('href'": () => [...html.matchAll(/<link[^>]+href="(\.\/[^"?]+)\?v=/g)].map((m) => [m[1], '/']),
+    "map/index.html source.getAttribute('src'": () => [...html.matchAll(/<script src="([^"?:]+)\?v=/g)].map((m) => [m[1], '/']),
+    'map/dev/game/creator_ui.mjs q.file': () => listed('dev/game/creator_cards.mjs').map((u) => [u, '/dev/game/creator_cards.mjs']),
+  }
+  for (const [f, arg] of blind) {
+    const get = from[f + ' ' + arg]
+    assert.ok(get, `${f} 的 assetPath(${arg}) 看不出網址在哪個資料夾，請在這個測試登記來源`)
+    const urls = get(); assert.ok(urls.length, f + ' ' + arg)
+    for (const [u, base] of urls) note(u, base)
+  }
+  assert.ok(dirs.size >= 10, [...dirs.keys()].join())
+  for (const [dir, by] of dirs) {
+    if (dir === '/bgm/') continue   // 配樂走 /_rc/，另一個測試管
+    assert.ok(rewrite.includes(dir + 'rcv-:hash~* ' + dir + ':splat 200'), `_redirects 少了 ${dir}（${by} 用到）`)
+    assert.match(policy(dir + 'rcv-0123456789~x.bin'), /immutable/, `_headers 少了 ${dir}（${by} 用到）`)
+  }
+})
 test('模型逐檔對應站內改寫路徑，版本不同不共用，舊站不走新路徑', () => {
   const base = new URL('https://' + pages + '/')
   for (const [path, hash] of Object.entries(JSON.parse(read('dev/render/model_versions.json')))) {

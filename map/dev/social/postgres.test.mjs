@@ -4,7 +4,7 @@ import {mkdtempSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const PG=createRequire(import.meta.url)('embedded-postgres').default
-const db=new PG({databaseDir:mkdtempSync('/tmp/rc-social-'),user:'postgres',password:crypto.randomUUID(),port:process.env.RC_TRAFFIC?56675:process.env.RC_SIZE?56674:56673,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{}})
+const db=new PG({databaseDir:mkdtempSync('/tmp/rc-social-'),user:'postgres',password:crypto.randomUUID(),port:process.env.RC_TRAFFIC?56675:process.env.RC_SIZE?56674:56673,persistent:false,initdbFlags:['--encoding=UTF8','--locale=C'],postgresFlags:['-h','127.0.0.1'],onLog:()=>{}})
 const sql=f=>readFile(new URL(f+'.sql',import.meta.url),'utf8')
 await db.initialise()
 await db.start()
@@ -71,6 +71,7 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
   }
   await assert.rejects(q("select public.social_route(null,'{}')"),/permission denied/)
   await assert.rejects(q('select public.social_notice(null,null)'),/permission denied/)
+  await assert.rejects(q('select public.social_contact(null,null)'),/permission denied/)
   if(role==='anon')await assert.rejects(q("select public.social('{}')"),/permission denied/)
   await q('reset role')
  }
@@ -91,11 +92,43 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
  assert.equal(pair.handle,A)
  await no(act(d,'accept',{...pair,uid:b}))
  await ok(act(b,'decline',pair))
+ // 名片：收到邀請的人看得到送出者，送出的人看不到對方，路人什麼都看不到。
+ const lookA='A'.repeat(624),card=(id,c)=>act(id,'card',{card:c})
+ await ok(card(a,{name:' 米\u202e朵\u0007<b> ',lv:9,look:lookA,uid:b,code:'X'}))
+ await ok(card(b,{name:'白露',lv:12,look:'Qg=='}))
+ await ok(card(g,{name:'訪客',lv:3,look:'Rw=='}))
+ const stored=async id=>(await q('select name,lv from public.social_profiles where uid=$1',[id]))[0]
+ assert.deepEqual(await stored(a),{name:'米朵<b>',lv:9})
+ assert.deepEqual(await stored(g),{name:null,lv:null}) // 訪客不存
  await no(act(a,'add',{code:cb}))
  await q("update public.friendships set changed=now()-interval '25 hours';delete from public.social_limits")
  await ok(act(a,'add',{code:cb}))
+ const asked=(await state(b)).contacts[0],waiting=(await state(a)).contacts[0]
+ assert.deepEqual([asked.status,asked.name,asked.lv,asked.face.length],['incoming','米朵<b>',9,8])
+ assert.deepEqual(Object.keys(asked).sort(),['changed','face','handle','id','lv','name','status','unread'])
+ assert.deepEqual(Object.keys(waiting).sort(),['changed','handle','id','status','unread'])
+ const looks=async(id,...handles)=>(await act(id,'looks',{handles})).looks
+ assert.deepEqual(await looks(b,A,D),{[A]:lookA})
+ assert.deepEqual(await looks(a,B),{})
+ assert.deepEqual(await looks(d,A,B),{})
+ await no(act(b,'looks',{handles:Array(51).fill(A)}));await no(act(b,'looks',{handles:'x'}))
+ for(const bad of [{name:7,lv:'9; drop',look:'<svg>'},{name:'\n\u200b',lv:0,look:'A'.repeat(2001)},{lv:1000}]){
+  await ok(card(d,bad))
+  assert.deepEqual((await q('select name,lv,look from public.social_profiles where uid=$1',[d]))[0],{name:bad.name===7?'7':null,lv:null,look:null})
+ }
+ await ok(card(d,{name:'長'.repeat(40),lv:999}))
+ assert.equal((await q('select name from public.social_profiles where uid=$1',[d]))[0].name,'長'.repeat(16))
  await no(act(b,'accept',pair))
  await ok(act(b,'accept',(await state(b)).contacts[0]))
+ // 接受後雙方都看得到，等級更新後對方的通知裡就是新的。
+ assert.equal((await state(a)).contacts[0].name,'白露')
+ assert.deepEqual(await looks(a,B),{[B]:'Qg=='})
+ await ok(card(b,{name:'白露',lv:13,look:'Qg=='}))
+ const greet=payload('send',{handle:B,body:'hi'})
+ await ok(run(a,greet));const told=await notice(a,greet.nonce)
+ assert.deepEqual([told.pair[0].contact.name,told.pair[0].contact.lv,told.pair[1].contact.name],['白露',13,'米朵<b>'])
+ assert.equal('look' in told.pair[1].contact,false)
+ await q("delete from public.direct_messages;delete from public.social_limits")
  const p=payload('send',{handle:B,body:'獸'.repeat(120),sender:d})
  const second=await client()
  try{assert.equal((await Promise.all([run(a,p),run(a,p,second)])).filter(x=>x.ok).length,1)}finally{await second.end()}
@@ -157,6 +190,7 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
  console.log('8-day retention, 51st eviction, 12 concurrent senders OK')
  await ok(act(b,'block',{handle:A}))
  assert.equal((await q('select count(*) from public.direct_messages'))[0].count,'0')
+ assert.deepEqual([await looks(a,B),await looks(b,A)],[{},{}])
  for(const [id,handle] of [[a,B],[b,A]]){
   for(const op of ['history','send','invite','add'])await no(act(id,op,{handle,body:'x'}))
  }

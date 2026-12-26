@@ -94,7 +94,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const close = [0, 0], start = [0, 0]
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍（有 pivot 段的武器）
-  const wrist = wristLimit(T)
+  const wrist = wristLimit(T, clip.sex === 'm' ? 19.5 : 20)
 const limitSky=wristLimit(T,19.3)
   const closeGrip = gripClosure(T, arms)
   const route = pivotArc(T, data, width, ranges.pivot)
@@ -844,7 +844,7 @@ export function gripClosure(T, arms) {
   }
   // 左掌的方向：兩臂各關節各走最短弧時，左前臂的自轉可能繞錯邊，手腕還貼著柄、掌心卻橫過來。
   // 掌軸離劍柄超過 35 度的部分用前臂自轉（旋前旋後）帶回來，手腕只補它範圍內的
-  const [collar, upper, fore, hand] = arms, lead = arms.slice(4), limb = quat(), world = quat(), grasp = quat(), blade = vec(), palm = vec(), bone = vec(), limit = wristLimit(T, 19.8), SLIP = (35 * Math.PI) / 180
+  const [collar, upper, fore, hand] = arms, lead = arms.slice(4), limb = quat(), world = quat(), grasp = quat(), blade = vec(), palm = vec(), bone = vec(), limit = wristLimit(T, 19.4), SLIP = (35 * Math.PI) / 180
   function straighten() {
     grasp.identity(); for (const b of lead) grasp.multiply(b.quaternion)
     blade.set(0,0,1).applyQuaternion(grasp)

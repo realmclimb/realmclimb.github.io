@@ -50,6 +50,7 @@ def measure(browser, url, html):
     page.click('#bStart')
     page.wait_for_function('window.entryTimes')
     start, end = page.evaluate('entryTimes')
+    page.click('#ccRail button:last-child')   # 名字在最後一頁
     page.fill('#ccName', '艾柏旅人')
     assert page.input_value('#ccName') == '艾柏旅人' and not errors, errors
     paths = [p for t, p in requests if start <= t < end and p.startswith('/map/')]

@@ -29,7 +29,7 @@ test('0.17 預設開啟：沒參數＝開啟晝夜，只有 ?daynight=0 關閉�
   assert.ok(html.includes('windPush(dt)}DAYN?.apply(dt,'))
   for (const m of html.matchAll(/\bDAYNT?\b(?![?A-Z_])/g)) {
     const ctx = html.slice(m.index - 40, m.index + 40)
-    assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight|spot)|DAYNT\(0\)/.test(ctx), '只在開啟後才使用：' + ctx)
+    assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight|spot)|DAYNT\(0\)|get clock\(\)\{return DAYN\}/.test(ctx), '只在開啟後才使用：' + ctx)
   }
   // 多人連線：沒開就不包 WebSocket（傳 undefined＝照舊用原生 WebSocket）
   assert.ok(mp.includes("if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs');"))
@@ -61,9 +61,9 @@ test('正式站：參數閘門把 daynight、gt、dnhold 一起清掉＝參數�
 
 test('不受影響的場景：創角、首次進場、隱藏任務夜色、hold() 鎖回原光線；第二幕只有暴雨和 2 秒以上的過場才鎖', () => {
   const src = html.match(/const lock=\(\)=>\{[^\n]*?\};/)[0]
-  const make = ({ cc = false, trip = false, hold = [], free = false, dusk = false, a2 = false, storm = false, cine = null } = {}) =>
-    new Function('CCMODE', 'firstTrip', 'HOLD', 'free', 'document', 'window', 'A2', 'CINE', `${src};return lock()`)(
-      cc, trip, new Set(hold), free,
+  const make = ({ cc = false, trip = false, hold = [], free = false, dusk = false, a2 = false, storm = false, cine = null, light = null } = {}) =>
+    new Function('ccLight', 'CCMODE', 'firstTrip', 'HOLD', 'free', 'document', 'window', 'A2', 'CINE', `${src};return lock()`)(
+      light, cc, trip, new Set(hold), free,
       { getElementById: (id) => (id === 'rcHidDusk' ? { classList: { contains: (c) => c === 'on' && dusk } } : null) },
       { RC_WEATHER: { storyStorm: storm } },
       a2, cine ? { t: cine[0], dur: cine[1] } : { t: 0, dur: 0 },
@@ -77,6 +77,8 @@ test('不受影響的場景：創角、首次進場、隱藏任務夜色、hold(
   assert.equal(make({ a2: false, cine: [0.3, 4.2] }), 0, '第一幕的鏡頭轉場照晝夜')
   assert.equal(make(), 0)
   assert.equal(make({ cc: true }), 1, '創角')
+  assert.equal(make({ cc: true, light: { hour: 22 } }), 0, '創角時玩家自己切黃昏、夜晚')
+  assert.equal(make({ cc: true, light: { hour: 22, out: true } }), 2, '進遊戲的轉場快速淡回')
   assert.equal(make({ trip: true }), 1, '首次進場')
   assert.equal(make({ dusk: true }), 1, '隱藏任務夜色演出')
   assert.equal(make({ hold: ['開場'] }), 1, '之後的固定時段劇情用 hold()')

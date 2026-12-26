@@ -493,6 +493,7 @@ def real_map(p, api):
     ready(p)
     p.click('#bNew')
     p.wait_for_function("document.body.classList.contains('ccm')&&!document.querySelector('#ccUI').hidden&&window.__mpHost")
+    p.click('#ccRail button:last-child')   # 名字在最後一頁
     p.fill('#ccName', '新旅人')
     api.rest = 503
     p.evaluate("ccGo.click()")

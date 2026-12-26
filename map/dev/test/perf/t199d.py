@@ -95,7 +95,9 @@ def measure(ctx,srv,speed,case,p=None):
     else:p.goto(f'http://127.0.0.1:{srv.server_port}/map/index.html?mp=0&q=high',wait_until='domcontentloaded')
     p.click('#bStart')
     if case=='new':
+        p.click('#ccRail button:last-child')   # 名字在最後一頁
         p.fill('#ccName','艾柏旅人')
+        p.click('#ccNext')
         p.click('#ccGo')
     p.wait_for_function('visit.ready>0',polling=50)
     p.wait_for_function('!!visit.terrainHash')

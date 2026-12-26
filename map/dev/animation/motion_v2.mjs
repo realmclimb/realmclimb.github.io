@@ -234,12 +234,14 @@ function player(T, root, skin, floor) {
   }
   function easeLinks(dt, c, on) {
     let owed = 0
+    // 旋刃升空那段片段自己每格就轉 36～54 度。套上限會越追越落後，差過半圈就抄近路倒轉，四圈只剩一圈。起手和落地後照常限速
+    const spinning = c.hop > 0 && c.cast?.r20?.id === 'twWhirl'
     for (const joint of swordJoints) {
       const {q,previous,raw,arm} = joint
       if (on && !(arm && c.weaponFX)) {
         raw.copy(q)
         joint.held = true
-        const over = Math.max(0, q.angleTo(previous) - dt * (arm ? 35 : 32))
+        const over = spinning && !arm ? 0 : Math.max(0, q.angleTo(previous) - dt * (arm ? 35 : 32))
         q.rotateTowards(previous, over)
         if (!arm) owed = Math.max(owed, over)
       }

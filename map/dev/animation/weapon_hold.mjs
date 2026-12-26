@@ -427,6 +427,69 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     reach(shaft ? 4 : 0, grip, anchor, 1)
     return true
   }
+  // 弓：接招那幾格，右手和前臂從頭、身體、大腿前面繞過去，不穿過去。一律往身前推，手換邊時不會忽前忽後；交接完就不推
+  const FRONT = V(), SIDE = V(), shoulder = V(), q1 = Q(), ROUND = [[bones.Hips, bones.Spine1, 0.125], [bones.Spine1, bones.Spine2, 0.135], [bones.Head, bones.Head, 0.235, V().set(0, 0.17, -0.03)], [bones.Head, bones.Head, 0.27, V().set(0, 0.28, -0.02)], [bones.LeftUpLeg, bones.LeftLeg, 0.125], [bones.RightUpLeg, bones.RightLeg, 0.125]]
+  const SPOT = [[7, 0, 0, 0, 0.05], [7, 0, 0.06, 0, 0.05], [7, -0.02, 0.1, 0.01, 0.045], [6, 0, 0.55, 0, 0.05], [6, 0, 0.85, 0, 0.045]] // 手三點（公尺）、前臂兩點（比例）
+  const bent = Q(), along = (to) => { bent.copy(arms[7].quaternion); reach(4, still, to, 1); arms[7].quaternion.copy(bent); arms[7].updateWorldMatrix(false, true) } // 手腕照原本的彎法跟著前臂走
+  function around(k) {
+    const w = 1 - T.MathUtils.smoothstep(k, 0.7, 1); if (fresh || w <= 0) return false
+    const size = arms[7].matrixWorld.getMaxScaleOnAxis(); let any = false
+    FRONT.set(0, 0, 1).transformDirection(chest.matrixWorld); SIDE.set(-0.9, 0, 0.45).normalize().transformDirection(chest.matrixWorld)
+    for (let i = 0; i < 10; i++) {
+      let most = 0.002; out_.set(0, 0, 0); arms[4].updateWorldMatrix(true, true)
+      // 手肘先往身側讓開，手留在原處
+      const S0 = shoulder.setFromMatrixPosition(arms[5].matrixWorld)
+      for (const [a, b, rad] of ROUND.slice(0, 2)) for (const part of [1, 0.7]) {
+        if (!a || !b) continue
+        A.setFromMatrixPosition(a.matrixWorld); B.setFromMatrixPosition(b.matrixWorld).sub(A)
+        P.setFromMatrixPosition(arms[6].matrixWorld).sub(S0).multiplyScalar(part).add(S0)
+        W.copy(A).addScaledVector(B, T.MathUtils.clamp(E.copy(P).sub(A).dot(B) / Math.max(1e-9, B.lengthSq()), 0, 1)); P.sub(W)
+        const R = (rad + 0.045) * size * w; if (P.lengthSq() >= R * R) continue
+        E.copy(P).multiplyScalar(1 / R).addScaledVector(SIDE, 1.2).normalize()
+        const c = P.dot(E), far = (-c + Math.sqrt(Math.max(0, c * c - P.lengthSq() + R * R))) / part
+        if (far < 0.002) continue
+        hit.setFromMatrixPosition(arms[7].matrixWorld)
+        P.setFromMatrixPosition(arms[6].matrixWorld).sub(S0); W.copy(P).addScaledVector(E, far).normalize(); q.setFromUnitVectors(P.normalize(), W)
+        arms[5].getWorldQuaternion(q1).premultiply(q); arms[5].quaternion.copy(arms[5].parent.getWorldQuaternion(par).invert()).multiply(q1); arms[5].updateWorldMatrix(false, true)
+        along(hit); any = true
+      }
+      for (const [a, b, rad, at] of ROUND) {
+        if (!a || !b) continue
+        A.copy(at || still).applyMatrix4(a.matrixWorld); B.copy(at || still).applyMatrix4(b.matrixWorld).sub(A)
+        for (const [j, x, y, z, thick] of SPOT) {
+          if (j === 7) P.set(x, y, z).applyMatrix4(arms[7].matrixWorld)
+          else P.setFromMatrixPosition(arms[6].matrixWorld).lerp(H.setFromMatrixPosition(arms[7].matrixWorld), y)
+          W.copy(A).addScaledVector(B, T.MathUtils.clamp(E.copy(P).sub(A).dot(B) / Math.max(1e-9, B.lengthSq()), 0, 1)); P.sub(W)
+          const R = (rad + thick) * size * w; if (P.lengthSq() >= R * R) continue
+          E.copy(P).multiplyScalar(1 / R).addScaledVector(FRONT, 1.2).normalize()
+          const c = P.dot(E), far = (-c + Math.sqrt(Math.max(0, c * c - P.lengthSq() + R * R))) * (j === 6 ? 1 / Math.max(0.5, y) : 1)
+          if (far > most) { most = far; out_.copy(E).multiplyScalar(far) }
+        }
+      }
+      if (out_.lengthSq() === 0) break
+      along(hit.setFromMatrixPosition(arms[7].matrixWorld).add(out_)); any = true
+    }
+    return any
+  }
+  // 弓：右手的上臂、前臂、手最後再限一次單格轉量。普攻、重擊換邊揮和收招回去搭弦時，手臂原本會一格翻過去；
+  // 轉不完的留到下一格，箭尾和弦跟著手走。左手（弓）不動
+  const drawnArm = [5, 6, 7].map(() => ({ q: Q(), ok: false }))
+  function unflip(dt, pushed) {
+    chest.updateWorldMatrix(true, false); chest.getWorldQuaternion(chestQ)
+    const step = dt * 60 * 34.5 * Math.PI / 180; let cut = false
+    drawnArm.forEach((d, i) => {
+      const b = arms[5 + i]; b.updateWorldMatrix(true, false)
+      relative.copy(chestQ).invert().multiply(b.getWorldQuaternion(q))
+      if (!d.ok || fresh || api.instant || dt <= 0 || d.q.angleTo(relative) <= step) { d.q.copy(relative); d.ok = true; return }
+      d.q.rotateTowards(relative, step); cut = true
+      b.quaternion.copy(b.parent.getWorldQuaternion(par).invert()).multiply(chestQ).multiply(d.q); b.updateWorldMatrix(false, true)
+    })
+    if (!(cut || pushed) || !nocking) return cut || pushed
+    hit.copy(hook).applyMatrix4(arms[7].matrixWorld)
+    shaft.o.position.copy(P.copy(hit).applyMatrix4(mat.copy(chest.matrixWorld).invert())); shaft.o.updateMatrixWorld(true)
+    if (strung) pull(hit.applyMatrix4(mat.copy(bow.o.matrixWorld).invert()), 0)
+    return true
+  }
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
     rack,
@@ -499,8 +562,9 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       const held = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || held
       const settled = (shaft || clip.both) && settle(dt)
       if (ease) relax(dt, k, key)
+      const slowed = shaft && clip.sex === 'm' && unflip(dt, around(k))
       fresh = false
-      return moved || settled || !!api.raw
+      return moved || settled || slowed || !!api.raw
     },
   }
   return api

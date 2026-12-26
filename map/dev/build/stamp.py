@@ -63,6 +63,7 @@ revise('dev/render/flowers.mjs',[tagged('./flower.bin','dev/render/flower.bin'),
 revise('dev/render/impostor.mjs',[tagged('./trees.png','dev/render/trees.png')])
 revise('dev/render/packed.mjs',[tagged('./basis/worker.js','dev/render/basis/worker.js')])
 revise('dev/game/settings_ui.mjs',[tagged('./settings.css','dev/game/settings.css')])
+revise('dev/game/creator_ui.mjs',[tagged('./creator.css','dev/game/creator.css')])
 revise('dev/game/tutorial.mjs',[tagged('./tutorial.css','dev/game/tutorial.css')])
 revise('dev/game/cloak_shapes.mjs',[
     (r"(\b"+sex+r": ')[\w.-]+",'m/wolf_'+sex+'.dat') for sex in ('m','f')])
