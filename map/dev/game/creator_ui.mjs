@@ -43,7 +43,6 @@ export const PRESETS = {
   m: [['清爽少年', {}], ['沉穩劍士', { face: 2, eye: 16, brow: 14, hair: 21, hairC: col(0), skin: col(3), beard: 1 }], ['港口水手', { face: 1, eye: 15, eyeC: col(3), brow: 1, hair: 22, hairC: col(4), skin: col(4), mouth: 6, mark: 5 }], ['溫柔書生', { face: 3, eye: 14, eyeC: col(4), brow: 3, hair: 8, mouth: 1 }], ['浪人', { eye: 4, eyeC: col(5), brow: 13, hair: 25, hairC: col(0), skin: col(2), mouth: 8, beard: 3 }], ['銀髮旅人', { face: 3, eyeC: col(7), brow: 4, hair: 24, hairC: col(6), skin: col(1), mark: 6 }], ['大叔', { face: 2, eye: 15, brow: 14, hair: 23, skin: col(2), beard: 6 }], ['淘氣男孩', { face: 1, eye: 1, eyeC: col(8), brow: 2, hair: 6, hairC: col(3), mouth: 7, mark: 3 }]],
   f: [['鄰家女孩', {}], ['森林精靈', { face: 3, eye: 12, eyeC: col(4), brow: 9, hair: 14, hairC: col(5), skin: col(1) }], ['花冠公主', { eye: 5, eyeC: col(3), brow: 5, hair: 131, hairC: col(4), mark: 1, makeup: 1 }], ['俐落鬥士', { face: 2, eye: 11, eyeC: col(8), brow: 4, hair: 5, hairC: col(7), skin: col(3), mouth: 5, mark: 7 }], ['貓系少女', { face: 1, eye: 11, eyeC: col(7), brow: 11, hair: 9, hairC: col(11), mouth: 4, mark: 2 }], ['文靜學者', { eye: 10, eyeC: col(5), brow: 9, hair: 15, hairC: col(0), skin: col(1), mark: 4 }], ['南方姑娘', { face: 1, eyeC: col(2), brow: 7, hair: 12, skin: col(5), mouth: 3, makeup: 4 }], ['星夜旅人', { face: 3, eye: 7, eyeC: col(3), brow: 10, hair: 10, hairC: col(8), hairG: true, hairT: col(15), mouth: 2, makeup: 7 }]],
 }
-const preset = (s, i) => Object.assign(BASE(s), clone(PRESETS[s][i][1]))
 const NUMS = ['height', 'shoulder', 'head', 'eyeSize', 'eyeGap', 'eyeY', 'eyeTilt', 'browSize', 'browY', 'noseH', 'noseW', 'mouthSize', 'mouthY', 'beardA', 'hairGP', 'hairGS']
 const PICKS = ['face', 'eye', 'brow', 'nose', 'mouth', 'mark']
 
@@ -89,6 +88,10 @@ export function createCreator(root, host) {
   const FACES = [[0, '鵝蛋臉'], [1, '圓臉'], [2, '方臉'], [3, '尖下巴']]
   const list = (k, s) => { if (k === 'face') return FACES; const l = cc.list(k, s).map(([id, n]) => [id, SHORT[k + id] || (id || k === 'hair' ? n : '沒有')]); return k === 'hair' ? [...l.filter((e) => e[0]), ...l.filter((e) => !e[0])] : l[0]?.[0] === 0 || !['mark', 'beard', 'makeup'].includes(k) ? l : [[0, '沒有'], ...l] }
 
+  // 款式改編號或下架時，預設臉和讀回來的外觀自動換成清單上的第一款，不會選到不存在的
+  const known = (S) => { for (const k of ['face', 'eye', 'brow', 'nose', 'mouth', 'mark', 'hair', S.sex === 'm' ? 'beard' : 'makeup']) { const l = list(k, S.sex); if (!l.some((e) => e[0] === S[k])) S[k] = l[0][0] } return S }
+  const preset = (s, i) => known(Object.assign(BASE(s), clone(PRESETS[s][i][1])))
+
   /* ---------- 固定的零件 ---------- */
   const el = {}
   const B = (k, text, p = {}) => (el[k] = H('button', { type: 'button', ...p }, text))
@@ -110,7 +113,7 @@ export function createCreator(root, host) {
   root.prepend(el.view, el.panel, el.sure)
 
   /* ---------- 套到角色 ---------- */
-  let S = fromLook(api.S, pal), feel = 'calm', busy = null, want = null, fails = 0
+  let S = known(fromLook(api.S, pal)), feel = 'calm', busy = null, want = null, fails = 0
   const SHAPE = new Set(['height', 'shoulder', 'head', 'noseH', 'noseW', 'ear', 'hairGP', 'hairGS'])   // 只動模型、不用重畫臉
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   async function run(st, fl, full) {
@@ -127,7 +130,7 @@ export function createCreator(root, host) {
     return (busy ||= (async () => {
       while (want) {
         const w = want; want = null
-        try { if (await run(S, feel, w.full)) fails = 0; else if (!want) { S = Object.assign(fromLook(api.S, pal)); keep(); render() } } catch (e) { console.warn('套用外觀失敗', e?.message); if (++fails > 2) want = null }
+        try { if (await run(S, feel, w.full)) fails = 0; else if (!want) { S = known(fromLook(api.S, pal)); keep(); render() } } catch (e) { console.warn('套用外觀失敗', e?.message); if (++fails > 2) want = null }
       }
       busy = null
     })())
@@ -301,7 +304,7 @@ export function createCreator(root, host) {
     Object.assign(S, { face: of('face'), eye: of('eye'), eyeC: col(ri(pal.eye.length)), eyeSize: r(22), eyeGap: r(18), eyeY: r(20), eyeTilt: r(22), brow: of('brow'), browLink: true, browSize: r(20), browY: r(20), nose: of('nose'), noseH: r(30), noseW: r(25), mouth: of('mouth'), mouthSize: r(20), mouthY: r(20), ear: r(20), hair: h, hairC: col(hue), hairG: Math.random() < .2, hairT: col(ri(pal.hair.length)), skin: col(ri(pal.skin.length)), mark: Math.random() < .35 ? of('mark') : 0, beard: S.sex === 'm' && Math.random() < .35 ? of('beard') : 0, beardLink: true, makeup: S.sex === 'f' && Math.random() < .4 ? of('makeup') : 0 })
     show(); keep(); render()
   }
-  el.reset.onclick = () => { const b = BASE(S.sex); for (const k of PAGES[page][3]()) S[k] = b[k]; show(); keep(); render(); tell('這一頁已回到預設') }
+  el.reset.onclick = () => { const b = known(BASE(S.sex)); for (const k of PAGES[page][3]()) S[k] = b[k]; show(); keep(); render(); tell('這一頁已回到預設') }
   el.prev.onclick = () => open(page - 1); el.next.onclick = () => (page === NAME ? enter() : open(page + 1))
   el.sNo.onclick = () => el.sure.close(); el.go.onclick = submit
 

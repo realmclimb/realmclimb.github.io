@@ -105,9 +105,9 @@ async function atlas(T, b) {
   b.sk.material.map = tex
   return b
 }
-function bodyShader(sh, gain, face) {
+function bodyShader(sh, gain, face, tone) {
   Object.assign(sh.uniforms, { faceMap: face, skinGain: { value: gain } })
-  sh.fragmentShader = sh.fragmentShader
+  sh.fragmentShader = tone(sh.fragmentShader)
     .replace(
       '#include <common>',
       `#include <common>
@@ -310,7 +310,7 @@ export async function createAvatarRuntime(H, withTimeout) {
     sk.material = b.sk.material.clone()
     const face = { value: null },
       gain = new T.Vector3().fromArray(p.skin().map((v, i) => v / b.face.ref[i]))
-    sk.material.onBeforeCompile = (sh) => bodyShader(sh, gain, face)
+    sk.material.onBeforeCompile = (sh) => bodyShader(sh, gain, face, p.skinTone)
     if (style?.index) sk.geometry.setIndex(style.index)
     p.deform({ ...b, sk, defData: style?.defData ?? b.defData, earTuck: style?.earTuck })
     const c = { base: b, look, style, sk, root, face }

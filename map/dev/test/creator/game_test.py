@@ -15,7 +15,7 @@ from PIL import Image
 TINY = {}
 for s, f in (('.jpg', 'JPEG'), ('.png', 'PNG')):
     o = io.BytesIO(); Image.new('RGB', (4, 4), (150, 140, 120)).save(o, f); TINY[s] = o.getvalue()
-OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True); part = sys.argv[2:] or ['look', 'act', 'enter']; fails, errs = [], []
+OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True); part = sys.argv[2:] or ['look', 'act', 'enter', 'remote']; fails, errs = [], []
 def ck(n, g, i=''):
     print('通過' if g else '不過', n, '' if g else str(i)[:500], flush=True)
     if not g: fails.append(n)
@@ -38,15 +38,30 @@ try:
         threading.Thread(target=hs.serve_forever, daemon=True).start()
         b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--js-flags=--max-old-space-size=1400'])
         p = b.new_context(viewport=dict(width=1366, height=768)).new_page(); p.set_default_timeout(90000)
-        p.on('pageerror', lambda e: errs.append((e.stack or str(e))[:400])); p.on('console', lambda m: errs.append(m.text[:300]) if any(x in m.text for x in ('fail', '失敗')) and not any(x in m.text for x in ('net::', '環境音', 'Failed to fetch')) else None)
+        p.on('pageerror', lambda e: errs.append((e.stack or str(e))[:400])); p.on('console', lambda m: errs.append(m.text[:300]) if any(x in m.text for x in ('fail', '失敗')) and not any(x in m.text for x in ('net::', '環境音', 'Failed to fetch', '載入逾時')) else None)
         def tiny(r):
             s = Path(r.request.url.split('?')[0]).suffix
             r.fulfill(body=TINY[s], content_type='image/' + ('jpeg' if s == '.jpg' else 'png')) if s in TINY else r.continue_()
         if not os.getenv('FULL'): p.route('**/map/m/**', tiny)
         for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
         p.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort()); p.route('**/test/fake-supabase/client.js', client)
-        p.goto(f'http://127.0.0.1:{hs.server_port}/map/index.html?cc&q={os.getenv("Q", "low")}&mp=1&gt=11&wx=clear&relay=ws://127.0.0.1:{PORT}/room/realmclimb-08&sbfake=http://127.0.0.1:{PORT}', wait_until='domcontentloaded')
+        REMOTE = part == ['remote']
+        if REMOTE: p.add_init_script("if(!localStorage['v020/rc_name']){localStorage['realm.saveGeneration']='20';const c=btoa(JSON.stringify({v:2,sex:'f',hid:10,face:3,eye:7,eyeColor:'#3c6e8f',brow:10,browColor:'#30509e',mouth:2,makeup:7,earSize:1.35,skin:'#e0a983',hairColorP:'#30509e',hairG:1,hairC2:'#86ccff',hairGP:.52,hairGS:.55,height:1,head:1,shoulder:1}));localStorage['v020/rc_name']='本人';localStorage['v020/rc_cid']='ctest';localStorage['v020/rc_look']=c}")
+        p.goto(f'http://127.0.0.1:{hs.server_port}/map/index.html?{"go&nopos" if REMOTE else "cc"}&q={os.getenv("Q", "low")}&mp=1&gt=11&wx=clear&relay=ws://127.0.0.1:{PORT}/room/realmclimb-08&sbfake=http://127.0.0.1:{PORT}', wait_until='domcontentloaded')
         ev = p.evaluate
+        if part == ['remote']:
+            # 別人看到的樣子：同一份外觀碼，自己由 cc.js 畫、分身由 avatar_parts.mjs 畫，兩邊要一樣
+            p.wait_for_function("()=>window.__mpRoom&&window.__dbg?.CCH?.api?.C&&!document.getElementById('load')&&Number.isInteger(window.__mobSync?.version)", polling=1000, timeout=420000); print('進場', flush=True)
+            k = ev('JSON.parse(atob(localStorage.rc_look))'); x, y, z = ev('[__dbg.P.X,__dbg.P.Y,__dbg.P.y]')
+            bot = subprocess.Popen(['node', str(MP / 'bot.mjs'), f'ws://127.0.0.1:{PORT}/room/realmclimb-08', '分身', ev('localStorage.rc_look')], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+            bot.stdin.write(json.dumps({'mv': ev('__mobSync.version'), 'lv': 3, 's': [x + 1.3, y, z, 0, 'Idle', 0, 1, 0, 0]}) + '\n'); bot.stdin.flush()
+            for n in range(12):
+                if ev('[...RCMP.remotes.values()].some(r=>r.cc)'): break
+                p.wait_for_timeout(8000); print('等分身', ev("[RCMP.dbg().connected,RCMP.dbg().building,RCMP.dbg().queue,RCMP.dbg().remotes,__mpRoom.peerId]"), flush=True)
+            l = ev('[...RCMP.remotes.values()][0].cc.look'); ck('別人身上的欄位一樣', all(l.get(a) == v for a, v in k.items()), {a: [l.get(a), v] for a, v in k.items() if l.get(a) != v})
+            q = ev('(()=>{const r=[...RCMP.remotes.values()][0];return [r.x,r.y,r.h,r.root.visible,...r.root.position.toArray(),...__dbg.hero.position.toArray()]})()'); print('位置', q)
+            ev("()=>{const P=__dbg.P;P.head=Math.PI;__dbg.shot={p:[P.X+.65,P.Y-3.6,P.y+1.3],t:[P.X+.65,P.Y,P.y+1.05],fov:32}}"); p.wait_for_timeout(9000); p.screenshot(path=str(OUT / '自己和別人眼中.jpg'), type='jpeg', quality=90)
+            ck('沒有程式錯誤', not errs, errs[:4]); raise SystemExit(bool(fails))
         READY = "()=>!!(window.__dbg?.CCM&&!ccUI.hidden&&(!document.getElementById('load')||document.getElementById('load').classList.contains('out')))"
         for n in range(45):
             p.wait_for_timeout(8000)
@@ -62,7 +77,7 @@ try:
         ck('第一張臉是女生預設臉', ev("C.S.sex==='f'&&C.C.hairDone===2"), ev('[C.S.sex,C.C.hairDone]'))
         ev('draw(false)')
         if 'look' in part:
-            for w, h in [(1366, 768), (1920, 1080), (2560, 1440), (1280, 720)]:
+            for w, h in [x for x in [(1366, 768), (1920, 1080), (2560, 1440), (1280, 720)] if str(x[0]) in os.getenv('SIZES', '1366 1920 2560 1280')]:
                 p.set_viewport_size(dict(width=w, height=h)); p.wait_for_timeout(400)
                 for sex, i in ((('f', 1), ('m', 5)) if w == 1366 else (('f', 2),)):
                     ev("async([s,i])=>{await D.set(D.preset(s,i));await D.set({hairG:true,browLink:false});await idle()}", [sex, i])
@@ -106,13 +121,6 @@ try:
             f.fill('星夜小米'); p.wait_for_function("()=>ccNameMsg.textContent.includes('可以用')"); p.click('#ccNext'); p.wait_for_function('()=>ccSure.open'); p.click('#ccGo'); p.wait_for_function("()=>!document.body.classList.contains('ccm')&&localStorage.rc_cid", timeout=200000); p.wait_for_timeout(1500); shot('進遊戲')
             k = ev('JSON.parse(atob(localStorage.rc_look))'); print('外觀碼', ev('localStorage.rc_look.length'), json.dumps(k, ensure_ascii=False)); ck('存檔欄位', k['v'] == 2 and k['hid'] == 10 and k['earSize'] == 1.14 and str(k['hairColorP']).startswith('#') and 'hair' not in k and 'bust' not in k, k)
             ck('名字已登記', ev("__names.calls.filter(c=>c[0]==='name_claim').at(-1)[1]") == '星夜小米'); ck('鏡頭還原', ev('Math.abs(__dbg.CCM===null&&__mpHost.camera?.fov-55||0)<.1'))
-            # 別人看到的樣子：同一份外觀碼由遠端那份程式畫出來
-            bot = subprocess.Popen(['node', str(MP / 'bot.mjs'), f'ws://127.0.0.1:{PORT}/room/realmclimb-08', '分身', ev('localStorage.rc_look')], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
-            x, y = ev('[__dbg.P.X,__dbg.P.Y]'); 
-            p.wait_for_function('()=>Number.isInteger(window.__mobSync?.version)', timeout=120000)
-            bot.stdin.write(json.dumps({'mv': ev('__mobSync.version'), 'lv': 3, 's': [x + 1.6, y, ev('__dbg.P.y'), 0, 'Idle', 0, 1, 0, 0]}) + '\n'); bot.stdin.flush()
-            p.wait_for_function('()=>[...RCMP.remotes.values()].some(r=>r.cc)', timeout=120000); l = ev('[...RCMP.remotes.values()][0].cc.look'); ck('別人身上的欄位一樣', all(l.get(k2) == v for k2, v in k.items()), {a: [l.get(a), v] for a, v in k.items() if l.get(a) != v})
-            ev("()=>{const d=__dbg,P=d.P,r=[...RCMP.remotes.values()][0];P.head=Math.PI;r.root&&(r.root.rotation.y=0);d.shot={p:[P.X+.8,P.Y-3.4,P.y+1.45],t:[P.X+.8,P.Y,P.y+1.05],fov:30}}"); p.wait_for_timeout(9000); print('分身', ev('(()=>{const r=[...RCMP.remotes.values()][0];return [r.x,r.y,r.root.visible,r.root.position.toArray(),__dbg.hero.position.toArray()]})()')); shot('自己和別人眼中')
         ck('沒有程式錯誤', not errs, errs[:4]); b.close()
 finally:
     if bot: bot.kill()

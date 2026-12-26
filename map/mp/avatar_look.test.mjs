@@ -26,6 +26,7 @@ test('體型和耳朵超出範圍就用預設；沒有名單外的欄位', () =>
   assert.equal(get({ earSize: 1.35 }).earSize, 1.35)
 })
 test('壞掉的碼沿用預設', () => { for (const c of ['', 'x', null, '===', btoa('[]'), 'a'.repeat(9000)]) assert.deepEqual(decode(c, p.DEF), p.DEF) })
+test('色票一律經過 CV，直接拿編號查會漏掉 #rrggbb', () => { for (const f of ['../cc/cc.js', './avatar_parts.mjs']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /\b(SKIN|HAIRC|ALLC|EYEC)\[S\./, f) })
 test('別人身上的程式是用現在的 cc.js 產生的', () => {
   const cc = readFileSync(new URL('../cc/cc.js', import.meta.url), 'utf8'), me = readFileSync(new URL('./avatar_parts.mjs', import.meta.url), 'utf8')
   for (const h of ['const DEF=', 'const HAIRS=', 'function gradCoord', 'function gradLUT', 'function paint', 'const wear=']) {

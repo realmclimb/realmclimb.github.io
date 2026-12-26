@@ -106,10 +106,14 @@ s += (
     + take(494, 501)
     + take(512, 517)
 )
-s += """return {DEF,SS,loader,earAux,prepare,loadFace,loadGLB,paint,deform,hairDet,scalpWeights,hairStrand,hairDepth,
+# 膚色亮部（額頭過亮的修正）和主角用同一段著色器文字。
+if "SKD[0]" not in take(202) or "SKH[0]" not in take(204):
+    raise ValueError("請核對 cc.js 第 202、204 行的膚色亮部")
+s += "const skinTone=f=>f" + take(202).rstrip() + take(204).strip() + ";\n"
+s += """return {DEF,SS,skinTone,loader,earAux,prepare,loadFace,loadGLB,paint,deform,hairDet,scalpWeights,hairStrand,hairDepth,
  gradCoord,hairTint,hairShade,HRF,HNS,HEADK,RF,
  select(look){S=wear(look);fixFace();return hairE(S.hair)[0]},
- vivid:()=>isPrem()||VIVALL,skin:()=>hexRGB(SKIN[S.skin])}
+ vivid:()=>isPrem()||VIVALL,skin:()=>hexRGB(CV(SKIN,S.skin))}
 }
 """
 # 遠端玩家在移動中加入。只在多人版切分 CPU 工作，原創角包保持同步。

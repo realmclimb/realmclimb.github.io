@@ -14,6 +14,7 @@ const scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, .05, 40), pose
 key.position.set(1.7, 2.9, 2.5); rim.position.set(-2, 2, -2); scene.add(hemi, key, rim)
 const mix = ui.mixer(T, X.pal), api = X.api, v = new T.Vector3(), M = new T.Matrix4()
 window.cards = {
+  X, scene, cam, R, mix,
   jobs() {
     const out = []
     for (const s of ['f', 'm']) {
@@ -23,6 +24,7 @@ window.cards = {
       }
       for (const k of ['mark', s === 'm' ? 'beard' : 'makeup']) if (!X.list(k, s).some((e) => !e[0])) out.push([k, s, 0, { ...ui.BASE(s), hair: s === 'm' ? 7 : 3 }])
     }
+    for (const j of out) { const l = X.list('hair', j[1]); if (!l.some((e) => e[0] === j[3].hair)) j[3].hair = l[0][0] }
     return out
   },
   async shoot(S, [d, yaw, dy, pit, ar]) {
