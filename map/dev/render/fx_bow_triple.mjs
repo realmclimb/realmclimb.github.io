@@ -30,19 +30,33 @@ void main(){
     c.a*=.26+.74*smoothstep(.08,.63,length(uvw.xy-.5));
   }else if(uvw.z>9.5){
     vec2 q=2.*uvw.xy-1.;
-    float a=atan(q.y,q.x)*.159155+.5;
-    float h=abs(length(q)-.79);
-    float grain=inkLong(vec2(a,clamp(.5+(length(q)-.79)*6.,0.,1.)),1.).g;
-    float core=1.-smoothstep(.006,.035,h);
-    c.rgb=mix(vec3(.01,.31,.44),vec3(.13,.89,1.),1.-smoothstep(.03,.063,h));
-    c.rgb=mix(c.rgb,vec3(.93,1.,1.),core);
-    c.a*=max(.38*(1.-smoothstep(.045,.19,h)),1.-smoothstep(.05,.08+.04*grain,h))*(.69+.31*q.x);
+    // 取 240° 弧長映射單筆，缺口隨風向偏轉。內外緣沿同一條弧收尖。
+    float a=atan(q.y,q.x)-c.r*6.2831853;
+    float t=fract(a*.159155+.5)*1.5-.25;
+    float tip=smoothstep(0.,.19,t)*(1.-smoothstep(.70,1.,t));
+    float w=(.067+.067*(1.-t)+.024*sin(13.*t))*tip;
+    float y=length(q)-.775-.019*sin(8.*t);
+    vec2 uv=vec2(clamp(t,0.,1.),.5+.5*y/max(w,.002));
+    vec4 brush=inkLong(uv,2.);
+    float halo=exp(-abs(y)*19.)*.32*tip;
+    vec4 paint=inkTone(brush,vec3(.96,1.,1.),vec3(.21,.91,1.),vec3(.018,.28,.40));
+    c.rgb=mix(vec3(.22,.87,1.),paint.rgb,paint.a);
+    c.a*=max(halo,paint.a*tip*(1.-smoothstep(.85,1.,abs(uv.y*2.-1.))));
   }else if(uvw.z>8.5){
-    float grain=inkLong(uvw.xy,1.).g;
-    v+=.115*(grain-.45);
-    c.rgb=mix(vec3(.95,1.,1.),c.rgb,smoothstep(.1,.51,v));
-    c.rgb=mix(c.rgb,vec3(.016,.29,.42),smoothstep(.61,.89,v));
-    c.a*=(1.-smoothstep(.76,1.,v))*(1.-smoothstep(.79,1.,u));
+    // 三支箭各取一行乾筆。沿尾端拆開纖維，退光先從箭尾開始。
+    float row=floor(c.r*255.+.5);
+    float w=(1.-.64*u)*(.91+.09*sin(13.*u+row*2.));
+    float y=(uvw.y-.5)*2./w;
+    float split=smoothstep(.46,.92,u);
+    float s=y/(1.+split*.64);
+    float x=pow(clamp(u,0.,1.),.83);
+    vec4 brush=inkLong(vec2(x,.5+.5*s),row);
+    float dry=sin(s*18.+row+u*2.)*.5+.5;
+    float edge=1.-smoothstep(.78,1.,abs(s));
+    float fade=smoothstep(0.,.34,c.a*1.15-.81*u);
+    vec4 paint=inkTone(brush,vec3(.97,1.,1.),vec3(.14,.91,1.),vec3(.008,.25,.39));
+    c.rgb=paint.rgb;
+    c.a=paint.a*edge*fade*(1.-split*dry*.94)*(1.-smoothstep(.81,1.,u));
   }else if(uvw.z<.5){
     float r=length(2.*uvw.xy-1.);
     c.a*=pow(max(0.,1.-r*r),3.);
@@ -122,8 +136,11 @@ export function tripleInk(T,scene,height,tier,night){
   function ribbon(path,w,k,col=white,steps=24){
     curve(path,w,k,1,col,false,steps,true)
   }
-  function iris(p,a,r,k){
-    quad(p,p,p,p,10,blue,k,[Math.sin(a),0,Math.cos(a)],r)
+  function iris(p,a,r,k,j,t){
+    const tilt=[-.31,.41,-.58,.19][j]+t*1.32
+    // 風弧的頂點色 R 傳角度，筆色由共用圖集決定。
+    const phase=Math.round(255*(1+tilt/tau)%255)<<16
+    quad(p,p,p,p,10,phase,k,[Math.sin(a),0,Math.cos(a)],r)
   }
   function shade(p,r,k){
     if(night?.()===0)glow(p,r,.82*k,0x36212b,true)
@@ -153,7 +170,7 @@ export function tripleInk(T,scene,height,tier,night){
       head(front,dir,k,dyes[j],.83)
       const c=along(tip,dir,.58+j*.86,.06+.08*j)
       shade([c[0],foot[1],c[2]],1.35,k*.69)
-      iris(c,dir,(.54+.39*j)*(.84+.16*u),k)
+      iris(polar(c,dir,.19*u),dir,(.54+.39*j)*(.84+.16*u),k,j,t)
     }
   }
   // 跟著實際箭頭開風口，沙塵在各支箭共用的路徑下方只畫一次。
@@ -181,7 +198,10 @@ export function tripleInk(T,scene,height,tier,night){
     }
     for(let j=0;j<4;j++){
       const d=.51+j*1.07
-      iris(along(start,dir,d,.09),dir,.91-.119*j,k*sat((len-d+.36)*3))
+      const t=Math.max(0,a.age-d/46)
+      const drift=1-(1-sat(t/.36))**2
+      if(!a.i)iris(along(start,dir,d+.62*drift,.09),dir,(.91-.119*j)*(1+.16*drift),
+        sat((len-d+.36)*3)*sat((.36-t)/.19),j,t)
     }
   }
   function fly(a,front,fade){
@@ -195,8 +215,7 @@ export function tripleInk(T,scene,height,tier,night){
       p[1]+=(a.axisY-p[1])*sat(l*1.9)
       return along(p,dir,0,.09+radius*Math.sin(phase),radius*Math.cos(phase))
     }
-    ribbon(path,.163,fade,white,48)
-    curve(path,.093,fade,9,col,false,48,true)
+    curve(path,.201,fade,9,i<<16,false,48,true)
     if(!a.done)head(path(0),dir,1,col,1.34)
   }
   function star(p,dir,i,r,k){
