@@ -32,7 +32,7 @@ try:
         width = int(os.getenv('TOUCH_WIDTH', '0'))
         ctx = b.new_context(viewport={'width': width or 1280, 'height': {390:844,844:390}.get(width,720)},
                             is_mobile=bool(width), has_touch=bool(width))
-        ctx.add_init_script("if(!localStorage.getItem('rc_name'))localStorage.setItem('rc_name','阿蘭測試');")
+        ctx.add_init_script("if(!localStorage.getItem('v020/rc_name'))localStorage.setItem('v020/rc_name','阿蘭測試');")
         perf = os.getenv('PARTY_PERF')
         if perf:
             if perf not in ('full', 'sync', 'logic'): raise ValueError('PARTY_PERF=full、sync 或 logic')
@@ -143,7 +143,7 @@ try:
                 bsend({'s': [x + dist, y, round(h0, 2), -1.57, 'Idle', 0, 1, 0, 0]})
                 A.wait_for_function("""([peer,d]) => Math.abs(RC_PARTY.distance(peer)-d)<.01 &&
                   (document.querySelector('#rcPartyFrame small')?.textContent || '') ===
-                  (d>40 ? '較遠・約 41 m' : '')""", arg=[bp, dist], polling=150, timeout=15000)
+                  (d>40 ? '較遠・41 公尺' : d+' 公尺')""", arg=[bp, dist], polling=150, timeout=15000)
                 print('隊伍框距離', dist, flush=True)
                 if dist == 41: shot('1_far.png')
         if width: A.tap('#rcPartyOpen')

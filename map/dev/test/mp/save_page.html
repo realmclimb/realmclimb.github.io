@@ -1,6 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>存檔測試頁（只載 mp.js，不載地圖）</title></head>
 <body style="background:#334;margin:0;height:100vh">
 <!-- save_test.py 用：輕量頁面，只有 mp.js 的雲端存檔與右上狀態，沒有地圖與模型（一頁約 30 MB，可同時開多頁模擬多分頁、多裝置） -->
+<script id="rcGeneration" src="../../../generation20.js"></script>
 <script>
 window.__mpHost = { P: { X: 500, Y: 240, y: 1, head: 0 }, catOn: {}, teleport(x, y) { this.P.X = x; this.P.Y = y; }, walkTop() { return 1; }, blocked() { return false; } };
 </script>

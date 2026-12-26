@@ -714,81 +714,14 @@ body[data-ui] #rcQuest .rcq-modal:not(.rcq-book) p {
 body[data-ui] #rcQuest .rcq-modal:not(.rcq-book) footer { padding: 0 12px 10px; gap: 6px }
 body[data-ui] #rcQuest .rcq-modal:not(.rcq-book) footer button { min-height: 32px; padding: 4px 14px; font-size: 14px }
 
-/* ----- 12-17 組隊（P 鍵）：任務日誌風格 ----- */
-#rcParty { position:fixed; left:50%; top:calc(50vh - 40px); transform:translate(-50%,-50%); z-index:82; width:min(620px,94vw); max-height:min(680px,100vh - 120px);
-  display:flex; flex-direction:column; color:var(--ui-text,#eef2f8); font:14px/1.5 var(--pm-sans,system-ui); box-shadow:0 18px 50px #000a }
-#rcParty[hidden] { display:none }
-body[data-ui] #rcParty { background:var(--wash),var(--ui-panel-solid,#141a28f2); border:1px solid var(--ui-edge,#ffffff33); border-radius:var(--round,12px); overflow:hidden }
-body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7); backdrop-filter:blur(12px) }
-#rcParty header { display:flex; align-items:center; gap:12px; padding:12px 20px; background:var(--wash); border-bottom:1px solid var(--rim) }
-#rcParty header strong { display:inline-flex; align-items:center; font:700 20px var(--pm-serif,serif); color:var(--ui-text) }
-#rcParty header strong::before { content:""; width:24px; height:24px; margin-right:9px; background:var(--ui-accent,#f2c25a); -webkit-mask:var(--seal) center/contain no-repeat; mask:var(--seal) center/contain no-repeat }
-#rcParty header .cnt { color:var(--ui-dim); font-variant-numeric:tabular-nums }
-#rcParty header [data-x] { margin-left:auto }
-#rcParty button { cursor:pointer; color:var(--ui-text,#eef2f8); background:linear-gradient(180deg,#ffffff14,#00000040); border:1px solid var(--ui-edge-dim,#ffffff2e); border-radius:6px; padding:5px 12px; font:inherit }
-#rcParty button:hover:not(:disabled) { border-color:var(--ui-edge,#f2c25a); box-shadow:0 0 10px var(--ui-glow,#f2c25a55) }
-#rcParty button:disabled { opacity:.45; cursor:default }
-#rcParty nav { display:flex; gap:6px; padding:10px 20px 0 }
-#rcParty nav button.on { border-color:var(--ui-accent,#f2c25a); color:var(--ui-accent,#f2c25a); background:#f2c25a1f }
-#rcParty .body { overflow:auto; padding:12px 20px 8px; display:grid; gap:14px }
-#rcParty h3 { margin:0 0 6px; font:700 15px var(--pm-serif,serif); color:var(--ui-accent,#f2c25a) }
-#rcParty .mems { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
-#rcParty .mem { display:flex; align-items:center; gap:8px; min-height:42px; padding:6px 10px; border-radius:var(--round,8px); background:var(--ui-slot,#ffffff0c); border:1px solid var(--rim) }
-#rcParty .mem.me { border-color:var(--ui-edge) }
-#rcParty .mem.empty span { color:var(--ui-dim); opacity:.7 }
-#rcParty .mem.wait { border-style:dashed }
-#rcParty .mem b { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#rcParty .mem small { color:var(--ui-dim) }
-/* 12-17 製作人：隊伍介面秀隊友等級 */
-#rcParty .mem em.lv { font-style:normal; font-size:12.5px; font-weight:700; color:#ffd58a; padding:1px 7px; border-radius:999px; background:rgba(255,213,138,.12); border:1px solid rgba(255,213,138,.35); flex:none }
-#rcParty .mem button { margin-left:auto; padding:2px 9px; font-size:12.5px }
-#rcParty .crown, #rcPartyFrame .crown { width:16px; height:16px; flex:none; opacity:.25; background:var(--ui-accent,#f2c25a);
-  -webkit-mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z'/></svg>") center/contain no-repeat;
-  mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z'/></svg>") center/contain no-repeat }
-#rcParty .crown.on, #rcPartyFrame .crown.on { opacity:1 }
-#rcParty .ask form { display:flex; gap:8px }
-#rcParty .ask input { flex:1; min-width:0; padding:7px 10px; color:var(--ui-text); background:#0008; border:1px solid var(--rim); border-radius:6px; font:inherit }
-#rcParty .ask input:focus { outline:none; border-color:var(--ui-edge) }
-#rcParty .ask small, #rcParty footer small, #rcParty .note { color:var(--ui-dim); font-size:12.5px }
-#rcParty .near .row { display:flex; align-items:center; gap:10px; padding:6px 2px; border-top:1px solid var(--rim) }
-#rcParty .near .row small { color:var(--ui-dim) }
-#rcParty .near .row button { margin-left:auto }
-#rcParty .msg { margin:0; color:var(--signal,#9edbff) }
-#rcParty footer { display:flex; align-items:center; gap:10px; padding:10px 20px 14px; border-top:1px solid var(--rim) }
-#rcParty footer small { margin-left:auto }
-#rcParty .raid .grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px }
-#rcParty .grp { display:grid; grid-template-columns:auto repeat(5,1fr); align-items:center; gap:3px; padding:6px; border-radius:var(--round,8px); background:var(--ui-slot,#ffffff0c); border:1px solid var(--rim) }
-#rcParty .grp em { font:700 12px Cinzel,serif; color:var(--ui-dim); width:18px; text-align:center }
-#rcParty .grp i { height:16px; border-radius:3px; background:#ffffff12; border:1px solid #ffffff14 }
-#rcParty .raid .note b { color:var(--ui-accent) }
-@media (max-width:600px) { #rcParty .mems { grid-template-columns:1fr } #rcParty .raid .grid { grid-template-columns:repeat(2,1fr) } }
-
-/* 受邀通知：畫面左側、角色資訊下方 */
-#rcPartyInv { position:fixed; left:14px; top:calc(var(--rc-feed-top,176px) + var(--party-offset,0px)); z-index:83; display:grid; gap:8px; width:min(330px,80vw) }
-#rcPartyInv .card { display:flex; align-items:center; gap:8px; padding:10px 12px; color:var(--ui-text,#eef2f8); border-radius:var(--round,10px);
-  background:linear-gradient(120deg,#102034ee,#121a26e6); border:1px solid var(--ui-edge,#f2c25a); box-shadow:0 8px 26px #000a, 0 0 14px var(--ui-glow,#f2c25a44); animation:rcInvIn .35s ease-out }
-#rcPartyInv .card > div { flex:1; min-width:0; line-height:1.4 }
-#rcPartyInv .card b { color:var(--ui-accent,#f2c25a) }
-#rcPartyInv .card small { display:block; color:var(--ui-dim,#aab4c3); font-size:12px }
-#rcPartyInv .seal { width:20px; height:20px; flex:none; background:var(--ui-accent,#f2c25a); -webkit-mask:var(--seal) center/contain no-repeat; mask:var(--seal) center/contain no-repeat }
-#rcPartyInv button { cursor:pointer; padding:5px 10px; border-radius:6px; font:inherit; color:var(--ui-text,#eef2f8); background:#ffffff14; border:1px solid #ffffff33 }
-#rcPartyInv button[data-acc] { color:#1d160c; background:linear-gradient(180deg,#f6d68a,#c9963f); border-color:#f6d68a }
-@keyframes rcInvIn { from { opacity:0; transform:translateX(-14px) } to { opacity:1; transform:none } }
-
-/* 隊伍成員框：畫面左側 */
-#rcPartyFrame { position:fixed; left:14px; top:var(--rc-feed-top,176px); z-index:11; display:grid; gap:4px; min-width:150px; padding:8px 10px; color:var(--ui-text,#eef2f8);
-  border-radius:var(--round,10px); background:linear-gradient(120deg,#102034c4,#121a26b8); border:1px solid var(--rim,#ffffff2e); font-size:13px; pointer-events:none }
-#rcPartyFrame small { margin-left: auto; color: #ffd38b; white-space: nowrap }
-#rcPartyFrame[hidden] { display:none }
-#rcPartyFrame em { font:700 12px var(--pm-serif,serif); color:var(--ui-accent,#f2c25a); letter-spacing:.1em }
-#rcPartyFrame div { display:flex; align-items:center; gap:6px }
-#rcPartyFrame .me { color:var(--ui-accent,#f2c25a) }
+/* 組隊、好友的視窗、左側隊友列與邀請卡在 social.css */
 
 /* 12-17 T119 A2：學會技能自動放進按鍵列時，那一格閃三下 */
 #skBar .sk.flash { animation: rcSkFlash .8s ease-in-out 3 }
 @keyframes rcSkFlash { 0%,100% { box-shadow: 0 0 0 0 transparent } 50% { box-shadow: 0 0 0 2px var(--ui-accent,#f2c25a), 0 0 18px var(--ui-accent,#f2c25a) } }
 
 /* T125 手機。左手移動、右手戰鬥，技能列全程保留八個落點及技能窗入口。 */
+.rc-touch #rcPartyInv { max-height:40dvh; overflow:auto; overscroll-behavior:contain }
 .rc-touch #rcPartyOpen {
   position:fixed; top:132px; left:166px; z-index:12; min-height:40px; padding:0 13px;
   color:var(--ui-accent,#ffdb92); border:1px solid var(--ui-edge,#bca87f);
@@ -797,15 +730,6 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
 .rc-touch:is(.ccm,.mmbig,:has(#load)) #rcPartyOpen,
 .rc-touch:is(.mmbig,:has(#rcParty:not([hidden]),#rcPanel:not([hidden]),#skWin:not([hidden]),dialog[open]))
   :is(#tbtn,#joy,#rcPartyOpen,#rcPartyInv,#rcPartyFrame,.rc-tut) { display:none !important }
-.rc-touch #rcParty { top:50%; max-height:min(680px,96dvh) }
-.rc-touch #rcParty .body { overscroll-behavior:contain }
-.rc-touch #rcParty .near { order:-1 }
-.rc-touch #rcParty .near b { overflow-wrap:anywhere }
-.rc-touch #rcParty .near :is(button,small) { flex:none }
-.rc-touch #rcParty input { font-size:16px }
-.rc-touch :is(#rcParty,#rcPartyInv) button { min-height:40px }
-.rc-touch #rcPartyInv { max-height:40dvh; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere }
-.rc-touch #rcPartyInv button { flex:none }
 .rc-touch #mm.big canvas { width:min(1100px,92vw,calc((100dvh - 68px) * 1200 / 1100)) !important }
 .rc-touch #mm.big #bMm { min-height:36px !important; padding-inline:12px !important }
 .rc-touch #rcRevive { max-height:90dvh; margin:auto !important; padding:14px 20px !important }
@@ -880,8 +804,6 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
   .rc-touch #tbtn.cb { bottom:136px }
   body.rc-touch #rcPanel.npc { top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:54dvh; transform:none }
   .rc-touch #rcPartyInv { top:calc(282px + var(--party-offset,0px)); max-height:20dvh }
-  .rc-touch #rcParty .mems { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  .rc-touch #rcParty .mem { padding:4px; gap:4px; flex-wrap:wrap }
 }
 
 /* 原生對話框內的邀請仍以視窗定位，避免毛玻璃把固定位置限制在對話框內。 */
@@ -911,30 +833,19 @@ body[data-ui] #rcQuest .rcq-modal:has(#rcPartyInv .card) { backdrop-filter:none 
   /* 四個全形字加左右邊框，避免「治療藥水」換行蓋住圖示。 */
   body[data-ui]:not(.rc-touch) { --hud-cell: clamp(51px, 4.25vw, 60px) }
   body[data-ui]:not(.rc-touch) #skBar .sk span { font-size: clamp(12px, 1.02vw, 14px) }
-  #rcParty :is(.mem, .near) small { font-size: 12.5px }
-  body:not(.rc-touch) :is(#rcParty .near .row b, #rcPartyInv .card b, #rcPartyFrame div) { overflow-wrap: anywhere }
-  body:not(.rc-touch) :is(#rcParty .near .row small, #rcParty .near .row button, #rcPartyInv button) { flex: none }
-  #rcParty .body { overscroll-behavior: contain }
 
   /* 邀請沿用教學、隊伍量出的底邊，保留按鍵列的操作空間。 */
   body:not(.rc-touch) #rcPartyInv {
-    --invite-top: calc(var(--rc-feed-top, 176px) + var(--party-offset, 0px));
+    --invite-top: calc(max(202px, var(--rc-feed-top, 0px)) + var(--party-offset, 0px));
     top: var(--invite-top);
     max-height: max(100px, 100dvh - var(--invite-top) - 116px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  body:not(.rc-touch) #rcPartyFrame {
-    max-height: max(100px, 100dvh - var(--rc-feed-top, 176px) - 116px);
-    max-width: 272px;
-    overflow: auto;
-    pointer-events: auto;
-    overscroll-behavior: contain;
-  }
-  body:not(.rc-touch):has(#skWin:not([hidden]), #rcParty:not([hidden])) .rc-tut,
-  body:not(.rc-touch):has(#rcParty:not([hidden])) #rcPartyFrame { display: none }
+  body:not(.rc-touch):has(#skWin:not([hidden])) .rc-tut { display: none }
+  body.rc-grace:not(.rc-touch) #rcPartyInv { --invite-top: calc(max(254px, var(--rc-feed-top, 0px)) + var(--party-offset, 0px)) }
   body:not(.rc-touch) .rcq-modal #rcPartyInv,
-  body:not(.rc-touch):is(.mmbig, :has(#rcParty:not([hidden]), #skWin:not([hidden]))) #rcPartyInv {
+  body:not(.rc-touch):is(.mmbig, :has(#skWin:not([hidden]))) #rcPartyInv {
     width: min(330px, 50vw - 336px);
   }
   /* 背包置中時左側不足一張邀請卡，收到邀請才把面板向右讓。 */
@@ -944,8 +855,6 @@ body[data-ui] #rcQuest .rcq-modal:has(#rcPartyInv .card) { backdrop-filter:none 
   body:not(.rc-touch):has(#rcPartyInv .card) #rcPanel:not(.npc) {
     left: max(50%, min(764px, 100vw - 426px));
   }
-  body:not(.rc-touch) #rcPartyInv .card { flex-wrap: wrap }
-  body:not(.rc-touch) #rcPartyInv .card > div { flex-basis: 130px }
 }
 
 @media (min-width: 1001px) and (max-height: 840px) {

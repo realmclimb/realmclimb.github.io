@@ -1,211 +1,329 @@
-import { paintPrompts, panelKey } from './input.mjs'
+import { paintPrompts, touchControls } from './input.mjs'
+import { NONE, attr, createWindow, cssVar, face, flag, h, hide, num, setFace, setWeapon, sync, tabs, text, weapon, weaponName } from './social_kit.mjs'
+import { describe, vitals } from '../../mp/party_sync.mjs'
 
-// 12-17 製作人：組隊功能（P 鍵）。
-//   介面比照任務日誌；可直接輸入玩家名稱邀請；受邀玩家畫面上會跳出隊伍邀請；也可以指著玩家按滾輪＋右鍵邀請。
-//   P 鍵面板內有兩頁：「隊伍」（上限 6 人，可用）與「攻略團」（上限 100 人，先做介面，功能之後開放）。
-// 連線與名單邏輯在 mp/mp.js 的 window.RC_PARTY（presence 欄位，不改伺服器）；這裡只負責畫面。
+// 組隊畫面（12-26 製作人點頭的示範版）：左側隊友血魔球、組隊視窗、邀請卡。
+// 連線與名單在 mp/mp.js 的 window.RC_PARTY，這裡只讀它、只畫。舊版玩家缺的欄位一律顯示「—」，不猜。
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const RAID_GROUPS = 20, RAID_SIZE = 5 // 攻略團 100 人＝20 個小隊 × 5 人
+export const SHARE_M = 40
+const LOW = .3
+const INVITE_S = 60
+
+/* ---------- 規則（純函式，party_ui.test.mjs 逐項測） ---------- */
+export const ratio = (v, max) => (Number.isFinite(v) && max > 0 ? Math.max(0, Math.min(1, v / max)) : 0)
+// 倒地最優先；血低和太遠可以同時成立，血低閃紅光、文字寫距離
+export function mateState(m) {
+  const down = m.dead === true, low = !down && Number.isFinite(m.hp) && m.hp > 0 && ratio(m.hp, m.maxHp) < LOW
+  return { down, low, far: !down && m.far === true, know: Number.isFinite(m.hp) && Number.isFinite(m.maxHp) }
+}
+// 41 公尺以內但已超過 40 的也要寫 41，不能一邊說太遠、一邊寫 40
+export const metres = (m) => (Number.isFinite(m.dist) ? (m.far ? Math.ceil(m.dist) : Math.round(m.dist)) + ' 公尺' : '')
+export function mateLine(m) {
+  const s = mateState(m), d = metres(m)
+  if (s.down) return d ? '倒地・' + d : '倒地'
+  if (s.far) return '較遠・' + d
+  return s.low ? '生命危險' : d || NONE
+}
+export const mateOrder = (list) => list.filter((m) => !m.me && m.online)
+// 兩份名單比對，說出隊長換人、誰離線。只在同一隊、自己也連著線時比
+export function changes(was, now) {
+  if (!was || !was.id || was.id !== now.id || !was.live || !now.live) return []
+  const out = [], old = new Map(was.members.map((m) => [m.peer, m])), cur = new Map(now.members.map((m) => [m.peer, m]))
+  const lead = cur.get(now.leader), prev = old.get(was.leader)
+  if (lead && prev && was.leader !== now.leader) {
+    const gone = cur.get(was.leader), who = lead.me ? '你' : lead.name
+    if (!gone) out.push(prev.name + ' 離開隊伍，由' + who + '接任隊長')
+    else if (!gone.online) out.push(prev.name + ' 離線，由最早入隊的' + who + '接任隊長')
+    else if (!prev.me) out.push(who + ' 成為隊長')
+  }
+  for (const m of now.members) if (!m.me && !m.online && old.get(m.peer)?.online && m.peer !== was.leader) out.push(m.name + ' 離線，席位先保留')
+  return out
+}
+// 箭頭跟著鏡頭轉。沿最短的方向走，跨過正後方時不會倒轉一整圈
+export function turn(from, to) {
+  if (!Number.isFinite(from)) return to
+  return from + Math.atan2(Math.sin(to - from), Math.cos(to - from))
+}
+
+/* ---------- 零件 ---------- */
+const orb = () => {
+  const hp = h('i', { class: 'hp' }), mp = h('i', { class: 'mp' }), e = h('span', { class: 'gl' }, h('span', { class: 'liq' }, hp, mp), h('span', { class: 'ring' }))
+  e.fill = (m) => { cssVar(hp, '--v', ratio(m.hp, m.maxHp).toFixed(3)); cssVar(mp, '--v', ratio(m.mp, m.maxMp).toFixed(3)) }
+  return e
+}
+const crown = () => h('i', { class: 'cr', hidden: true })
+function pointTo(e, m) {
+  hide(e, !Number.isFinite(m.angle))
+  if (Number.isFinite(m.angle)) cssVar(e, '--r', (e.rcTurn = turn(e.rcTurn, m.angle)).toFixed(2) + 'rad')
+}
 
 export function mountParty({ toast = () => {}, onModal = () => {}, keyLabel = () => 'P', isKey = (c) => c === 'KeyP', inviteKey = () => '中鍵＋右鍵' } = {}) {
   const P = () => window.RC_PARTY
-  const panel = document.createElement('div')
-  panel.id = 'rcParty'
-  panel.hidden = true
-  panel.setAttribute('role', 'dialog')
-  panel.setAttribute('aria-label', '隊伍')
-  const inv = document.createElement('div')
-  inv.id = 'rcPartyInv'
-  const frame = document.createElement('div')
-  frame.id = 'rcPartyFrame'
-  frame.hidden = true
-  document.body.append(panel, inv, frame)
-  const touch = 'ontouchstart' in window
-  if (touch) {
-    const button = document.createElement('button')
-    button.id = 'rcPartyOpen'
-    button.textContent = '組隊'
-    button.onclick = () => open()
-    document.body.append(button)
-  }
-  // 教學佔用同一欄。隊員人數改變時讓邀請卡排在名單下方。
-  const layout = new ResizeObserver(() => {
-    inv.style.setProperty('--party-offset', frame.hidden ? '0px' : Math.ceil(frame.getBoundingClientRect().height + 8) + 'px')
-  })
-  layout.observe(frame)
-  let openEv = null, lastMarkup = '', touching = false
-  let tab = 'party', msg = '', timer = 0, typed = ''
+  const touch = touchControls()
+  let sel = '', tab = 'party', msg = '', msgT = 0, was = null
 
+  /* ===== 視窗 ===== */
+  const win = createWindow({ id: 'rcParty', title: '隊伍', onModal, keyLabel, isKey, onOpen() { say(''); paint() }, onClose() { hideTip() } })
+  const T = tabs([['party', '隊伍'], ['raid', '攻略團']], (k) => { tab = k; paint() })
+  const seats = Array.from({ length: 6 }, (_, i) => {
+    const cr = crown(), lv = h('em'), pic = face(lv), name = h('strong'), sub = h('small')
+    const hp = h('i', { class: 'hpb' }), mp = h('i', { class: 'mpb' }), bars = h('span', { class: 'bars' }, hp, mp)
+    const e = h('button', { type: 'button', class: 'seat' }, cr, pic, name, sub, bars)
+    e.addEventListener('click', () => {
+      if (e.rcPeer) { sel = e.rcPeer; return paint() }
+      const field = who.disabled ? null : who
+      field ? field.focus() : say(why())
+    })
+    return { e, cr, lv, pic, name, sub, hp, mp, bars }
+  })
+  const rows = h('div', { class: 'rows' }), none = h('p', { class: 'note' })
+  const who = h('input', { class: 'in', name: 'who', maxlength: '16', placeholder: '輸入玩家名稱', 'aria-label': '輸入玩家名稱', autocomplete: 'off' })
+  const askB = h('button', { type: 'submit', class: 'no' }, '邀請')
+  const ask = h('form', { class: 'nmq', 'data-f': true }, who, askB)
+  const book = h('div', { class: 'bk' },
+    h('div', { class: 'sh' }, h('h3', null, '同行的人'), h('div', { class: 'seats' }, ...seats.map((s) => s.e))),
+    h('div', { class: 'sh nr' }, h('h3', null, '附近的玩家'), rows, none, ask))
+  // 右側隊員卡
+  const D = {
+    back: face(), pic: face(), kind: h('p', { class: 'kd' }), name: h('h3'), hp: h('b', { class: 'hpn' }), hpM: h('span'), mp: h('b', { class: 'mpn' }), mpM: h('span'),
+    wp: weapon(), wpn: h('span'), at: h('dd'), dist: h('dd'), distT: h('dt', null, '距離'), share: h('dd'), shareT: h('dt', null, '共享經驗'),
+    mark: h('button', { type: 'button', class: 'go', 'data-mark': true }, '在小地圖標出位置'),
+    lead: h('button', { type: 'button', class: 'no', 'data-lead': true }, '交給他當隊長'),
+    kick: h('button', { type: 'button', class: 'no', 'data-kick': '' }, '移出隊伍'),
+    leave: h('button', { type: 'button', class: 'no wide', 'data-leave': true }, '離開隊伍'),
+  }
+  D.back.className = 'bl'
+  const card = h('aside', { class: 'ct' }, D.back,
+    h('div', { class: 't' }, D.pic, h('div', null, D.kind, D.name)),
+    h('div', { class: 'nm' }, h('div', null, h('small', null, '生命'), D.hp, D.hpM), h('div', null, h('small', null, '魔力'), D.mp, D.mpM)),
+    h('dl', null, h('dt', null, '武器'), h('dd', null, D.wp, D.wpn), h('dt', null, '位置'), D.at, D.distT, D.dist, D.shareT, D.share),
+    h('div', { class: 'ac' }, D.mark, D.lead, D.kick, D.leave))
+  const main = h('div', { class: 'mn body' }, book, card, h('div', { class: 'rd' }, h('b', null, '攻略團'), h('span', null, '最多 100 人，即將開放')))
+  const foot = h('div', { class: 'ft', role: 'status' })
+  win.root.append(T.nav, main, foot)
+
+  // 沒有隊伍時名單是空的，自己那格直接讀本機
+  function myself() {
+    const H = window.__mpHost
+    let lv = null, name = '你', look = ''
+    try { lv = window.__grow?.get().lv ?? null } catch {}
+    try { name = (localStorage.getItem('rc_name') || '').trim().slice(0, 16) || localStorage.getItem('mp_guest') || '你'; look = localStorage.getItem('rc_look') || '' } catch {}
+    const base = { peer: 'me', me: true, online: true, name, look, lv }
+    try { return { ...base, ...describe(H, vitals(H), H.P.X, H.P.Y) } } catch { return base }
+  }
+  const state = () => P()?.state?.() || { members: [], invited: [], incoming: [] }
+  function why() {
+    const st = state()
+    return !P()?.online ? '目前沒有連線，無法組隊。' : st.id && !st.isLeader ? '只有隊長可以邀請' : ''
+  }
   function say(t) {
     msg = t || ''
-    clearTimeout(timer)
-    if (msg) timer = setTimeout(() => { msg = ''; render() }, 4000)
+    clearTimeout(msgT)
+    if (msg) msgT = setTimeout(() => { msg = ''; paint() }, 4000)
   }
-  function open(v) {
-    const o = v ?? panel.hidden
-    if (o === !panel.hidden) return
-    if (o && window.RC_MODAL) return
-    openEv = o ? window.event : null
-    // 隱藏後瀏覽器可能到下一幀才移除焦點，先讓邀請欄釋放鍵盤與滑鼠。
-    if (!o) {
-      panel.querySelector('input:focus')?.blur()
-      window.RC_TYPING = false
-    }
-    panel.hidden = !o
-    onModal(o)
-    if (o) { render(); panel.querySelector('.body').scrollTop = 0 }
+  function paintSeat(s, m, wait, isSel) {
+    const e = s.e, st = m && mateState(m)
+    e.rcPeer = m ? m.peer : ''
+    attr(e, 'data-peer', m ? m.peer : null)
+    flag(e, 'em', !m); flag(e, 'wait', wait); flag(e, 'off', m && !m.online); flag(e, 'down', m && m.online && st.down); flag(e, 'low', m && m.online && st.low); flag(e, 'sel', isSel)
+    hide(s.cr, !m?.leader); hide(s.bars, !m); hide(s.lv, !m)
+    setFace(s.pic, m?.look)
+    text(s.name, m ? m.name : wait ? wait.name : '空位')
+    text(s.sub, m ? (!m.online ? '離線' : st.down ? '倒地' : m.me ? '你' : weaponName(m.weapon)) : wait ? '邀請中・' + wait.left + ' 秒' : '邀請同伴')
+    if (!m) return
+    text(s.lv, num(m.lv))
+    cssVar(s.hp, '--v', ratio(m.hp, m.maxHp).toFixed(3)); cssVar(s.mp, '--v', ratio(m.mp, m.maxMp).toFixed(3))
   }
-  function membersHtml(st) {
-    const slots = []
-    for (let i = 0; i < 6; i++) {
-      const m = st.members[i]
-      if (m) slots.push(`<div class="mem${m.me ? ' me' : ''}"><i class="crown${m.leader ? ' on' : ''}" title="${m.leader ? '隊長' : ''}"></i><b>${esc(m.name)}</b>${m.lv ? `<em class="lv">Lv.${m.lv}</em>` : ''}${m.me ? '<small>你</small>' : ''}${st.isLeader && !m.me ? `<button data-kick="${esc(m.peer)}">移出</button>` : ''}</div>`)
-      else {
-        const w = st.invited[i - st.members.length]
-        slots.push(w ? `<div class="mem wait"><i class="crown"></i><b>${esc(w.name)}</b><small>邀請中・${w.left} 秒</small></div>` : '<div class="mem empty"><i class="crown"></i><span>空位</span></div>')
-      }
-    }
-    return slots.join('')
+  function paintCard(m, st) {
+    const s = mateState(m), on = m.online, mine = !!m.me
+    flag(card, 'off', !on)
+    setFace(D.back, m.look); setFace(D.pic, m.look)
+    text(D.kind, (!on ? '離線' : m.leader ? '隊長' : st.id ? '隊員' : '你') + '・等級 ' + num(m.lv))
+    text(D.name, m.name)
+    text(D.hp, num(m.hp)); text(D.hpM, ' / ' + num(m.maxHp)); text(D.mp, num(m.mp)); text(D.mpM, ' / ' + num(m.maxMp))
+    setWeapon(D.wp, m.weapon); text(D.wpn, weaponName(m.weapon))
+    text(D.at, on ? (m.region || NONE) + (s.down ? '・倒地' : '') : '離線')
+    for (const e of [D.distT, D.dist, D.shareT, D.share]) hide(e, mine || !on)
+    text(D.dist, metres(m) || NONE)
+    text(D.share, m.far == null ? NONE : m.far ? '太遠，收不到' : '可以共享')
+    flag(D.share, 'bad', m.far); flag(D.share, 'good', m.far === false)
+    const boss = st.isLeader && !mine
+    hide(D.mark, mine || !on); text(D.mark, window.RC_PARTY_MARK === m.peer ? '取消小地圖標記' : '在小地圖標出位置')
+    hide(D.lead, !boss || !on); hide(D.kick, !boss); attr(D.kick, 'data-kick', m.peer); flag(D.kick, 'wide', !on)
+    hide(D.leave, !mine || !st.id)
   }
-  function render() {
-    renderFrame()
-    renderInv()
-    if (panel.hidden || touching) return
-    const api = P()
-    const st = api ? api.state() : { members: [], invited: [], incoming: [] }
-    const online = !!api?.online
-    const head = `<header><strong>${tab === 'raid' ? '攻略團' : '隊伍'}</strong><span class="cnt">${tab === 'raid' ? '上限 100 人' : (st.id ? st.members.length : 0) + ' / 6'}</span><button data-x title="關閉（${keyLabel() === '—' ? '' : esc(keyLabel()) + '／'}Esc）">關閉</button></header>
-      <nav><button data-tab="party" class="${tab === 'party' ? 'on' : ''}">隊伍</button><button data-tab="raid" class="${tab === 'raid' ? 'on' : ''}">攻略團</button></nav>`
-    let body = ''
-    if (tab === 'party') {
-      const near = online && api ? api.nearby().filter((n) => !n.inParty).slice(0, 8) : []
-      const canInvite = online && (!st.id || st.isLeader)
-      body = `<div class="body">
-        <section class="mems">${membersHtml(st)}</section>
-        ${st.pending ? '<p class="note">已接受邀請，等待隊長確認……</p>' : ''}
-        <section class="ask">
-          <h3>邀請玩家</h3>
-          <form data-f><input name="who" maxlength="16" placeholder="輸入玩家名稱" autocomplete="off" value="${esc(typed)}" ${canInvite ? '' : 'disabled'}><button ${canInvite ? '' : 'disabled'}>邀請</button></form>
-          <small>${touch ? '也可以在附近玩家名單點「邀請」。' : `也可以對準玩家，按 ${esc(inviteKey())} 邀請組隊。`}</small>
-        </section>
-        <section class="near">
-          <h3>附近玩家</h3>
-          ${!online ? '<p class="note">目前沒有連線，無法組隊。</p>' : near.length ? near.map((n) => `<div class="row"><b>${esc(n.name)}</b><small>${Math.round(n.dist)} m</small><button data-inv="${esc(n.peer)}" ${canInvite ? '' : 'disabled'}>邀請</button></div>`).join('') : `<p class="note">${st.id ? '附近沒有隊伍以外的玩家。' : '附近沒有其他玩家。'}</p>`}
-        </section>
-        ${msg ? `<p class="msg">${esc(msg)}</p>` : ''}
-      </div>
-      <footer>${st.id ? `<button data-leave>${st.isLeader ? '解散隊伍' : '離開隊伍'}</button>` : '<span></span>'}<small>隊伍上限 6 人。隊友擊倒灰狼、野豬或野鹿時，距野獸倒下處 40 公尺內共享全額一般經驗。首殺加成與掉落需自己出傷。</small></footer>`
-    } else {
-      const groups = Array.from({ length: RAID_GROUPS }, (_, g) => `<div class="grp"><em>${g + 1}</em>${Array.from({ length: RAID_SIZE }, () => '<i></i>').join('')}</div>`).join('')
-      body = `<div class="body raid">
-        <p class="note">攻略團最多 100 人，分成 20 個小隊、每隊 5 人，用來挑戰大型首領與團體活動。<b>即將開放</b></p>
-        <section class="grid">${groups}</section>
-      </div>
-      <footer><button disabled>建立攻略團（即將開放）</button><button disabled>尋找攻略團（即將開放）</button></footer>`
-    }
-    // 倒數每秒更新，保留玩家在小螢幕捲到的邀請列。
-    const markup = head + body
-    if (markup === lastMarkup) return
-    lastMarkup = markup
-    const scroll = panel.querySelector('.body')?.scrollTop || 0
-    panel.innerHTML = markup
-    panel.querySelector('.body').scrollTop = scroll
-    const f = panel.querySelector('[data-f]')
-    if (f) {
-      const input = f.querySelector('input')
-      input.onfocus = () => { window.RC_TYPING = true }
-      input.onblur = () => { window.RC_TYPING = false }
-      input.oninput = () => { typed = input.value }
-      f.onsubmit = (e) => {
-        e.preventDefault()
-        const r = P()?.invite(input.value)
-        if (r) { say(r.msg); if (r.ok) typed = '' }
-        render()
-      }
-    }
+  function paintRow(e, n) {
+    setFace(e.rcPic, n.look)
+    text(e.rcName, n.name); text(e.rcLv, 'Lv.' + num(n.lv)); setWeapon(e.rcWp, n.weapon); text(e.rcDist, metres(n) || NONE)
+    text(e.rcAsk, n.wait ? '邀請中' : '邀請'); attr(e.rcAsk, 'disabled', n.wait || !n.can ? '' : null)
   }
-  function renderInv() {
-    const st = P()?.state()
-    const list = st ? st.incoming : []
-    const key = list.map((v) => v.peer).join()
-    if (inv.dataset.k === key) return
-    inv.dataset.k = key
-    inv.innerHTML = list.map((v, i) => `<div class="card" data-p="${esc(v.peer)}"><i class="seal"></i><div><b>${esc(v.name)}</b> 邀請你加入隊伍<small>${v.size > 1 ? '目前 ' + v.size + ' 人' : '新隊伍'}・60 秒內回覆</small></div><button data-acc${i ? '' : ' data-rckey="yes"'}>接受</button><button data-dec${i ? '' : ' data-rckey="no"'}>婉拒</button></div>`).join('')
-    paintPrompts()
+  function makeRow(n) {
+    const e = h('div', { class: 'rw' })
+    e.append((e.rcPic = face()), h('b', null, (e.rcName = h('span')), (e.rcLv = h('em'))), (e.rcWp = weapon()), (e.rcDist = h('small')),
+      (e.rcAsk = h('button', { type: 'button', class: 'no', 'data-inv': n.peer }, '邀請')))
+    return e
   }
-  function rangeHint(m) {
-    if (m.me || touch) return ''
-    const d = P()?.distance?.(m.peer)
-    if (!Number.isFinite(d)) return '<small>位置未知</small>'
-    return d > 40 ? '<small>較遠・約 ' + Math.ceil(d) + ' m</small>' : ''
+  function paint() {
+    if (win.root.hidden) return
+    const st = state(), online = !!P()?.online, list = st.members.length ? st.members : [myself()]
+    text(win.count, tab === 'raid' ? '上限 100 人' : list.length + ' / 6')
+    T.set(tab); flag(win.root, 'raid', tab === 'raid')
+    const m = list.find((q) => q.peer === sel) || list.find((q) => q.me) || list[0]
+    sel = m.peer
+    seats.forEach((s, i) => paintSeat(s, list[i], i < list.length ? null : st.invited[i - list.length], list[i] === m))
+    paintCard(m, st)
+    const can = online && (!st.id || st.isLeader) && !st.pending
+    const near = online ? (P().nearby?.() || []).filter((n) => !n.inParty).slice(0, 12).map((n) => ({ ...n, can, wait: st.invited.some((v) => v.peer === n.peer) })) : []
+    sync(rows, near, (n) => n.peer, makeRow, paintRow, rows.matches(':hover'))
+    hide(none, near.length)
+    text(none, !online ? '目前沒有連線，無法組隊。' : st.id ? '附近沒有隊伍以外的玩家。' : '附近沒有其他玩家。')
+    attr(who, 'disabled', can ? null : ''); attr(askB, 'disabled', can ? null : ''); attr(ask, 'title', can ? null : why())
+    text(foot, msg || (st.pending && online ? (st.provisional ? '待確認：等原隊友回來核對名單' : '已接受邀請，等待隊長確認……') : `隊友擊倒灰狼、野豬或野鹿時，${SHARE_M} 公尺內共享全額一般經驗。首殺加成與掉落需自己出傷。`))
+    flag(foot, 'say', msg)
+    attr(who, 'title', touch ? null : `也可以對準玩家，按 ${inviteKey()} 邀請組隊`)
   }
-  function renderFrame() {
-    const st = P()?.state()
-    const on = !!(st && st.id && st.members.length > 1)
-    frame.hidden = !on
-    if (!on) return
-    const html = '<em>隊伍</em>' + st.members.map((m) => `<div class="${m.me ? 'me' : ''}"><i class="crown${m.leader ? ' on' : ''}"></i>${m.lv ? `Lv.${m.lv} ` : ''}${esc(m.name)}${rangeHint(m)}</div>`).join('')
-    if (frame.innerHTML !== html) frame.innerHTML = html
+  ask.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const v = who.value.trim(), r = v ? P()?.invite(v) : { msg: '先輸入玩家名稱' }
+    if (r?.ok) who.value = ''
+    if (r) say(r.msg)
+    paint()
+  })
+  win.root.addEventListener('click', (e) => {
+    const b = e.target.closest('button'), X = b?.dataset
+    if (!b || b.disabled) return
+    if (X.inv) { const r = P()?.invite(X.inv); if (r) say(r.msg) }
+    else if (X.kick) P()?.kick(X.kick)
+    else if ('lead' in X) { const r = P()?.promote?.(sel); if (r) say(r.msg) }
+    else if ('leave' in X) P()?.leave()
+    else if ('mark' in X) mark(sel)
+    else return
+    paint()
+  })
+  // 小地圖（index.html 的 drawMinimap）看 RC_PARTY_MARK，把那位隊友的藍點加上金圈
+  function mark(peer) {
+    const on = window.RC_PARTY_MARK !== peer, m = state().members.find((q) => q.peer === peer)
+    window.RC_PARTY_MARK = on ? peer : ''
+    say(on ? '已在小地圖標出 ' + m?.name : '已取消小地圖標記')
   }
 
-  panel.addEventListener('click', (e) => {
-    const b = e.target.closest('button')
-    if (!b || b.disabled) return
-    if (b.hasAttribute('data-x')) return open(false)
-    if (b.dataset.tab) { tab = b.dataset.tab; panel.querySelector('.body').scrollTop = 0; return render() }
-    if (b.dataset.inv) { const r = P()?.invite(b.dataset.inv); if (r) say(r.msg); return render() }
-    if (b.dataset.kick) { P()?.kick(b.dataset.kick); return render() }
-    if (b.hasAttribute('data-leave')) { P()?.leave(); return render() }
-  })
+  /* ===== 左側隊友列 ===== */
+  const frame = h('div', { id: 'rcPartyFrame', hidden: true }), tip = h('div', { id: 'rcPartyTip', hidden: true })
+  const tipA = h('b'), tipB = h('span'), tipC = h('span'), tipD = h('em', null, `超過 ${SHARE_M} 公尺，收不到共享經驗`)
+  tip.append(tipA, tipB, tipC, tipD)
+  let over = ''
+  function makeMate() {
+    const e = h('button', { type: 'button', class: 'mt' })
+    e.append((e.rcOrb = orb()), (e.rcLv = h('span', { class: 'lv' })), h('span', { class: 'tx' }, h('strong', null, (e.rcCr = crown()), (e.rcName = h('span'))),
+      h('small', null, (e.rcAr = h('i', { class: 'ar' })), (e.rcSay = h('span')))), (e.rcWp = weapon()))
+    return e
+  }
+  function paintMate(e, m) {
+    const s = mateState(m)
+    e.rcPeer = m.peer
+    flag(e, 'low', s.low); flag(e, 'down', s.down); flag(e, 'far', s.far); flag(e, 'dim', !s.know)
+    e.rcOrb.fill(m)
+    text(e.rcLv, num(m.lv)); hide(e.rcCr, !m.leader); text(e.rcName, m.name)
+    text(e.rcSay, mateLine(m)); setWeapon(e.rcWp, m.weapon)
+    if (s.down || s.far) pointTo(e.rcAr, m); else hide(e.rcAr, true)
+    attr(e, 'aria-label', m.name + '，等級 ' + num(m.lv))
+    if (over === m.peer) paintTip(e, m)
+  }
+  function paintTip(e, m) {
+    text(tipA, m.name); text(tipB, '等級 ' + num(m.lv) + '　' + weaponName(m.weapon) + '　' + (m.region || NONE))
+    text(tipC, `生命 ${num(m.hp)} / ${num(m.maxHp)}　魔力 ${num(m.mp)} / ${num(m.maxMp)}`)
+    hide(tipD, !m.far)
+    const r = e.getBoundingClientRect()
+    tip.style.left = Math.round(r.right + 10) + 'px'; tip.style.top = Math.round(r.top) + 'px'
+    hide(tip, false)
+  }
+  function hideTip() { over = ''; hide(tip, true) }
+  frame.addEventListener('pointerover', (e) => { const b = e.target.closest('.mt'); if (b && e.pointerType !== 'touch') { over = b.rcPeer; paintFrame() } })
+  frame.addEventListener('pointerleave', hideTip)
+  frame.addEventListener('click', (e) => { const b = e.target.closest('.mt'); if (b) { sel = b.rcPeer; tab = 'party'; hideTip(); win.open(true) } })
+  function paintFrame(st = state()) {
+    const list = st.id ? mateOrder(st.members) : []
+    hide(frame, !list.length)
+    if (over && !list.some((m) => m.peer === over)) hideTip()
+    if (list.length || frame.firstChild) sync(frame, list, (m) => m.peer, makeMate, paintMate)
+  }
+
+  /* ===== 邀請卡 ===== */
+  const inv = h('div', { id: 'rcPartyInv' }), since = new Map()
+  function makeInv(v) {
+    const e = h('div', { class: 'card', 'data-p': v.peer })
+    e.append((e.rcPic = face()), h('div', null, (e.rcWho = h('b')), ' 邀請你加入隊伍', (e.rcSub = h('small'))),
+      h('div', { class: 'bt' }, (e.rcYes = h('button', { type: 'button', class: 'go', 'data-acc': true }, '接受')), (e.rcNo = h('button', { type: 'button', class: 'no', 'data-dec': true }, '婉拒'))))
+    return e
+  }
+  function paintInv(st = state()) {
+    const list = st.incoming || [], live = new Set(list.map((v) => v.peer))
+    for (const p of since.keys()) if (!live.has(p)) since.delete(p)
+    const near = list.length ? P()?.nearby?.() || [] : [], before = inv.childElementCount, first = inv.firstElementChild
+    sync(inv, list, (v) => v.peer, makeInv, (e, v) => {
+      if (!since.has(v.peer)) since.set(v.peer, Date.now())
+      const n = near.find((q) => q.peer === v.peer) || {}, left = v.left ?? Math.max(0, INVITE_S - Math.floor((Date.now() - since.get(v.peer)) / 1000))
+      setFace(e.rcPic, n.look); text(e.rcWho, v.name)
+      text(e.rcSub, `等級 ${num(n.lv)}・${weaponName(n.weapon)}・${v.size > 1 ? '目前 ' + v.size + ' 人' : '新隊伍'}・剩 ${left} 秒`)
+      const top = v === list[0]
+      attr(e.rcYes, 'data-rckey', top ? 'yes' : null); attr(e.rcNo, 'data-rckey', top ? 'no' : null)
+    })
+    if (before !== inv.childElementCount || first !== inv.firstElementChild) paintPrompts()
+  }
   inv.addEventListener('click', (e) => {
     const b = e.target.closest('button'), c = e.target.closest('.card')
     if (!b || !c) return
-    if (b.hasAttribute('data-acc')) P()?.accept(c.dataset.p)
+    if ('acc' in b.dataset) P()?.accept(c.dataset.p)
     else P()?.decline(c.dataset.p)
-    delete inv.dataset.k   // 不能設成空字串：那剛好等於「沒有邀請」，最後一張回覆後會留在畫面上
-    render()
+    refresh()
   })
-  for (const t of ['pointerdown', 'mousedown', 'click', 'wheel']) {
-    panel.addEventListener(t, (e) => e.stopPropagation())
-    inv.addEventListener(t, (e) => e.stopPropagation())
+  for (const t of ['pointerdown', 'mousedown', 'click', 'wheel']) for (const e of [inv, frame]) e.addEventListener(t, (ev) => ev.stopPropagation())
+  document.body.append(inv, frame, tip)
+  // 教學佔用同一欄。隊友人數改變時讓邀請卡排在名單下方
+  new ResizeObserver(() => {
+    cssVar(inv, '--party-offset', frame.hidden ? '0px' : Math.ceil(frame.getBoundingClientRect().height + 8) + 'px')
+  }).observe(frame)
+  if (touch) document.body.append(h('button', { id: 'rcPartyOpen', type: 'button', onclick: () => win.open() }, '組隊'))
+
+  /* ===== 更新 ===== */
+  function watch(st) {
+    const now = { id: st.id, leader: st.leader, live: !!P()?.online, members: st.members.map((m) => ({ peer: m.peer, name: m.name, online: m.online, me: m.me })) }
+    for (const t of changes(was, now)) { say(t); toast(t) }
+    was = now
+    if (window.RC_PARTY_MARK && !st.members.some((m) => m.peer === window.RC_PARTY_MARK && m.online)) window.RC_PARTY_MARK = ''
   }
-  addEventListener('keydown', (e) => {
-    // 輸入模組可能先收到同一次 P 鍵，避免剛開啟又立刻關閉。
-    if (panel.hidden || e === openEv || e.repeat) return
-    const combo = panelKey(e)
-    if (!combo || (combo !== 'Escape' && !isKey(combo))) return
-    e.preventDefault()
-    e.stopImmediatePropagation()
-    open(false)
-  }, true)
+  function refresh() { const st = state(); watch(st); paintFrame(st); paintInv(st); paint() }
   addEventListener('rc:party', (e) => {
     const d = e.detail || {}
     if (d.msg) { say(d.msg); toast(d.msg) }
-    if (d.type === 'invite') toast(d.name + (touch ? ' 邀請你加入隊伍' : ' 邀請你加入隊伍（畫面左側可接受或婉拒）'))
-    render()
+    if (d.type === 'invite') { since.delete(d.from); toast(d.name + (touch ? ' 邀請你加入隊伍' : ' 邀請你加入隊伍（畫面左側可接受或婉拒）')) }
+    refresh()
   })
-  // 觸控捲動、按下邀請到放手期間，不能換掉手指下面的按鈕。
-  for (const type of ['touchstart', 'touchend', 'touchcancel']) {
-    panel.addEventListener(type, e => { touching = !!e.targetTouches.length }, { passive: true })
-  }
-  // 邀請倒數、附近玩家距離：開著時每秒更新
-  setInterval(() => { if (!panel.hidden && !panel.querySelector('input:focus')) render(); else { renderInv(); renderFrame() } }, 1000)
+  addEventListener('rc:avatar', () => refresh())
+  // 左側每秒八次（箭頭要跟得上轉鏡頭），視窗每秒四次，邀請倒數每秒一次。只改有變的值，沒有隊伍時幾乎不花時間
+  let n = 0
+  setInterval(() => {
+    if (document.hidden) return
+    n++
+    if (!frame.hidden && !win.isOpen) paintFrame()
+    if (n % 2 === 0) paint()
+    if (n % 8 === 0) refresh()
+  }, 125)
 
   return {
-    toggle: () => open(),
-    open: () => open(true),
-    close: () => open(false),
-    get isOpen() { return !panel.hidden },
+    toggle: () => win.open(),
+    open: () => win.open(true),
+    close: () => win.open(false),
+    get isOpen() { return win.isOpen },
+    refresh,
     // 滾輪＋右鍵：邀請準心（或游標）附近的玩家
     invitePoint(sx, sy) {
       const api = P()
       if (!api?.online) return toast('目前沒有連線，無法組隊')
       const peer = api.pick(sx, sy)
       if (!peer) return toast('沒有對準其他玩家（把準心移到玩家身上）')
-      const r = api.invite(peer)
-      toast(r.msg)
-      render()
+      toast(api.invite(peer).msg)
+      refresh()
     },
   }
 }
