@@ -106,10 +106,10 @@ export function sunderMarks(T,scene,camera,stamp){
       const id=identity(m),prev=marks.get(m)
       if(!prev||prev.id!==id||prev.left<dur-late)marks.set(m,{id,left:dur-late,body:m.g})
     },
-    update(dt){
+    update(dt,remaining){
       B.begin()
       for(const [m,q] of marks){
-        q.left-=dt
+        q.left=remaining?remaining(m.cb):q.left-dt
         if(q.left<=1e-6||!m.g||m.g!==q.body||identity(m)!==q.id||m.cb?.st==='dead'||m.cb?.hp<=0){
           marks.delete(m);continue
         }

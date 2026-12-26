@@ -158,17 +158,11 @@ export function createCaster(host, data) {
   const point=()=>[P.X,host.hero().position.y,P.Y]
   // 本機與遠端共用同一隻怪的倒數，施放者收刀不會移除仍有效的記號。
   let armor
-  function markSunder(m,late=0){
-    if(host.grade()<3 || !layers.sunderMarks || typeof document==='undefined')return
-    armor??=layers.sunderMarks(T,host.scene,host.camera,host.stamp)
-    armor.hit(m,R.NEW.twSunder.sunder.dur,late)
-  }
   function contact(m, grade, id, rear=false) {
-    if(id==='twSunder')markSunder(m)
     if(rear && live?.id==='twBack'){fx.backHit(live,m);grade|=4}
     if(flying && bows[flying.id]){
       const {hit,batch}=flying, i=flying.id==='bowRain'?flying.i-1:hit.i
-      shotFX.get(flying)?.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
+      shotFX.get(flying)?.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:staffSlow.elite(m),...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
       if(batch?.rows && m.net && batch.rows.length<16){
         const {time,S}=batch.c
         const when=time.at+(S.delay||0)+(flying.d||0)/(S.shape.speed||1)+(i||0)*time.gap
@@ -364,9 +358,17 @@ export function createCaster(host, data) {
   // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
-    if(armor){
-      if(host.grade()<3 || !armor.update(gdt)){armor.dispose();armor=null}
+    if(host.grade()>=3&&layers.sunderMarks&&typeof document!=='undefined'){
+      for(const m of host.mobs?.()??host.enemies()){
+        if(!m?.cb?.skillFx?.on.sunder)continue
+        const left=staffSlow.left(m.cb)
+        if(left>0){
+          armor??=layers.sunderMarks(T,host.scene,host.camera,host.stamp)
+          armor.hit(m,left,0)
+        }
+      }
     }
+    if(armor&&(host.grade()<3||!armor.update(0,staffSlow.left))){armor.dispose();armor=null}
     if(grade!==host.grade()){fx.clearSunder?.();fx.clearWhirl?.()}
     if(live?.id==='twWhirl' && (CB.cast?.r20!==live || owner!==host.root()))CB.hop=0
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
@@ -419,15 +421,15 @@ export function createCaster(host, data) {
     }
     return true
   }
-  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
-    receive: receiver(host, data, undefined, markSunder), get fx() { return fx },
+  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
+    receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
 }
 
 // 遠端只取動作時間與刀光，不呼叫規則的 stepCast。位置、面向、武器沿用角色插值。
 const uint = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max
-export function receiver(host, data, now = () => performance.now(), markSunder) {
+export function receiver(host, data, now = () => performance.now()) {
   const { T } = host
   const bowClips=new WeakMap(),actionsByMixer=new WeakMap()
   // 資源歸角色持有；不共用發射位置、時間或命中資料。
@@ -637,7 +639,6 @@ export function receiver(host, data, now = () => performance.now(), markSunder) 
           const [n, gen, grade, ms] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
           if(id==="gsWave")fx.waveContact?.(m)
-          if(id==='twSunder')markSunder?.(m,Math.max(0,c.t-ms/1000))
           fx.staffContact?.(id,m,ms/1000)
           if(id==='twBack' && grade>=4)fx.backHit(c,m)
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade&3)

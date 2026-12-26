@@ -1348,7 +1348,7 @@ test('鐵壁迎擊特效接點｜格擋不重複、遠端早到、解除與反�
 
 test('鐵壁迎擊｜正式受擊入口，兩獸同格、重送、背後與窗口截止',async()=>{
   const {attachGuard}=await import('./skill_cast020.mjs')
-  const body=file=>readFileSync(new URL(file,import.meta.url),'utf8').match(/function hurtHero\(raw,m,heavy\)[\s\S]*?return res\}/)[0]
+  const body=file=>readFileSync(new URL(file,import.meta.url),'utf8').match(/function hurtHero\(raw,m,heavy,move\)[\s\S]*?return res\}/)[0]
   const src=body('../combat/combat.js')
   assert.equal(src,body('../../index.html'))
   const make=Function('window','CB','P','hero','THREE',`
@@ -1495,4 +1495,38 @@ test('旋刃：兩筆各從刀尖起筆，低中高無筆刷，收招、換檔�
     if(old===undefined)delete globalThis.document
     else globalThis.document=old
   }
+})
+
+test('旋刃在空中只避開地面攻擊',()=>{
+  const w=world('tw')
+  assert.ok(w.C.cast('twWhirl'))
+  assert.equal(w.C.evades({}),false)
+  run(w,.4)
+  assert.equal(w.C.evades({shape:'arc'}),true)
+  assert.equal(w.C.evades({shape:'leap'}),false)
+  assert.equal(w.C.evades({air:true}),false)
+  run(w,1)
+  assert.equal(w.C.evades({}),false)
+})
+
+test('破盾倒數讀戰鬥狀態，停格、提早回家、死亡都不留下獨立計時',async t=>{
+  const {staffSlow}=await import('./staff_slow.mjs')
+  const {sunderMarks}=await import('../render/fx_tw_sunder.mjs')
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const scene=new T.Scene(),m={g:new T.Group(),cb:{st:'chase',hp:100,armor:25}}
+  const marks=sunderMarks({...T,TextureLoader:class {load(){return new T.Texture()}}},scene)
+  for(const cast of [1,2,3]){
+    staffSlow.hit(m,'twSunder','solo',cast)
+    marks.hit(m,staffSlow.left(m.cb),0)
+    assert.equal(marks.update(20,staffSlow.left),1)
+    now+=4999
+    assert.equal(marks.update(0,staffSlow.left),1)
+    if(cast===1)now++
+    if(cast===2)staffSlow.clear(m.cb)
+    if(cast===3)m.cb.st='dead'
+    assert.equal(marks.update(0,staffSlow.left),0)
+    assert.equal(scene.children[0].visible,false)
+  }
+  marks.dispose()
 })

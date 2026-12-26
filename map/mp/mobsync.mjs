@@ -306,7 +306,7 @@ export function createMobSync(room, world) {
     if (this.accepted && force !== undefined) {
       const row = [d, forced, force, P, T, stag, vx, vy, grade, +crit]
       const strike = queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0), blade)
-      if(slow() && (spell==='iceSpear'||spell==='frostBloom')){
+      if(slow() && slow().known(spell)){
         strike.chill=spell
         if(!this.follow)slow().hit(mobs[this.id],spell,me,this.accepted.get(me))
       }
@@ -447,7 +447,7 @@ export function createMobSync(room, world) {
       if (!m || m.net.gen !== r[1] || m.cb.st === 'dead') continue
       if (senba && r.length === 5) {
         const cold=slow() && chill20?.[r[0]]
-        // 沿用已確認的傷害序號。光效、舊代、重送、無傷害的附加資料均不能減速。
+        // 沿用已確認的傷害序號。光效、舊代、重送、無傷害的附加資料均不能掛狀態。
         const attach=Array.isArray(cold)&&cold.length<=64
         settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]],attach?seq=>{
           const q=cold.find(a=>Array.isArray(a)&&a[0]===m.net.gen&&a[1]===seq)
@@ -797,14 +797,14 @@ export function createMobSync(room, world) {
         lastFrame = pr.w72
         for (const r of lastFrame) {
           if (r?.[0] === 'senba') senba?.adopt(r)
-          else apply(r,pr.chilled20)
+          else apply(r,pr.status20??pr.chilled20)
         }
       }
     }
     const requests = senba?.requests(now) ?? null
     flushHostHits()
     const dmg = syncDamage(),
-      rows = [], chilled = {}
+      rows = [], chilled = {}, statuses = {}
     if (host === me) {
       for (const p of yielded) ledger(p.peer, p.presence)
       ledger(me, dmg)
@@ -818,7 +818,11 @@ export function createMobSync(room, world) {
         for (const m of mobs) if (m) {
           rows.push(pack(m))
           const status=slow() && slow().pack(m)
-          if(status)chilled[m.net.id]=status
+          if(status){
+            statuses[m.net.id]=status
+            const ice=slow().legacy(status)
+            if(ice)chilled[m.net.id]=ice
+          }
         }
         senba?.pack(rows)
       }
@@ -829,7 +833,7 @@ export function createMobSync(room, world) {
       mobFrame: senba && rows.length ? ++frameNo : null,
       b72: heartbeat(now),
       w72: host === me ? rows : null,
-      ...(slow()?{chilled20:Object.keys(chilled).length?chilled:null}:{}),
+      ...(slow()?{status20:Object.keys(statuses).length?statuses:null,chilled20:Object.keys(chilled).length?chilled:null}:{}),
       ...dmg,
       sc72: requests,
       e72: events,
