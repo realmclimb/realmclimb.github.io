@@ -24,7 +24,8 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
     L1 = S.distanceTo(E0); L2 = E0.distanceTo(H)
     fr0 = cut(raw[1], sw); az0 = Math.atan2(a.x, a.z)
     const all = fr0 + cut(raw[2], hs)
-    total = known ? total + wrap(all - total) : wrap(all) // 接著上一格算，過了半圈也不跳號
+    total = known && busy ? total + wrap(all - total) : wrap(all) // 接著上一格算，過了半圈也不跳號
+    if (Math.abs(total) > 240 * DEG) total = wrap(total) // 繞太遠就認最近的那一圈，不然會一直覺得擰過頭、越轉越遠
     sum0 = all
     n0.subVectors(H, S).normalize(); side0.subVectors(E0, S); side0.addScaledVector(n0, -side0.dot(n0)).normalize()
   }
@@ -51,17 +52,23 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
     const tw = total + wrap(part + hr - sum0)
     return { dev: Math.abs(dev) / DEG, flex: Math.abs(flex) / DEG, tw: Math.abs(tw) / DEG, hr: Math.abs(hr) / DEG, part: Math.abs(part) / DEG }
   }
+  const limits = (r, v) => over(r.dev, 34, 8) + over(r.flex, 30, 8) + over(r.tw, 70, 9) + over(Math.abs(v[1]) / DEG, 48, 8) + over(r.hr, 62, 16) + over(r.part, 80, 16)
+  let loose = false // 只看角度合不合理，不管離上一格多遠
   function cost(v, step) {
     const r = solve(v)
-    let k = over(r.dev, 34, 8) + over(r.flex, 30, 8) + over(r.tw, 70, 9) + over(Math.abs(v[1]) / DEG, 48, 8) + over(r.hr, 62, 16) + over(r.part, 80, 16)
+    let k = limits(r, v)
+    if (busy && !loose && k > 60) k = 60 + 0.05 * (k - 60) // 超很多時也不准一格硬拗回來，照單格上限慢慢收
+    if (busy && !loose) k += 10 * (over(r.dev, 41, 3) + over(r.flex, 41, 3)) // 手腕看得出折斷的角度，寧可多用一點單格轉角
+    if (loose) { for (let j = 0; j < 5; j++) k += (v[j] / FREE[j]) ** 2; return k }
     if (k === 0 && !busy) return 0
     for (let j = 0; j < 5; j++) k += (v[j] / FREE[j]) ** 2 + 0.5 * ((v[j] - x[j]) / (22 * DEG * step)) ** 2
-    if (busy) for (let j = 0; j < 3; j++) k += over(out[j].angleTo(last[j]) / DEG, 27 * step, 4)
+    if (busy) for (let j = 0; j < 3; j++) { const d = out[j].angleTo(last[j]) / DEG; k += 5 * over(d, 27 * step, 4) + 40 * over(d, 32 * step, 1.5) }
     return k
   }
   const TRY = [0.35, 0.2, 0.35, 0.18, 0.16]
-  function descend(step) {
-    let v = x.slice(), k = cost(v, step)
+  const NUDGE = [[0.5, 0, 0], [-0.5, 0, 0], [0, 0.4, 0], [0, -0.4, 0], [0, 0, 0.5], [0, 0, -0.5], [0.4, -0.3, 0.3], [-0.4, 0.3, -0.3]]
+  function descend(step, from = x) {
+    let v = from.slice(), k = cost(v, step)
     for (let h = 1; h > 0.03; h /= 2) for (let g = 0; g < 5; g++) {
       let hit = false
       for (let j = 0; j < (tight ? 3 : 5); j++) for (const u of [1, -1]) { const z = v.slice(); z[j] += u * h * TRY[j]; const e = cost(z, step); if (e < k - 1e-6) { k = e; v = z; hit = true; break } }
@@ -92,7 +99,22 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
     if (!moved && x.every((v) => v === 0) && cost(x, step) === 0) { busy = false; raw.forEach((r, j) => last[j].copy(r)); return false }
     if (!busy) raw.forEach((r, j) => last[j].copy(r))
     busy = true
-    x = descend(step); if (x.every((v) => Math.abs(v) < 0.4 * DEG)) x.fill(0)
+    let y = descend(step), k = cost(y, step)
+    // 單格仍轉太快（剛換動作的那幾格）：多從幾個起點找，把轉動分給三個關節
+    const fast = () => out.some((q, j) => q.angleTo(last[j]) > 33 * DEG * step)
+    if (fast()) for (const [a, b, c] of NUDGE) { const z = x.slice(); z[0] += a; z[1] += b; z[2] += c; const w = descend(step, z), e = cost(w, step); if (e < k) { k = e; y = w } }
+    x = y
+    // 走進死角（附近每個方向都更差，但角度明顯不合理）：從原姿勢重新找，照單格上限走過去
+    if (limits(solve(x), x) > 3) {
+      loose = true; y = descend(step, [0, 0, 0, 0, 0]); loose = false
+      if (limits(solve(y), y) < 0.6 * limits(solve(x), x)) {
+        const from = x, mix = (f) => from.map((v, j) => v + wrap(y[j] - v) * f), fits = (f, most = 29) => { solve(mix(f)); return out.every((q, j) => q.angleTo(last[j]) <= most * DEG * step) }
+        let lo = 0, hi = 1
+        if (fits(1)) lo = 1; else for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m }
+        x = mix(lo > 0.06 || !fits(0.06, 33) ? lo : 0.06)
+      }
+    }
+    x[0] = wrap(x[0]); if (x.every((v) => Math.abs(v) < 0.4 * DEG)) x.fill(0)
     solve(x)
     bones.forEach((o, j) => { put[j].copy(o.quaternion.copy(out[j].normalize())); last[j].copy(out[j]) })
     arm.updateWorldMatrix(false, true)
