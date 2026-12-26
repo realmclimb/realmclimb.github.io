@@ -1,9 +1,10 @@
 /* 登界 0.8 多人連線中繼：Cloudflare Worker（入口、白名單）＋ Durable Object「Room」（每個房間一個）。
-   協定：../../ws協定.md（v1）。伺服器只做三件事：記成員、轉訊息、通知加入／離開；不解讀、不保存遊戲資料。
+   協定：../../ws協定.md（v1）。社交功能開啟時，另驗證好友在線查詢與組隊封鎖；不儲存遊戲進度。
    成員表放在每條連線的 attachment（serializeAttachment），所以 DO 休眠醒來後不會遺失；
    「新加入的人拿完整狀態」由瀏覽器端 room.js 的快照機制（f／q 訊息）負責，伺服器不需要保存合併狀態。
    註解只用區塊註解。 */
 import { DurableObject } from 'cloudflare:workers';
+import {CHANNEL,social,guardParty,presenceChanged} from './social.js';
 import { verifySupabaseToken } from './auth.js';
 
 const PEER_RE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -47,7 +48,7 @@ export class Room extends DurableObject {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.cfg = {
       maxPeers: num(env.MAX_PEERS, 24), maxBytes: num(env.MAX_MSG_BYTES, 65536), rate: num(env.RATE_PER_SEC, 30),
-      killSecs: num(env.RATE_KILL_SECS, 5), helloMs: num(env.HELLO_TIMEOUT_MS, 5000), auth: env.AUTH_MODE || 'off',
+      killSecs: num(env.RATE_KILL_SECS, 5), helloMs: num(env.HELLO_TIMEOUT_MS, 5000), auth: env.SOCIAL_ENABLED==='1'?'required':env.AUTH_MODE || 'off',
     };
     if (env.DEBUG === '1') console.log('ROOM_CTOR sockets=' + this.ctx.getWebSockets().length); /* 只在本機測試用：看有沒有休眠醒來 */
     this.cache = new WeakMap(); /* ws → attachment 內容（記憶體快取；醒來後清空，再從 attachment 讀） */
@@ -61,7 +62,7 @@ export class Room extends DurableObject {
   kill(ws, code, reason) { try { ws.close(code, reason); } catch (e) {} }
   live(ws) { return !(typeof ws.readyState === 'number' && ws.readyState > 1); }
   members(except) { const out = []; for (const w of this.ctx.getWebSockets()) { if (w === except || !this.live(w)) continue; const a = this.info(w); if (a.hello && !a.left && !a.replaced) out.push({ ws: w, a }); } return out; }
-  pub(a) { return { peer: a.peer, uid: a.uid, guest: !!a.guest, kind: 'viewer' }; }
+  pub(a,viewer) { return { peer: a.peer, uid: this.env.SOCIAL_ENABLED==='1'&&a.uid!==viewer.uid?a.peer:a.uid, guest: !!a.guest, kind: 'viewer' }; }
   bad(ws, code, wsCode) { this.send(ws, { t: 'err', code }); this.kill(ws, wsCode, code); }
 
   /* ---------- 連線進來 ---------- */
@@ -113,23 +114,46 @@ export class Room extends DurableObject {
     if (a.left || a.replaced) return;
     if (m.t !== 'm') return;
     if (typeof m.e !== 'string' || !m.e || m.e.length > 32) return;
+    if(this.env.SOCIAL_ENABLED==='1'&&c.auth==='required'&&!(a.verifiedUntil>Date.now()))return this.kill(ws,4000,'renew');
+    if(m.e===CHANNEL)return social(this,ws,m);
+    if(this.env.SOCIAL_ENABLED!=='1')return this.forward(ws,a,m);
+    // A slow permission check must not let a later movement patch overtake its snapshot.
+    const queue=this.queue??=new WeakMap()
+    const next=(queue.get(ws)||Promise.resolve()).then(async()=>{
+      if(!this.live(ws)||a.left||a.replaced)return
+      await guardParty(this,ws,m)
+      if(this.live(ws)&&!a.left&&!a.replaced)this.forward(ws,a,m)
+    })
+    queue.set(ws,next)
+    try{await next}finally{if(queue.get(ws)===next)queue.delete(ws)}
+  }
+
+  forward(ws,a,m){
     const out = { t: 'm', from: a.peer, e: m.e }; if (m.d !== undefined) out.d = m.d;
-    const str = JSON.stringify(out);
-    const to = m.to;
-    if (to !== undefined && to !== '*') { if (typeof to !== 'string') return; for (const x of this.members(ws)) if (x.a.peer === to) { this.send(x.ws, str); break; } return; }
-    for (const x of this.members(ws)) this.send(x.ws, str);
+    const mask=this.env.SOCIAL_ENABLED==='1'&&['p','f'].includes(m.e)&&m.d&&typeof m.d==='object'
+    if(mask)m.d.u=a.peer
+    const str=JSON.stringify(out)
+    let own
+    for(const x of this.members(ws)){
+      if(m.to!==undefined&&m.to!=='*'&&m.to!==x.a.peer)continue
+      // Same-account tabs still recognize each other. Other users only see a peer ID.
+      if(mask&&a.uid===x.a.uid){
+        own??=JSON.stringify({...out,d:{...m.d,u:a.uid}})
+        this.send(x.ws,own)
+      }else this.send(x.ws,str)
+    }
   }
 
   async onHello(ws, h) {
     const c = this.cfg;
     if ((h.v !== undefined && h.v !== 1) || typeof h.peer !== 'string' || !PEER_RE.test(h.peer)) return this.bad(ws, 'bad_hello', 4005);
-    let uid = h.uid;
+    let uid = h.uid, verifiedUntil=0;
     if (typeof uid !== 'string' || !uid || uid.length > 64) return this.bad(ws, 'bad_hello', 4005);
     /* 身分驗證掛點：AUTH_MODE=off 時完全不看 token；optional／required 時用 Supabase JWKS 驗，uid 以 token 的 sub 為準 */
     if (c.auth !== 'off') {
       if (typeof h.token === 'string' && h.token) {
         (this.authing || (this.authing = new WeakSet())).add(ws);
-        try { uid = (await verifySupabaseToken(h.token, this.env)).sub; }
+        try { const auth=await verifySupabaseToken(h.token, this.env); uid=auth.sub; verifiedUntil=auth.claims.exp*1000; }
         catch (e) { this.authing.delete(ws); return this.bad(ws, 'bad_hello', 4005); }
         this.authing.delete(ws);
       } else if (c.auth === 'required') return this.bad(ws, 'bad_hello', 4005);
@@ -146,25 +170,28 @@ export class Room extends DurableObject {
       for (const x of others) if (x !== dup) this.send(x.ws, lv);
       this.kill(dup.ws, 4002, 'replaced');
     }
-    const a = { hello: true, peer: h.peer, uid, guest: h.guest === true, kind: 'viewer', at: Date.now() };
+    const a = { hello: true, peer: h.peer, uid, verifiedUntil, guest: h.guest === true, kind: 'viewer', at: Date.now() };
     this.setInfo(ws, a);
     const rest = others.filter(x => x !== dup);
-    this.send(ws, { t: 'welcome', peer: a.peer, members: rest.map(x => this.pub(x.a)), now: Date.now() });
-    const jn = JSON.stringify({ t: 'join', member: this.pub(a) });
-    for (const x of rest) this.send(x.ws, jn);
+    this.send(ws, { t: 'welcome', peer: a.peer, members: rest.map(x => this.pub(x.a,a)), now: Date.now() });
+    for (const x of rest) this.send(x.ws, { t:'join', member:this.pub(a,x.a) });
+    if(!dup)await presenceChanged(this,ws,a);
   }
 
   /* ---------- 關閉／錯誤：通知大家 ---------- */
-  gone(ws, code) {
+  async gone(ws, code) {
     const a = this.info(ws);
+    let notice;
     if (a.hello && !a.left && !a.replaced) {
       this.setInfo(ws, Object.assign({}, a, { left: true }));
       const lv = JSON.stringify({ t: 'leave', peer: a.peer });
       for (const x of this.members(ws)) this.send(x.ws, lv);
+      notice=presenceChanged(this,ws,a);
     }
     const ok = Number.isInteger(code) && code >= 1000 && code <= 4999 && code !== 1005 && code !== 1006 && code !== 1015;
     this.kill(ws, ok ? code : 1000, 'bye');
+    await notice;
   }
-  async webSocketClose(ws, code) { this.gone(ws, code); }
-  async webSocketError(ws) { this.gone(ws, 1011); }
+  async webSocketClose(ws, code) { await this.gone(ws, code); }
+  async webSocketError(ws) { await this.gone(ws, 1011); }
 }
