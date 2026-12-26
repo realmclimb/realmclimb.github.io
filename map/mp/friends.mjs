@@ -28,14 +28,14 @@ export function friends(party){
     }catch{}
     return unavailable
   }
-  function route(peer){
+  function route(peer,cancel){
     return new Promise(resolve=>{
       if(!room?.connected())return resolve(null)
       const id=++seq
       const finish=value=>{clearTimeout(timeout);requests.delete(id);resolve(value)}
       const timeout=setTimeout(()=>finish(null),3200)
       requests.set(id,finish)
-      if(!room.social({seq:id,peer}))finish(null)
+      if(!room.social({seq:id,peer,cancel}))finish(null)
     })
   }
   async function refresh(){
@@ -73,7 +73,10 @@ export function friends(party){
       args.id=value?.id??data.contacts.find(c=>c.handle===args.handle)?.id
     const result=await rpc(op,args)
     if(result.ok&&owner===user){
-      if(op==='block')party.cancel(args.handle,value?.peer??data.contacts.find(c=>c.handle===args.handle)?.peer)
+      if(op==='block'){
+        party.cancel(args.handle,value?.peer??data.contacts.find(c=>c.handle===args.handle)?.peer)
+        await route(undefined,args.handle)
+      }
       await refresh()
     }
     return result

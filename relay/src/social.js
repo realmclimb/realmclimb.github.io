@@ -38,12 +38,27 @@ export async function social(room,ws,m,lookup=routes){
       const r=map[x.a.uid]
       if(!r?.handle)continue
       if(x===target&&near(room.positions?.get(ws),room.positions?.get(x.ws))){answer.handle=r.handle;answer.code=r.code}
+      if(req.cancel===r.handle&&!r.allowed){
+        for(const own of room.members()){
+          if(own.a.uid!==a.uid)continue
+          withdraw(room,own,x)
+          withdraw(room,x,own)
+        }
+      }
       if(!r.allowed||!r.friend||unique.has(x.a.uid))continue
       unique.add(x.a.uid)
       answer.online.push({handle:r.handle,peer:x.a.peer})
     }
   }catch{return}
   if(verified(a)&&room.live(ws))room.send(ws,{t:'m',from:'@social',e:CHANNEL,d:answer})
+}
+// Ordinary presence patch understood even by 0.19 clients. Never disclose the reason.
+function withdraw(room,from,to){
+  const offer=from.a.offers?.find(v=>v.to===to.a.peer)
+  if(!offer||offer.dead||!verified(from.a)||!verified(to.a))return
+  offer.dead=true
+  room.setInfo(from.ws,from.a)
+  room.send(to.ws,{t:'m',from:from.a.peer,e:'p',d:{u:from.a.peer,d:{pinv:[]}}})
 }
 // Filter both legs of the existing party protocol, including legacy full snapshots.
 export async function guardParty(room,ws,m,lookup=routes){
@@ -55,19 +70,46 @@ export async function guardParty(room,ws,m,lookup=routes){
     (room.positions??=new WeakMap()).set(ws,d.s.slice(0,2))
   const invitations=Array.isArray(d.pinv)?d.pinv.slice(0,5):[]
   const answers=Array.isArray(d.pans)?d.pans.slice(0,12):d.pans?[d.pans]:[]
+  if('pinv' in d&&!invitations.length&&a.offers?.length){
+    a.offers=[]
+    room.setInfo(ws,a)
+  }
   if(!invitations.length&&!answers.length)return
   const targets=new Set([...invitations,...answers].map(v=>v?.to))
   const members=pair(room,ws).filter(x=>targets.has(x.a.peer))
-  const allowed=new Set()
+  let graph={}
   try{
-    if(verified(a)){
-      const graph=await lookup(room.env,a.uid,members.map(x=>x.a.uid))
-      for(const {a:b,ws:w} of members)
-        if(verified(a)&&verified(b)&&room.live(w)&&graph[b.uid]?.allowed)allowed.add(b.peer)
-    }
-  }catch{} // no permission, no invitations; keep the rest of the game packet
-  if('pinv' in d)d.pinv=invitations.filter(v=>allowed.has(v?.to))
-  if('pans' in d)d.pans=answers.filter(v=>allowed.has(v?.to))
+    if(verified(a))graph=await lookup(room.env,a.uid,members.map(x=>x.a.uid))
+  }catch{} // keep movement; fail closed on invitations
+  if(!verified(a)||!room.live(ws))return
+  const now=Date.now()
+  function target(v){
+    const x=members.find(x=>x.a.peer===v?.to)
+    return x&&verified(x.a)&&room.live(x.ws)&&graph[x.a.uid]?.allowed?x.a:null
+  }
+  // Remember the block generation of each granted offer across DO hibernation.
+  if('pinv' in d){
+    const offers=[]
+    d.pinv=invitations.filter(v=>{
+      const b=target(v)
+      if(!v||typeof v.id!=='string'||v.id.length>80||!Number.isSafeInteger(v.n)||!Number.isFinite(v.t))return false
+      const old=a.offers?.find(o=>o.to===v.to&&o.id===v.id&&o.n===v.n)
+      const rev=b&&graph[b.uid].revoked
+      if(!b||(old?(old.dead||old.uid!==b.uid||old.rev!==rev||old.until<=now):v.t<=rev)){
+        offers.push({to:v.to,id:v.id,n:v.n,dead:true})
+        return false
+      }
+      offers.push(old||{to:v.to,uid:b.uid,id:v.id,n:v.n,rev,until:now+60000})
+      return true
+    })
+    a.offers=offers
+    room.setInfo(ws,a)
+  }
+  if('pans' in d)d.pans=answers.filter(v=>{
+    const b=target(v)
+    const offer=b?.offers?.find(o=>o.to===a.peer&&o.id===v.id)
+    return offer&&offer.uid===a.uid&&!offer.dead&&offer.until>now&&offer.rev===graph[b.uid].revoked
+  })
 }
 
 // Only invalidate friends' snapshots on the first connection / last disconnection.

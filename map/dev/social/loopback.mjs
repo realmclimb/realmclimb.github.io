@@ -14,7 +14,7 @@ const jwk=await crypto.subtle.exportKey('jwk',key.publicKey)
 async function token(sub){
  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
  const header=enc({alg:'ES256',kid:'test'})
- const claims=enc({sub,aud:'authenticated',exp:Math.floor(Date.now()/1000)+300,iss:local+'/auth/v1'})
+ const claims=enc({sub,aud:'authenticated',exp:Math.floor(Date.now()/1000)+900,iss:local+'/auth/v1'})
  const data=header+'.'+claims
  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,Buffer.from(data))
  return data+'.'+Buffer.from(sig).toString('base64url')
@@ -69,6 +69,11 @@ export async function loopback({q,run,client,a,b,d}){
   return page
  }
  try{
+  if(process.env.RC_GAMES){
+   await (await import('./games.mjs')).games({a,b,d,run,client,token,url:'ws://127.0.0.1:'+server.address().port})
+   await wait(()=>!relay.members().length)
+   await q('truncate public.social_profiles cascade')
+  }
   if(process.env.RC_PAGES){
    await (await import("./pages.mjs")).pages({a,b,client,run,token,url:"ws://127.0.0.1:"+server.address().port})
    await wait(()=>!relay.members().length)
@@ -97,12 +102,12 @@ export async function loopback({q,run,client,a,b,d}){
   dup.close()
   await wait(()=>!relay.members().some(x=>x.a.peer==='b2'))
   await x.start();assert.equal(x.api.state().contacts[0].online,true)
-  x.room.presence({pinv:[{to:'b1',id:'party'}]})
+  x.room.presence({pinv:[{to:'b1',id:'party',n:1,t:Date.now()}]})
   await wait(()=>peer(y,'a1')?.pinv?.length===1)
   await y.start()
   assert.equal((await y.api.block(y.api.state().contacts[0])).ok,true)
   y.room.presence({pans:{to:'a1',ok:true},s:[10,11]})
-  x.room.presence({pinv:[{to:'b1',id:'again'}],s:[12,13]})
+  x.room.presence({pinv:[{to:'b1',id:'again',n:2,t:Date.now()}],s:[12,13]})
   await wait(()=>peer(y,'a1')?.s?.[0]===12&&peer(x,'b1')?.s?.[0]===10)
   assert.deepEqual(peer(y,'a1').pinv,[])
   assert.deepEqual(peer(x,'b1').pans,[])

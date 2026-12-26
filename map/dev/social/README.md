@@ -1,5 +1,7 @@
 # 好友資料介面
 
+[製作人安裝與還原](安裝步驟.md) · [容量估算](容量估算.md)
+
 基準為 claude/int20 的 d1b47209。只交資料層，沒有畫面、線上資料庫變更或中繼部署。
 
 ## 給介面端
@@ -14,20 +16,21 @@
 | accept(contact)、decline(contact)、remove(contact) | 傳當筆聯絡資料，會核對關係 id，避免舊按鈕作用於新申請 |
 | block(contact)、block({peer})、unblock(handle) | blocked 是自己封鎖的 handle 陣列。解除封鎖不恢復好友。對方看不到封鎖原因 |
 | send(contact, text) | 純文字，最多 120 個 Unicode 碼點。介面請使用 textContent 顯示 |
-| history(contact, before?) | 最新 50 則，由舊到新。往前翻傳上一頁最小 seq。messages 每筆含 seq、mine、body、sent、seen |
+| history(contact, before?) | 最新 50 則，由舊到新。before 只會從仍保留的訊息取較早紀錄。messages 每筆含 seq、mine、body、sent、seen |
 | read(contact, through?) | 標記到指定 seq 為止的收到訊息，省略表示目前全部。建議傳畫面讀到的最大 seq |
 | invite(contact) | 即時確認好友與封鎖，再取目前在線分頁，沿用 RC_PARTY.invite 和原組隊條件 |
 
 除 state、subscribe 以外皆傳回 Promise，用 `result.ok` 判斷。一般失敗 unavailable、限額 limit、私訊空間不足 capacity。組隊沿用既有 ok、msg。contact 也可傳 handle。每個 contact 含隨機 handle、關係 id、status（incoming／outgoing／friend）、changed、unread、online、peer。online 為 null 表示未知，只有好友可查。peer 只供本房當下連線，顯示名稱可由 nearby() 對照，不用名字辨認人。離線者沒有取用 Google 暱稱或電郵。
 
-狀態每 15 秒更新，自己操作後重讀。第一頁登入、最後一頁離線時，中繼另通知同房好友重讀。私訊本體只經 RPC，沒有塞入 presence 或公開聊天。其他分頁的邀請卡可能要等下次快照才消失，送出及接受時均由中繼重新查雙向封鎖。組隊判定仍由本分支底版負責。
+狀態每 15 秒更新，自己操作後重讀。第一頁登入、最後一頁離線時，中繼另通知同房好友重讀。私訊本體只經 RPC，沒有塞入 presence 或公開聊天。中繼以一般組隊更新撤回同帳號各分頁的舊邀請，送出及接受時核對雙向封鎖、邀請和最近一次封鎖變動。組隊判定仍由本分支底版負責。
 
 ## 權限與容量
 
 - 五表開 RLS，沒有直接讀寫政策，另撤銷表權限。玩家唯一入口為 authenticated 的 social(p jsonb)。身分取 auth.uid()，Google 綁定查 auth.identities。好友碼、隨機 handle 都只選目標。申請、接受和私訊在同一交易鎖定兩方，依 UUID 排序。限 50 好友。
-- 寫入帶隨機 nonce 和毫秒時間，接受時差 5 分鐘，保存防重送紀錄 24 小時。申請與送訊按滾動 60 秒和 24 小時計次，含無效嘗試，分別為 3／20、12／100。邀請 7 天、拒絕冷卻 24 小時。私訊查詢即排除 7 天前資料。
-- 暫採全站 10 萬則預算，95,000 則停收。新增私訊以獨立交易鎖序列化檢查，沒有鎖存檔表。上限按則數，尚未量正式資料庫剩餘空間。這個保護不保證其他表填滿磁碟時仍可存檔。
-- install.sql 為首次安裝交易，需 pg_cron，每分鐘執行 social_cleanup()。缺少排程時整筆回滾。本機獨立測試才設 rc.local_test。rollback.sql 僅移除此排程、函式、五表，會刪除所有社交資料。
+- 寫入帶隨機 nonce 和毫秒時間，接受時差 5 分鐘，保存防重送紀錄 24 小時。申請與送訊按滾動 60 秒和 24 小時計次，含無效嘗試，分別為 3／20、12／100。申請 7 天逾期、拒絕冷卻 24 小時。每次讀寫檢查時效，並分批清除過期資料，不需要背景排程。
+- 每段好友關係以唯一 id 綁定雙向對話，保留最新 50 則，無天數期限。任一方刪好友或封鎖時，外鍵在同一交易刪除該段對話。重新加好友不復原舊訊息。
+- 暫採 19 萬則停增線。未滿 50 則的對話需先取得全站容量鎖，滿 50 則的對話只需兩方帳號鎖。詳見容量估算。
+- install.sql 是首次安裝交易，rollback.sql 會移除兩個函式與五張表，刪除所有社交資料。
 - 中繼預設不啟用。開啟 SOCIAL_ENABLED=1 時要求 JWT，需 SUPABASE_URL 及僅放 Worker secret 的 SOCIAL_SERVICE_KEY（service_role，絕不可傳瀏覽器）。只有 service_role 可叫 social_route，actor 與 targets 一律來自驗證過的 socket。中繼只在既有房間物件記憶體中判斷在線狀態，不跨正式與預覽房。舊版有有效登入的封包沿用，未帶有效 token 的連線在此模式不放行。啟用時須配套 SQL，否則無法核對時攔下組隊邀請和回覆。
 - 兩個分支獨立。組隊分支和本分支均修改 mp.js 與 index.html，整合時保留雙方組隊和好友掛點，再產生模組版本章。
 
@@ -42,4 +45,29 @@ NODE_PATH="$PWD/dev/out/localpg/node_modules" RC_PAGES=1 node dev/social/postgre
 node --test mp/friends.test.mjs
 ```
 
-本機以測試 JWT、公鑰和 auth schema 取代登入供應端。實際執行中繼 Room、WebSocket、頁面資料模組和 PostgreSQL 函式。Chromium 以三頁驗證同帳號合併、離線通知、重連與私訊。另測第三者偷讀、冒充、並行重送、洗版、舊格式組隊、容量、清理、還原重裝。未連正式服務，未實測 Cloudflare 休眠、真正 Google 登入、pg_cron 定時喚起或整個遊戲介面。
+本機以測試 JWT、公鑰和 auth schema 取代登入供應端。實際執行中繼 Room、WebSocket、頁面資料模組和 PostgreSQL 函式。Chromium 以三頁驗證同帳號合併、離線通知、重連與私訊。另測第三者偷讀、冒充、並行重送、洗版、舊格式組隊、容量、清理、還原重裝。未連正式服務，未實測 Cloudflare 休眠或真正 Google 登入。
+
+從倉庫根目錄另跑完整遊戲頁面與容量測試。需本機已有兩個舊版提交。舊版只解出 map，js/sb 使用共用版本。遊戲頁面載入後關閉 3D 繪製，保留實際組隊和連線流程。
+
+```sh
+for ref in 4db8c329 6ca97338; do
+  mkdir -p map/dev/out/localpg/$ref
+  git archive "$ref" map | tar -xf - -C map/dev/out/localpg/$ref
+done
+export NODE_PATH="$PWD/map/dev/out/localpg/node_modules"
+RC_GAMES=1 node map/dev/social/postgres.test.mjs
+RC_SIZE=1 node map/dev/social/postgres.test.mjs
+```
+
+### 本機驗收紀錄
+
+| 範圍 | 結果 |
+|---|---|
+| 完整遊戲 A、B、C 三頁 | A 收到好友 B 在線，C 的 WebSocket 未收到任何 @social 訊息 |
+| A 邀請 B 後由 B 封鎖 | 解除前、解除後均無法接受，強制重送原邀請時接收頁的 pinv 為空，重新邀請後雙方能入隊與離隊 |
+| v0.19.1 4db8c329 邀 v0.19.2 6ca97338 | 由 B 同帳號的新版分頁封鎖、解除，兩個舊版頁面通過相同驗收，路人 C 仍未收到好友封包 |
+| PostgreSQL 19 | 八天前訊息仍可讀，第 51 則替換第 1 則，雙向 12 條連線同時寫入後只剩最新 50 則，另一對的對話未被動到 |
+| 全站容量與刪除 | 測試下修停增線讓兩對搶最後一格，僅一對新增成功，仍可讀取、標記已讀，移除或封鎖只刪該段對話 |
+| 維護 | 本機還原、重裝、再還原成功，209 項多人測試通過 |
+
+完整遊戲以本機測試憑證與記憶體中的中繼執行，沒有切換線上 Worker，不能由此確認實際發布時的斷線時長。
