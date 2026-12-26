@@ -11,10 +11,10 @@ export function skillPacks(M, fetchPack, urls) {
         const name = Object.keys(src.clips)[0]
         if (name==='GS_CLEAVE') M.attachCleave(base,src)
         else if (name==='GS_LUNGE') M.attachLunge(base,src)
+        else if (name==='GS_GUARD') M.attachGuard(base,src)
         else if (name==='TW_FLURRY') base.clips[name]=src.clips[name]
         else M.attachClip(base,src,name)
       }
-      if (kind==='gs') M.attachGuard?.(base)
       for (const {clip} of Object.values(M.READY)) {
         if (clip.startsWith(kind.toUpperCase()+'_') && !base.clips[clip]) throw Error('動作缺件 '+clip)
       }

@@ -6,7 +6,7 @@ def read(name):
     return json.loads((root/'c'/f'{name}.json').read_bytes())
 def build():
     base=read('skill020')
-    sources={'gs':'wave lunge sky cleave','tw':'flurry back','st':'nova thunder bloom chain meteor ice','bo':'bind charge eagle hop pierce quick rain triple'}
+    sources={'gs':'wave lunge sky cleave guard','tw':'flurry back','st':'nova thunder bloom chain meteor ice','bo':'bind charge eagle hop pierce quick rain triple'}
     for kind,names in sources.items():
         clips={k:v for k,v in base['clips'].items() if k.startswith(kind.upper()+'_')}
         pack=[dict(base,clips=clips)]

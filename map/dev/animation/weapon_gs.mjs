@@ -255,6 +255,9 @@ const limitSky=wristLimit(T,19.3)
     out.slerpQuaternions(knee, r.copy(to), f)
     return out.copy(bow.slerp(out, f))
   }
+  // 有的招左手會離開握柄（鐵壁迎擊用左掌頂住劍身）：回傳這一刻左手該跟著握柄幾成。0＝照動作資料，1＝扣在柄上
+  const holds = (key, u) => { const f = clip.free?.[key], s = f && u * ranges[key][1] / 60; return f ? 1 - T.MathUtils.smoothstep(s, f[0], f[1]) + T.MathUtils.smoothstep(s, f[2], f[3]) : 1 }
+  let tied = 1
   function survey(key, u, time) {
     const save = arms.map((b) => b.quaternion.clone()), a = arms.map(Q), b = arms.map(Q), c = arms.map(Q), local = (o) => o.getWorldPosition(V()).applyMatrix4(inv)
     chest.updateWorldMatrix(true, true)
@@ -275,7 +278,7 @@ const limitSky=wristLimit(T,19.3)
     function pose() { // 兩手扣好後，劍軸與各關節在胸口座標的位置
       wrist?.(arms[3].quaternion, 1)
       wrist?.(arms[7].quaternion, -1)
-      if (join > 0.5) closeGrip?.()      // 左手還沒握到柄的時候，右手不會被牽動
+      if (join > 0.5 && holds(key, u) > 0.5) closeGrip?.()      // 左手還沒握到柄的時候，右手不會被牽動
       const J = [0, 4].map((o) => { const q = Q(), p = V(), l = []; for (let k = 0; k < 4; k++) { p.add(V().copy(arms[o + k].position).applyQuaternion(q)); q.multiply(arms[o + k].quaternion); l.push(p.clone()) } return { l, q } })
       return { d: V().set(0, 0, 1).applyQuaternion(J[1].q), p: V().copy(seat[1]).applyQuaternion(J[1].q).add(J[1].l[3]), J }
     }
@@ -426,7 +429,7 @@ const limitSky=wristLimit(T,19.3)
         veer.y += .14 * w
         veer.z += .03 * w
       }
-      if (at < 12 && /^(MH_A1>GS_(LUNGE|SEVER)|MH_HV>GS_LUNGE|(Dodge_Forward|Sword_Block)>GS_(LUNGE|WAVE|GUARD))$/.test(entry)) {
+      if (at < 12 && /^(MH_A1>GS_(LUNGE|SEVER)|MH_HV>GS_LUNGE|(Dodge_Forward|Sword_Block)>GS_(LUNGE|WAVE))$/.test(entry)) {
         const w = Math.sin(at * Math.PI / 12) * (
           entry === 'MH_A1>GS_SEVER' ? .5 : entry === 'MH_HV>GS_LUNGE' ? .29 :
           entry.startsWith('Dodge_') ? .72 : 1)
@@ -440,12 +443,15 @@ const limitSky=wristLimit(T,19.3)
         }
       }
     }
-    const sum = aside.clone().addScaledVector(veer, size)
+    const sum = aside.clone().addScaledVector(veer, size), grip = join * join * (3 - 2 * join)
+    // 左手還空著、正要去握柄：照事先算好的路繞過抬起的大腿與劍柄（reach.py），握上那一刻剛好歸零
+    const free = clip.reach?.[entry], fly = (j) => { const m = (n) => (free[3 * n + j] ?? 0) / 1000; return m(k) + (m(k + 1) - m(k)) * (at - k) }
+    if (free && (join < 1 || tied < 1) && 3 * k < free.length) shift(arms.slice(0, 4), V().set(fly(0), fly(1), fly(2)).multiplyScalar((1 - grip * tied) * size).applyQuaternion(chest.getWorldQuaternion(q1)), -1)
     if (sum.lengthSq() < 1e-10) return
     const by = sum.applyQuaternion(chest.getWorldQuaternion(q1))
     shift(arms.slice(4), by, 1)
-    if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
-    if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
+    if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(grip), -1)
+    if (join === 1 && tied === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
   const GRIP_SPIN = (31 * Math.PI) / 180
   const recorded = arms.map(Q), goalArm = arms.map(Q)
@@ -548,11 +554,14 @@ const limitSky=wristLimit(T,19.3)
       join = fresh ? +!away : away ? 0 : lone ? open : Math.min(open, join + dt / (snug && !under ? 0.05 : swing(id) ? 0.1 : 0.17))
       if (lone && t >= 1) lone = false
       if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.6 * join * join)
-      if (join > 0) {
-        if (join < 1) arms.forEach((bone, j) => last[j].copy(bone.quaternion))
+      tied = key ? holds(key, u) : 1
+      if (tied < 1) close[0] = Math.min(close[0], 0.12 + 0.88 * tied * tied)      // 手指張開，掌心貼著劍身
+      if (join > 0 && tied > 0) {
+        const loose = join < 1 || tied < 1
+        if (loose) arms.forEach((bone, j) => last[j].copy(bone.quaternion))
         closeGrip()
-        const w = join * join * (3 - 2 * join)
-        if (join < 1) { arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(last[j], q1.copy(bone.quaternion), w)); wrist(arms[3].quaternion, 1); wrist(arms[7].quaternion, -1) }
+        const w = join * join * (3 - 2 * join) * tied
+        if (loose) { arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(last[j], q1.copy(bone.quaternion), w)); wrist(arms[3].quaternion, 1); wrist(arms[7].quaternion, -1) }
         arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
       }
     }
