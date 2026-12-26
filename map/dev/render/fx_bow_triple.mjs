@@ -9,7 +9,11 @@ varying vec4 color;
 void main(){
   vec4 p=modelViewMatrix*vec4(position,1.);
   vec2 d=(modelViewMatrix*vec4(axis,0.)).xy;
-  if(brush.z==10.){
+  if(brush.z==2.){
+    // 後視角也保留箭鏃的投影長度，不讓它縮成一塊亮斑。
+    vec2 f=normalize(d+vec2(0.,.00001));
+    p.xy+=vec2(-f.y,f.x)*brush.w+f*brush.x*max(0.,abs(brush.w)*3.6-length(d));
+  }else if(brush.z==10.){
     // 風口垂直於箭路，正側仍留出可辨識的環寬。
     vec3 flight=mat3(modelViewMatrix)*axis;
     vec2 hor=length(d)>.001?normalize(d):vec2(1.,0.);
@@ -26,7 +30,11 @@ varying vec4 color;
 void main(){
   float u=uvw.x,v=abs(2.*uvw.y-1.);
   vec4 c=color;
-  if(uvw.z>10.5){
+  if(uvw.z>11.5){
+    float y=uvw.y*2.-1.+.09*sin(11.*u);
+    c.a*=smoothstep(0.,.18,u)*(1.-smoothstep(.65,1.,u))*exp(-5.*y*y)
+        *(.8+.2*sin(17.*u+4.*y))*(1.-smoothstep(.78,1.,v));
+  }else if(uvw.z>10.5){
     c.a*=.26+.74*smoothstep(.08,.63,length(uvw.xy-.5));
   }else if(uvw.z>9.5){
     vec2 q=2.*uvw.xy-1.;
@@ -34,11 +42,11 @@ void main(){
     float a=atan(q.y,q.x)-c.r*6.2831853;
     float t=fract(a*.159155+.5)*1.5-.25;
     float tip=smoothstep(0.,.19,t)*(1.-smoothstep(.70,1.,t));
-    float w=(.067+.067*(1.-t)+.024*sin(13.*t))*tip;
+    float w=(.034+.031*(1.-t)+.013*sin(13.*t))*tip;
     float y=length(q)-.775-.019*sin(8.*t);
     vec2 uv=vec2(clamp(t,0.,1.),.5+.5*y/max(w,.002));
     vec4 brush=inkLong(uv,2.);
-    float halo=exp(-abs(y)*19.)*.32*tip;
+    float halo=exp(-abs(y)*29.)*.17*tip;
     vec4 paint=inkTone(brush,vec3(.96,1.,1.),vec3(.21,.91,1.),vec3(.018,.28,.40));
     c.rgb=mix(vec3(.22,.87,1.),paint.rgb,paint.a);
     c.a*=max(halo,paint.a*tip*(1.-smoothstep(.85,1.,abs(uv.y*2.-1.))));
@@ -64,7 +72,7 @@ void main(){
     vec4 b=inkLong(vec2(pow(clamp(u,0.,1.),1.36),uvw.y),1.);
     c*=inkTone(b,vec3(.97,1.,1.),vec3(.23,.91,1.),vec3(.015,.28,.43));
   }else if(uvw.z<2.5){
-    float e=min(u*2.95-v,.63+.36*v-u);
+    float e=min(u*2.35-v,.63+.36*v-u);
     c.rgb=mix(vec3(.016,.31,.46),c.rgb,smoothstep(.01,.15,e));
     c.rgb=mix(c.rgb,vec3(.98,1.,1.),smoothstep(.04,.22,e)*(1.-smoothstep(.18,.86,v)));
     c.a*=smoothstep(-.045,.012,e);
@@ -147,8 +155,8 @@ export function tripleInk(T,scene,height,tier,night){
   }
   function head(p,dir,k,col,scale=1){
     const heel=polar(p,dir,-.41*scale)
-    glow(mix(p,heel,.62),.29*scale,.61*k,col)
-    streak(p,heel,.118*scale,k,2,.118*scale,col)
+    glow(mix(p,heel,.62),.19*scale,.37*k,col)
+    streak(p,heel,.09*scale,k,2,.09*scale,col)
     streak(heel,p,.026,k,3,0,col)
   }
   function draw(pose,t,at){
@@ -170,7 +178,7 @@ export function tripleInk(T,scene,height,tier,night){
       head(front,dir,k,dyes[j],.83)
       const c=along(tip,dir,.58+j*.86,.06+.08*j)
       shade([c[0],foot[1],c[2]],1.35,k*.69)
-      iris(polar(c,dir,.19*u),dir,(.54+.39*j)*(.84+.16*u),k,j,t)
+      if(j!==1)iris(polar(c,dir,.19*u),dir,(.54+.39*j)*(.84+.16*u),k*.71,j,t)
     }
   }
   // 跟著實際箭頭開風口，沙塵在各支箭共用的路徑下方只畫一次。
@@ -186,22 +194,19 @@ export function tripleInk(T,scene,height,tier,night){
       c[1]=height(c[0],c[2])+.06
       return c
     }
-    for(let j=0;j<=6;j++){
-      const c=ground(j/6)
-      shade(c,1.57,k*.62)
-      glow(add(c,0,.12,0),.65+.17*Math.sin(j*8),.72*k,0xf3d1a6)
-      streak(add(c,0,.14,0),along(c,dir,.56+.2*Math.cos(j),.32+.2*Math.sin(j)),.086,.76*k,3,0,0xfad5a6)
+    // 一條沿地表取樣的塵帶，兩側與首尾皆歸零，避免直立貼片被地面截斷。
+    const nightDust=night?.()>0
+    for(let i=0;i<=6;i++)shade(ground(i/6),1.57,k*.62)
+    for(let j=-1;j<=1;j++){
+      const path=u=>along(ground(u),dir,0,.008*(j+1),.26*j+.11*Math.sin(7*u+j+a.age*7))
+      curve(path,j ? .49 : .85,k*(nightDust ? .18 : .29),12,0xeac799,true,20)
     }
-    for(let j=0;j<3;j++){
-      const dust=u=>along(ground(u),dir,0,.06+.29*u*u+.07*Math.sin(7*u+j),.29*(j-1)+.25*Math.sin(5*u+j+a.age*12))
-      ribbon(dust,.14,.74*k,0xffdda2)
-    }
-    for(let j=0;j<4;j++){
-      const d=.51+j*1.07
+    {
+      const d=1.55
       const t=Math.max(0,a.age-d/46)
       const drift=1-(1-sat(t/.36))**2
-      if(!a.i)iris(along(start,dir,d+.62*drift,.09),dir,(.91-.119*j)*(1+.16*drift),
-        sat((len-d+.36)*3)*sat((.36-t)/.19),j,t)
+      if(!a.i)iris(along(start,dir,d+.62*drift,.09),dir,.80*(1+.16*drift),
+        sat((len-d+.36)*3)*sat((.36-t)/.19)*.54,1,t)
     }
   }
   function fly(a,front,fade){
@@ -210,12 +215,12 @@ export function tripleInk(T,scene,height,tier,night){
     if(dist<.06)return
     const path=u=>{
       const l=u*Math.min(6.7,dist),p=mix(front.p,start,l/dist)
-      const phase=1.79*(d-l)+i*tau/3
-      const radius=.325*sat((dist-l)*2)*sat(.29+1.65*l)
+      const phase=.34*(d-l)+i*tau/3-.56
+      const radius=.54*sat((dist-l)*1.5)*sat(.23+.77*l)
       p[1]+=(a.axisY-p[1])*sat(l*1.9)
       return along(p,dir,0,.09+radius*Math.sin(phase),radius*Math.cos(phase))
     }
-    curve(path,.201,fade,9,i<<16,false,48,true)
+    curve(path,.088,fade,9,i<<16,false,48,true)
     if(!a.done)head(path(0),dir,1,col,1.34)
   }
   function star(p,dir,i,r,k){

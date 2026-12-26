@@ -119,15 +119,16 @@ export function rainInk(T,scene,height,tier,night){
       A=C;B=D
     }
   }
-  function arrow(p,x,y,z,k,planted=false){
-    const at=l=>add(p,l*x,l*y,l*z)
+  function arrow(p,x,y,z,k,planted=false,travel=4){
+    // 升空箭束從弓前長出，尾光最遠只到離弦點。
+    const at=l=>{l=Math.min(l,travel);return add(p,l*x,l*y,l*z)}
     const length=planted?1.03:1.62
     if(!planted){
-      streak(at(1.29),at(3.92),.154,k*.94,5,0)
+      if(travel>1.29)streak(at(1.29),at(3.92),.154,k*.94,5,0)
       glow(at(.27),.44,k*.58)
     }
     streak(at(planted?0:.26),at(length),planted?.041:.058,k,6)
-    streak(at(length-.38),at(length+.14),planted?.13:.167,k,8)
+    if(travel>length-.38)streak(at(length-.38),at(length+.14),planted?.13:.167,k,8)
     if(!planted)streak(p,at(.62),.231,k,7)
   }
   function crown(sky,r,t,k){
@@ -182,7 +183,7 @@ export function rainInk(T,scene,height,tier,night){
     if(t<.32){
       for(let j=-2;j<=2;j++){
         const l=t*(19+j*.92),dx=.56*x+.13*j*y,dz=.56*y-.13*j*x
-        arrow(add(pose.tip,dx*l,l,dz*l),-dx,-1,-dz,sat((.32-t)/.14))
+        arrow(add(pose.tip,dx*l,l,dz*l),-dx,-1,-dz,sat((.32-t)/.14),false,l)
       }
       for(let j=0;j<2;j++)swirl(pose.tip,.49+j*.13,.12,6*t+j*3,4.7,.75,sat(1-t/.32))
       glow(pose.tip,.97,sat(1-t/.27))

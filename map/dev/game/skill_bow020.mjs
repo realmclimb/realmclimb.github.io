@@ -31,7 +31,7 @@ export function archery(host){
     }
   }
   let hand,bow,cord,root,rest=0
-  function pose(actor,base,motion,time,dt=0){
+  function pose(actor,base,motion,time,dt=0,facing=host.P?.head){
     const next=actor.getObjectByName('trial-bow')
     if(root!==actor||bow!==next){
       root=actor;bow=next;hand=null
@@ -55,7 +55,7 @@ export function archery(host){
       if(motion.nock.length===3)a.rotateY((i-1)*.035)
     })
     cord?.(drawn?bow.worldToLocal(group.localToWorld(string.clone())):null,dt)
-    return {base,string:string.toArray(),tip:string.clone().addScaledVector(dir,ARROW).toArray(),
+    return {base,facing,string:string.toArray(),tip:string.clone().addScaledVector(dir,ARROW).toArray(),
       ends:[1,-1].map(i=>vec(bow,[0,.531*i,-.1945]).toArray())}
   }
   function hide(){arrows.forEach(a=>a.visible=false);cord?.(null,1)}
@@ -133,7 +133,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
     draw(dt){
       if(!begun||cut)return
       const base=S.move&&mark?mark:[r.x,r.g.position.y,r.y]
-      pose=this.posing?rig.pose(r.root,base,motion,act.time,dt):null
+      pose=this.posing?rig.pose(r.root,base,motion,act.time,dt,origin[2]):null
       shot.update(elapsed)
       rig.drain(dt)
     },
