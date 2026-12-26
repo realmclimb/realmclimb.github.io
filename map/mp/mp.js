@@ -106,7 +106,8 @@ const CORE = /^rc_(?:cid|name|look|grow)$/;
 const collectLS = () => { try { return collect(localStorage, k => { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } }); } catch (e) { return {}; } };
 function curPos() {
   /* 12-15 Astra #94 審查 P1：創角中主角站在出生點，不是任何角色的位置：存檔照用本機記著的（舊角色）位置 */
-  if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P; return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
+  if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P, r = P.rest; if (r) return { X: r.X, Y: r.Y, y: Math.round(r.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 };   /* 被瀑布沖落的途中：記潭裡的落點 */
+    return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
   try { const p = JSON.parse(ls.get(POS_KEY) || 'null'); if (p && Number.isFinite(p.X)) return p; } catch (e) {}
   return null;
 }
