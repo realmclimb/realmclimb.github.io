@@ -1,0 +1,117 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+import * as rules from './party_sync.mjs'
+
+const src=readFileSync(new URL('./mp.js',import.meta.url),'utf8')
+const block=src.slice(src.indexOf('const publishVitals='),src.indexOf('function onPeers(list)'))
+const H={P:{X:0,Y:0},partyYaw:0,partyRegion:()=> '山谷',CB:{hp:30.4,mp:17.6},partyStats:{maxHp:40,maxMp:20,weapon:'tw'}}
+function squad(count=3){
+  let now=100000
+  const all={}
+  for(const peer of 'abcdefg'){
+    const pr={pv20:rules.vitals(H)},remotes=new Map()
+    const room={peerId:peer,presence:patch=>Object.assign(pr,structuredClone(patch))}
+    const vm=runInNewContext(block+';({api:window.RC_PARTY,drop(){connected=false;ptOffline()},up(){connected=true},ptTick,partyPeers})',{
+      ...rules,reconcileParty:rules.reconcile,H,room,remotes,connected:true,window:{dispatchEvent(){}},
+      CustomEvent:class{},setInterval:()=>1,clearInterval(){},Date:{now:()=>now},myLv:()=>7,myName:()=>peer})
+    all[peer]={...vm,peer,pr,remotes}
+  }
+  function pump(ms=0){
+    now+=ms
+    for(let i=0;i<5;i++){
+      const live=Object.values(all).filter(c=>c.api.online)
+      const list=live.map(c=>({peer:c.peer,presence:structuredClone(c.pr)}))
+      for(const c of live){
+        c.remotes.clear()
+        for(const p of list)if(p.peer!==c.peer)c.remotes.set(p.peer,{...p.presence,peer:p.peer,name:p.peer,lastS:[40,0],lv:7,ns:1})
+        c.partyPeers(list)
+      }
+    }
+  }
+  pump()
+  for(const p of 'bcdef'.slice(0,count-1)){
+    assert.ok(all.a.api.invite(p).ok);pump()
+    assert.ok(all[p].api.accept('a'));pump()
+  }
+  function check(players,leader,members){
+    for(const p of players){
+      const s=all[p].api.state()
+      assert.equal(s.leader,leader,p)
+      assert.equal(s.members.map(m=>m.peer).join(''),members,p)
+    }
+  }
+  return {...all,pump,check}
+}
+test('隊長斷線後不搶回，60 秒內同 peer 歸隊',()=>{
+  const {a,b,pump,check}=squad()
+  a.drop();pump();check('bc','b','bac')
+  assert.equal(b.api.state().members[1].online,false)
+  pump(59999);a.up();pump();check('abc','b','bac')
+})
+test('同時少兩人、逾時釋位、遲回不復會',()=>{
+  const {a,b,c,pump,check}=squad(4)
+  a.drop();b.drop();pump();check('cd','c','cabd')
+  b.up();pump(2000);check('bcd','c','cabd')
+  pump(58000);check('bcd','c','cbd')
+  a.up();pump();assert.equal(a.api.state().id,'')
+  assert.equal(c.api.promote('a').ok,false)
+})
+test('六人含保留位、只有隊長可移交、移交後可踢人',()=>{
+  const {a,b,f,pump,check}=squad(6)
+  f.drop();pump()
+  assert.equal(a.api.invite('g').ok,false)
+  assert.equal(a.api.promote('f').ok,false)
+  assert.equal(b.api.promote('c').ok,false)
+  assert.ok(a.api.promote('b').ok);pump();check('abcde','b','bacdef')
+  b.api.kick('c');pump();check('abde','b','badef')
+})
+test('移交同時對方離隊，其他人保有隊籍',()=>{
+  const {a,b,pump,check}=squad()
+  a.api.promote('b');b.api.leave();pump();check('ac','a','ac')
+  a.api.leave();pump();check('c','c','c')
+})
+test('舊版無新欄位，隊長不同不互踢',()=>{
+  const {a,b,c,pump,check}=squad()
+  c.partyPeers=()=>{}
+  c.pr.pty={id:c.pr.pty.id,ld:'a'};delete c.pr.pv20;pump()
+  assert.equal(a.api.promote('c').ok,false)
+  a.api.promote('b');pump();check('ab','b','bac')
+  assert.equal(b.api.nearby().find(m=>m.peer==='c').hp,null)
+  assert.equal(a.api.state().members[2].dead,null)
+})
+test('兩個 API 同一份讀值、距離、鏡頭角與區名，損壞資料回傳未知',()=>{
+  const {a}=squad()
+  for(const r of [a.api.nearby()[0],a.api.state().members[1]]){
+    assert.deepEqual([r.lv,r.hp,r.maxHp,r.mp,r.maxMp,r.dead,r.weapon,r.dist,r.far,r.angle,r.region],
+      [7,31,40,17,20,false,'tw',40,false,Math.PI/2,'山谷'])
+  }
+  const r=rules.describe({...H,partyYaw:Math.PI/2},[1],41,0)
+  assert.equal(r.far,true);assert.equal(r.angle,0);assert.equal(r.hp,null)
+})
+test('只送變更、500ms 節流，最後狀態不漏',()=>{
+  const send=rules.publisher(),calls=[],host={...H,CB:{...H.CB}}
+  for(let t=0;t<=2000;t++){
+    if(t<980)host.CB.hp=t
+    send(host,{presence:p=>calls.push([t,p.pv20[0]])},t)
+  }
+  assert.deepEqual(calls,[[0,0],[500,500],[1000,979]])
+})
+test('重連先收到隊員快照時，等新隊長的名單',()=>{
+  const {a,c,pump,check}=squad()
+  a.drop();pump();a.up()
+  a.remotes.clear();a.remotes.set('c',c.pr)
+  a.partyPeers([{peer:'c',presence:c.pr}])
+  pump();check('abc','b','bac')
+})
+test('兩端先後失聯，名單下一位接任，原隊長最後回來',()=>{
+  const {a,b,pump,check}=squad(4)
+  a.drop();pump();b.drop();pump();check('cd','c','cbad')
+  b.up();pump();a.up();pump();check('abcd','c','cbad')
+})
+test('兩人隊只剩接任者，過期釋放舊隊長的位置但不解散',()=>{
+  const {a,b,pump,check}=squad(2)
+  a.drop();pump();pump(60001);check('b','b','b')
+  assert.ok(b.api.invite('c').ok)
+})
