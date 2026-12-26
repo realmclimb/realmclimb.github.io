@@ -1,4 +1,4 @@
-import {skillAudio} from './skill_sound020.mjs'
+import {skillAudio,skillMix} from './skill_sound020.mjs'
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import { staffSlow } from './staff_slow.mjs'
@@ -136,7 +136,8 @@ function rollEntry(c, action) {
 }
 export function createCaster(host, data) {
   const { T, P, CB } = host
-  const audio=host.recording && skillAudio(host.recording)
+  const mix=host.recording && skillMix(host.recording)
+  const audio=mix && skillAudio(mix.play,host.shareSound)
   const sound = audio ? undefined : (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
   let localOptions
@@ -212,6 +213,7 @@ export function createCaster(host, data) {
     place:(x,y)=>host.place?.(x,y)||false,
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir,pass)=>host.move?.(ds,dir,pass),
     cue(name, c, d) {
+      if(name==='chain')c.hasChain=true
       if(name!=='blink')audio?.(name,c,d)
       if(name==='blink'){
         if(P.X===d[0] && P.Y===d[1])return
@@ -348,7 +350,10 @@ export function createCaster(host, data) {
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); if(c.id==='gsSky')Q.t=c.t; advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,bows[c.id]?bowTime(c):Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
+    const before=c.hits
+    R.stepCast(c, dt, W)
+    if(c.id==='chainBolt'&&c.hits>before&&!c.hasChain)audio?.('miss',c)
+    if(c.id==='gsSky')Q.t=c.t; advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,bows[c.id]?bowTime(c):Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
     if(c.id==='twWhirl'){
       // 動作檔原地轉四圈，升降走既有的角色高度（連線封包也帶 CB.hop）。
       const [up,down]=c.S.air, u=(R.clipTime(c)-up)/(down-up)
@@ -382,7 +387,7 @@ export function createCaster(host, data) {
     if(armor&&(host.grade()<3||!armor.update(0,staffSlow.left))){armor.dispose();armor=null}
     if(grade!==host.grade()){fx.clearSunder?.();fx.clearWhirl?.()}
     if(live?.id==='twWhirl' && (CB.cast?.r20!==live || owner!==host.root()))CB.hop=0
-    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
+    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; audio?.('cancel',live); R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
     if(rig){
       const c=currentBow
       if(c&&owner!==host.root()){rig.dispose();rig=null;currentBow=null;pending=[]}
@@ -433,12 +438,13 @@ export function createCaster(host, data) {
       if(!c.t)W.cue('start',c)
       const angle=Math.round(Math.atan2(Math.sin(P.head-fromAngle),Math.cos(P.head-fromAngle))*1000)
       const pulse=angle?[n,angle]:n
+      audio?.('block',c)
       fx.cue('guardPulse',c,pulse,host.hero().position,host.hero().rotation.y)
       if(out)host.visual(c.id,c.cast,4,pulse)
     }
     return true
   }
-  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late(beforeShots=false) { late(beforeShots); flush() }, clip, contact,
+  return { guardHit, audio, mix, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late(beforeShots=false) { late(beforeShots); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt); if(drawAfterShots)drawBow()

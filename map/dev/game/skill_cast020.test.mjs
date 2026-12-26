@@ -1643,3 +1643,74 @@ test('弓箭｜正式順序先取弓尖再推進飛箭，坡上移動目標扣�
   }
 })
 
+
+test('鐵壁四下各一次，連鎖空放有聲且第一個目標不另播通用命中',async()=>{
+  const {attachGuard}=await import('./skill_cast020.mjs')
+  attachGuard(data,JSON.parse(readFileSync(new URL('../../c/gs_guard.json',import.meta.url))))
+  try{
+    const keys=[],recording=k=>keys.push(k)
+    const w=world('gs',{recording})
+    assert.ok(w.C.cast('gsGuard'))
+    for(let i=1;i<=4;i++){
+      run(w,.12)
+      assert.ok(w.C.guardHit(20,0,i))
+      assert.ok(w.C.guardHit(20,0,i))
+    }
+    run(w,1)
+    assert.deepEqual(keys,['heroBlock',...Array(4).fill('block/metal'),'counter'])
+    for(const empty of [true,false]){
+      keys.length=0
+      const a=world('st',{recording,enemies:()=>empty?[]:[a.foe],
+        hit(m,d,s,h){if(!a.C.audio('contact',h))keys.push('通用')},
+        hitPoint:()=>new T.Vector3(0,1,-2)})
+      assert.ok(a.C.cast('chainBolt'))
+      run(a,1)
+      assert.deepEqual(keys,[empty?'swing/staff/thrust':'hit/magic'])
+    }
+  }finally{attachGuard(data)}
+})
+
+test('27 招真實提示點：揮空、命中與早取消的聲音可通過旁聽白名單，合批重送不增減段數',async()=>{
+  const {skillMix}=await import('./skill_sound020.mjs')
+  const {attachGuard}=await import('./skill_cast020.mjs')
+  attachGuard(data,JSON.parse(readFileSync(new URL('../../c/gs_guard.json',import.meta.url))))
+  try{
+    for(const [id,S] of Object.entries(R.NEW))for(const mode of ['empty','hit','cancel']){
+      let f=0
+      const local=[],remote=[],sent=[],p={X:0,Y:0}
+      const mix=skillMix(k=>remote.push(k),()=>f)
+      const w=world(S.wp,{
+        recording:k=>local.push(k),
+        shareSound:(cast,key,v,r)=>sent.push([sent.length+1,cast,Math.round(f*1000/60),key,v,r]),
+        move(ds,dir){w.host.P.Y+=ds*Math.cos(dir)},
+        place(x,y){Object.assign(w.host.P,{X:x,Y:y});return true},
+        enemies:()=>mode==='empty'?[]:[w.foe],
+        hit(m,d,s,h,later){
+          if(!w.C.audio('contact',h)){
+            const play=()=>w.C.audio('impact',h,['hit',false,s.brk])
+            if(later)later(play);else play()
+          }
+          w.C.contact(m,1,h.id,h.back)
+        },
+        hitPoint:()=>new T.Vector3(0,1,-2)
+      })
+      w.foe.g=new T.Group()
+      w.foe.net={gen:1,id:0}
+      if(mode!=='empty')w.CB.target=w.foe
+      assert.ok(w.C.cast(id),id)
+      for(f=1;f<=235;f++){
+        if(mode==='cancel'&&f===3)w.CB.cast=null
+        if(S.hold&&f===Math.ceil(S.hold.full*60)+2)w.C.release()
+        run(w,1/60)
+        const now=Math.round(f*1000/60)
+        if(f%6===0)mix.read(p,sent,false,0,now)
+        mix.pump([p],p,now)
+      }
+      assert.deepEqual(remote,mode==='cancel'?[]:local,id+' '+mode)
+      if(mode!=='cancel')assert.ok(remote.length,id)
+      if(mode==='empty'&&id==='bowTriple')assert.equal(remote.length,3)
+      if(mode==='empty'&&id==='twFlurry')assert.equal(remote.length,6)
+      if(mode==='empty'&&id==='bowRain')assert.equal(remote.filter(k=>k==='arrow/hit/dirt').length,6)
+    }
+  }finally{attachGuard(data)}
+})

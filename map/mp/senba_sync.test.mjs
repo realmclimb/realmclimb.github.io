@@ -131,6 +131,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
           cb(on)
         }
       },
+      onPeers(cb){p.deliver=()=>cb(room.peers())},
       peers: () => clients.filter((o) => o !== p && o.online).map((o) => ({ peer: o.id, presence: structuredClone(o.presence) })),
       presence: (patch) => Object.assign(p.presence, structuredClone(patch)),
     }
@@ -1106,4 +1107,60 @@ test('舊招與普攻的擊退優先順序不變',t=>{
     a.game.skillHit(m,10,{kind:'blade',...o})
     assert.equal(m.cb.vx,v)
   }
+})
+
+test('084d6721 旁聽舊端略過音效欄位，照收命中，施放者不回音',async t=>{
+  enableStatus(t)
+  const {skillMix}=await import('../dev/game/skill_sound020.mjs')
+  const log=[]
+  globalThis.__cast20.mix=skillMix(k=>log.push(k))
+  const src='084d6721:map/mp/mobsync.mjs'
+  const opts={cwd:new URL('.',import.meta.url),encoding:'utf8'}
+  if(spawnSync('git',['--no-lazy-fetch','cat-file','-e',src],opts).status!==0)return t.skip('缺 084d6721')
+  const code=execFileSync('git',['show',src],opts)
+    .replaceAll(/from '(\.\/[^']+)'/g,(_,path)=>"from '"+new URL(path,import.meta.url).href+"'")
+  const {createMobSync:old}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+  const {a,b,tick,hp}=pair(t,[[500]],[true,true],old)
+  const start=structuredClone(a.presence.e72)
+  for(let n=0;n<20;n++){a.sync.sound(n+1,'bow/shot',.58,1);tick()}
+  assert.equal(a.presence.sound20.length,16)
+  assert.deepEqual(a.presence.e72,start)
+  a.MOBS[0].net.hit(10,1,0,0,1,0,false,0,1,0,0,15)
+  a.MOBS[0].cb.hp-=10
+  tick(5)
+  assert.deepEqual(hp(),[[490],[490]])
+  assert.equal(b.presence.sound20,undefined)
+  assert.deepEqual(log,[])
+})
+
+test('聲音獨立於畫面事件，單格只送一份，自己的快照不回放',async t=>{
+  enableStatus(t)
+  const {skillMix}=await import('../dev/game/skill_sound020.mjs')
+  const heard=[]
+  // pair 在同一個 JS 環境輪流推兩頁，只推進接收頁 a 的播放佇列。
+  const mix=skillMix(k=>heard.push(k))
+  globalThis.__cast20.mix={...mix,pump(players,...args){
+    if(players[0]?.id==='a')mix.pump(players,...args)
+  }}
+  t.mock.method(Date,'now',()=>Math.round(performance.now()))
+  const {a,b,tick}=pair(t,[[900]])
+  b.sync.sound(1,'bow/shot',.58,1)
+  b.sync.sound(1,'bow/shot',.58,1)
+  assert.equal(b.presence.sound20.length,1)
+  const read=t.mock.method(globalThis.__cast20.mix,'read')
+  a.deliver()
+  assert.equal(read.mock.callCount(),1,'不等下一輪野獸同步才讀')
+  a.deliver()
+  tick(4)
+  assert.deepEqual(heard,['bow/shot'])
+  b.sync.sound(2,'bow/shot',.58,1)
+  tick()
+  b.sync.sound(2,null)
+  tick(4)
+  assert.deepEqual(heard,['bow/shot'])
+  b.presence.s=[81,0]
+  a.presence.s=[81,0]
+  tick()
+  b.sync.sound(3,'bow/shot',.58,1)
+  assert.equal(b.presence.sound20.at(-1)[1],2)
 })
