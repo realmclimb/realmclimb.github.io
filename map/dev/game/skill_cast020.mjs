@@ -278,6 +278,8 @@ export function createCaster(host, data) {
   const ready = (id) => !!READY[id]
   function clip(id) {
     const acts = host.acts(), name = READY[id].clip
+    // 剛進場就換武器時，那把的動作包還在下載：先當作沒準備好，每格再看一次，不可以丟例外停掉主迴圈
+    if (!acts[name] && !(data.parts && data.clips?.[name])) return ''
     if (!acts[name]) for (const c of clipsOf(T, data, host.root(), host.hero(), host.sex(),name)) { const a = host.mixer().clipAction(c); a.setLoop(T.LoopOnce); a.clampWhenFinished = true; acts[c.name] = a }
     return acts[name] ? name : ''
   }
