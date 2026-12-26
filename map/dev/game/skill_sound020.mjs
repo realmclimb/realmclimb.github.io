@@ -25,6 +25,35 @@ export const events = {
   meteor:{mark:'cast/fire',land:'boom/strong/magic'},
   thousand_cranes:{open:'talent',launch:'arrow/fly',contact:'hit/magic',burst:'heroSlam'}
 }
+// 檔名、技能、實際事件、追加音量、限定段號（從零起）。舊聲照播，缺檔不派發附加層。
+// mark 是指定落點，land 是落地。箭雨只加強第一波，旋刃只加強起轉，格擋逐次觸發。
+export const accents = {
+  gs_sever:         ['gsSever','swing',.66],
+  gs_sky:           ['gsSky','land',.66],
+  gs_wave:          ['gsWave','shot',.66],
+  gs_guard_block:   ['gsGuard','block',.52],
+  gs_guard_counter: ['gsGuard','swing',.66],
+  tw_flurry_end:    ['twFlurry','swing',.66,5],
+  tw_sunder:        ['twSunder','swing',.58],
+  tw_back:          ['twBack','swing',.58],
+  bow_rain:         ['bowRain','land',.58,0],
+  bow_bind:         ['bowBind','contact',.58],
+  bow_eagle:        ['bowEagle','shot',.66],
+  st_meteor_fall:   ['meteor','mark',.58],
+  st_frost:         ['frostBloom','land',.58],
+  st_chain:         ['chainBolt','chain',.58],
+  thousand_cranes:  ['thousand_cranes','open',.66],
+  gs_sweep:         ['gsSweep','swing',.58],
+  gs_crag:          ['gsCrag','swing',.58],
+  gs_lunge:         ['gsLunge','swing',.58],
+  tw_whirl:         ['twWhirl','swing',.52,0],
+  bow_pierce:       ['bowPierce','shot',.58],
+  st_ice:           ['iceSpear','shot',.58],
+  st_thunder:       ['thunder','land',.52],
+  st_nova:          ['nova','swing',.58]
+}
+const extra = new Map(Object.entries(accents).map(([key,[id,event,vol,part]]) =>
+  [id+'/'+event,{key,vol,part}]))
 export function skillAudio(play,send){
   let firstChain
   const emit=(key,vol,rate,cast,beat)=>{
@@ -61,12 +90,17 @@ export function skillAudio(play,send){
       last[slot].mask|=1<<i
     }
     const soft=id==='twFlurry'&&i<5 || id==='bowTriple' || id==='bowRain'&&name==='land'
-    return emit(key,name==='contact'?.66:name==='block'?.52:soft?.58:.82,1,c.cast??c.hit?.cast,beat)
+    const serial=c.cast??c.hit?.cast
+    emit(key,name==='contact'?.66:name==='block'?.52:soft?.58:.82,1,serial,beat)
+    const layer=extra.get(id+'/'+name)
+    if(layer && globalThis.rcSkillFiles?.[layer.key] && (layer.part==null || layer.part===d))
+      emit(layer.key,layer.vol,1,serial,beat)
+    return true
   }
 }
 
 // 旁聽只認本表的短音效，不接受遠端指定任意錄音、音量或播放速率。
-const allowed=new Set(['beastHit','block/weapon',...Object.entries(events)
+const allowed=new Set([...Object.keys(accents),'beastHit','block/weapon',...Object.entries(events)
   .filter(([id])=>id!=='thousand_cranes').flatMap(([,v])=>Object.values(v).flat())])
 const levels=new Set([.52,.55,.58,.66,.82,.9,1,1.05])
 const rates=new Set([.9,1,1.04,1.08])
@@ -102,6 +136,7 @@ export function skillMix(recording,frame=()=>globalThis.document?.timeline?.curr
         continue
       }
       if(first||!(dist<range)||!allowed.has(key)||!levels.has(vol)||!rates.has(rate))continue
+      if(Object.hasOwn(accents,key) && (vol!==accents[key][2] || rate!==1 || !globalThis.rcSkillFiles?.[key]))continue
       // 房間會合併同一批更新，保留段間距。過期或時鐘異常時寧可略過。
       const age=now-at-(peer.offset||0)
       if(age>350||age< -100||pending.length>=96)continue
