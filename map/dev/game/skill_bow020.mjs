@@ -11,7 +11,25 @@ export function bowTime(c){
 export function archery(host){
   const {T,scene}=host, group=new T.Group(), arrows=[], forward=new T.Vector3(0,0,1)
   group.position.set(-600,0,550);group.scale.z=-1;scene.add(group)
-  const fx=layers.createBowFX(T,group,{tier:host.grade(),night:host.night,height:(x,y)=>host.height(x-600,550-y)})
+  const make=tier=>layers.createBowFX(T,group,{tier,night:host.night,height:(x,y)=>host.height(x-600,550-y)})
+  const tails=[]
+  let tier=host.grade(),fx=make(tier)
+  // 只在下一次起手換筆，搭箭與弓弦共用。上次已射出的箭、箭雨及定身各自播完。
+  function prepare(){
+    const next=host.grade()
+    if(next===tier)return
+    if(fx.lingering)tails.push(fx)
+    else fx.dispose()
+    tier=next
+    fx=make(tier)
+  }
+  function drain(dt){
+    for(let i=tails.length-1;i>=0;i--){
+      const old=tails[i]
+      old.update(dt,null)
+      if(!old.lingering){old.dispose();tails.splice(i,1)}
+    }
+  }
   let hand,bow,cord,root,rest=0
   function pose(actor,base,motion,time,dt=0){
     const next=actor.getObjectByName('trial-bow')
@@ -42,17 +60,20 @@ export function archery(host){
   }
   function hide(){arrows.forEach(a=>a.visible=false);cord?.(null,1)}
   function dispose(){
+    for(const old of tails)old.dispose()
+    tails.length=0
     hide();fx.dispose();group.removeFromParent?.();scene.remove(group)
     // 遠端可能從第二箭才入鏡。只釋放實際搭過的箭，跳過空索引。
     arrows.forEach(a=>a.traverse(o=>{o.geometry?.dispose();o.material?.dispose()}))
   }
-  return {fx,pose,hide,dispose,get live(){return fx.mesh.visible||arrows.some(a=>a.visible)}}
+  return {get fx(){return fx},prepare,drain,pose,hide,dispose,get live(){return tails.length>0||fx.mesh.visible||arrows.some(a=>a.visible)}}
 }
 
 export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
   const {T}=host,S=NEW[id],time=timing(id,{atkSpeed:1/k}),origin=[r.x,r.y,Math.PI-r.f]
   const rig=old?.rig||archery(host)
   old?.dispose(!!old.rig)
+  rig.prepare()
   const act=r.mix.clipAction(clip)
   let stopAt=0,elapsed=-1,pose,cut=false,begun=false,rows,mark,readOnce=false,held=S.hold?.max||0
   const expiry=S.cast*k+(S.hold?.max||0)+(S.delay||0)+(S.n-1)*time.gap+(S.shape.range||0)/(S.shape.speed||1)+2.5
@@ -114,6 +135,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
       const base=S.move&&mark?mark:[r.x,r.g.position.y,r.y]
       pose=this.posing?rig.pose(r.root,base,motion,act.time,dt):null
       shot.update(elapsed)
+      rig.drain(dt)
     },
     dispose(keep=false){
       if(r.cur===act){act.stop();r.cur=null}

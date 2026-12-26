@@ -897,6 +897,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     hit,
     update,
     mesh,
+    // 筆刷批次不一定用 mesh，依仍在播放的箭、落點和區域判斷。
+    get lingering(){return !!(areas.length || rain || shots.length || effects.length)},
     trim(key,n){if(key===serial)shots=shots.filter(a=>a.i<n)},
     interrupt(key) {
       if (key === undefined) areas.length = 0

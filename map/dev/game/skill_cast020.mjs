@@ -143,12 +143,21 @@ export function createCaster(host, data) {
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
   let out = null, flying = null
   let rig, currentBow, pending=[]
+  // 前一招的飛行物可能在下一招才命中，回送給當初出手的畫質批次。
+  const shotFX=new WeakMap(), tails=[]
+  function refresh(){
+    if(host.grade()===grade)return
+    if(fx.live)tails.push(fx)
+    else fx.dispose()
+    fx=make(createSkill020)
+    warm=''
+  }
   const point=()=>[P.X,host.hero().position.y,P.Y]
   function contact(m, grade, id, rear=false) {
     if(rear && live?.id==='twBack'){fx.backHit(live,m);grade|=4}
     if(flying && bows[flying.id]){
       const {hit,batch}=flying, i=flying.id==='bowRain'?flying.i-1:hit.i
-      rig.fx.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
+      shotFX.get(flying)?.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
       if(batch?.rows && m.net && batch.rows.length<16){
         const {time,S}=batch.c
         const when=time.at+(S.delay||0)+(flying.d||0)/(S.shape.speed||1)+(i||0)*time.gap
@@ -156,8 +165,9 @@ export function createCaster(host, data) {
       }
       return
     }
-    if(id==="gsWave")fx.waveContact?.(m)
-    if(id) fx.staffContact?.(id,m)
+    const targetFX=shotFX.get(flying)??fx
+    if(id==="gsWave")targetFX.waveContact?.(m)
+    if(id) targetFX.staffContact?.(id,m)
     const batch = flying ? flying.batch : out
     if (batch?.rows && m.net && batch.rows.length < 16)
       batch.rows.push([m.net.id, m.net.gen, grade, Math.round((flying ? batch.c.time.at + (batch.c.S.delay || 0) + (flying.d || 0) / (batch.c.S.shape.speed || 1) : batch.c.t) * 1000)])
@@ -202,6 +212,7 @@ export function createCaster(host, data) {
         d={x:P.X,y:P.Y}
         if(out)host.visual(c.id,c.cast,3,[Math.round(P.X*100),Math.round(P.Y*100)])
       }
+      if(name==='shot'||name==='mark')shotFX.set(d,bows[c.id]?rig.fx:fx)
       if(bows[c.id]){
         if(name==='shot'||name==='mark'){
           d.first=Math.max(0,c.t-c.time.at-(d.hit?.i||0)*c.time.gap)
@@ -280,8 +291,9 @@ export function createCaster(host, data) {
     if (CB.mp < S.mp) return host.say('魔力不足'), false
     if (host.draw(id)) return true
     if(!data.clips[READY[id].clip]){data.request?.(S.wp).catch(()=>{});return false}
-    fx=addLayer(fx,T,host.scene,localOptions,id)
     const name = clip(id); if (!name) return false
+    if(!bows[id])refresh()
+    fx=addLayer(fx,T,host.scene,localOptions,id)
     const rolling=CB.dodge?.kind==="roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
     P.head = host.aim(S.blink?.range || S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier),id); CB.gcd = R.GCD; CB.engagedT = 6
@@ -295,6 +307,7 @@ export function createCaster(host, data) {
     out = host.visual?.(id,c.cast,0,preview?[speed,Math.round(c.target.X*100),Math.round(c.target.Y*100)]:speed) ? { c, rows: [] } : null
     if(bows[id]){
       rig??=archery(host)
+      rig.prepare()
       currentBow=c
       rig.fx.start(id,c.cast,point())
     }
@@ -343,9 +356,15 @@ export function createCaster(host, data) {
         pending.length=0
         if(c&&c!==live){rig.hide();currentBow=null}
         rig.fx.update(gdt,currentBow?pose:null)
+        rig.drain(gdt)
       }
     }
-    if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
+    for(let i=tails.length-1;i>=0;i--){
+      const old=tails[i]
+      old.update(gdt,blades,host.hero().position,host.hero().rotation.y)
+      if(!old.live){old.dispose();tails.splice(i,1)}
+    }
+    if (!live && !fx.live) refresh() // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
     const hand = host.hand()
     // 每格最多預備一招，仍允許在模型剛出現的當格直接施放。
     if (!live && host.root() && host.acts()) {

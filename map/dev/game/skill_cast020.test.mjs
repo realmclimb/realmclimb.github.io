@@ -155,6 +155,46 @@ test('崩山斬：五檔的岩板都翻出草面（近處 0.9～1.4 公尺），
     assert.ok(arc > 0, `第 ${tier} 檔沒有大弧`); assert.ok(top > 0.9 && top < 1.7, `第 ${tier} 檔岩板最高 ${top.toFixed(2)}`)
   }
 })
+test('弓技切檔十次：當招保留，下一招立即換畫質，舊箭與定身播完釋放',()=>{
+  let grade=3, disposed=0
+  const w=world('bo',{grade:()=>grade})
+  w.host.hit=(m,d,s,h)=>w.C.contact(m,1,h.id)
+  const rings=()=>{
+    const list=[]
+    w.host.scene.traverse(o=>{if(o.geometry?.type==='TorusGeometry'&&o.isInstancedMesh)list.push(o.geometry)})
+    return list
+  }
+  for(let i=0;i<=10;i++){
+    Object.assign(w.CB,{skCd:{},gcd:0,mp:100})
+    assert.ok(w.C.cast('bowBind'))
+    const fx=w.C.bow.fx, ring=rings().at(-1)
+    assert.equal(ring.parameters.radialSegments,4+grade)
+    if(i===1)assert.equal(rings().length,2,"前一發定身還在，不能提前釋放")
+    ring.addEventListener('dispose',()=>disposed++)
+    run(w,.1)
+    grade=3-grade
+    run(w,.1)
+    assert.equal(w.C.bow.fx,fx)
+    assert.ok(rings().includes(ring))
+    run(w,1)
+    assert.equal(w.CB.cast,null)
+  }
+  run(w,6)
+  assert.equal(disposed,10)
+  assert.equal(rings().length,1)
+  for(const [hand,id] of [["gs","gsWave"],["tw","twCross"],["st","nova"]]){
+    const v=world(hand,{grade:()=>grade}), first=v.C.fx
+    grade=3-grade // 切檔和出招之間沒有閒置格
+    assert.ok(v.C.cast(id))
+    const current=v.C.fx
+    assert.notEqual(first,current,id)
+    grade=3-grade
+    run(v,.1)
+    assert.equal(v.C.fx,current,id)
+    run(v,5)
+    assert.ok(current.gone,id)
+  }
+})
 test('換畫質：還沒施放就先換好特效、載好石塊，第一招才不會缺岩板', () => {
   const w = world('gs'); let asked = 0, grade = 1; w.host.rocks = () => { asked++; return Promise.resolve([]) }; w.host.grade = () => grade
   const C = createCaster(w.host, data); C.late(); assert.equal(asked, 1); const first = C.fx
