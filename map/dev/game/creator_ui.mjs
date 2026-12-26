@@ -8,7 +8,7 @@ import { judgeName } from './name_rules.mjs'
 const sheet = document.createElement('link')
 sheet.rel = 'stylesheet'
 const assetPath = window.rcVersioned || ((s) => s)
-sheet.href = new URL(assetPath('./creator.css?v=a3655b7e0b'), import.meta.url).href
+sheet.href = new URL(assetPath('./creator.css?v=c2bb4a72ca'), import.meta.url).href
 export const styled = new Promise((ok) => { sheet.onload = sheet.onerror = () => ok(); setTimeout(ok, 6000) })
 document.head.append(sheet)
 
@@ -92,7 +92,7 @@ export function createCreator(root, host) {
   /* ---------- 固定的零件 ---------- */
   const el = {}
   const B = (k, text, p = {}) => (el[k] = H('button', { type: 'button', ...p }, text))
-  const seg = (k, label) => (el[k] = H('div', { class: 'seg', role: 'presentation' }, H('span', {}, label)))
+  const seg = (k, label) => (el[k] = H('div', { class: 'ccseg', role: 'presentation' }, H('span', {}, label)))
   el.view = H('section', { id: 'ccView', 'aria-label': '角色預覽。按左右鍵轉動，按加減鍵拉近', tabIndex: 0 },
     el.ttl = H('div', { class: 'ttl' }, H('small', {}, 'REALMCLIMB'), H('h1', {}, '創造你的角色'), el.world = H('div', { id: 'ccWorld', hidden: true }, H('span'), H('progress', { 'aria-label': '西門與郵路載入進度', max: 100 }))),
     el.tools = H('div', { class: 'tools', role: 'toolbar', 'aria-label': '整體' }, B('undo', '復原', { title: 'Ctrl＋Z' }), B('redo', '重做', { title: 'Ctrl＋Y' }), B('rand', '隨機', { id: 'ccRand' }), B('cmp', '比較', { 'aria-pressed': 'false' })),

@@ -19,8 +19,8 @@
 #ccUI .tools{position:absolute;right:22px;top:22px;display:flex;border:1px solid #c79a4e;border-radius:10px;background:#101d2e;overflow:hidden;box-shadow:0 6px 18px #0007}
 #ccUI .tools button{padding:8px 17px;font-size:15px;color:#ffe9bf}#ccUI .tools button+button{border-left:1px solid #ffffff1f}#ccUI .tools button:not(:disabled,[aria-pressed=true]):hover{background:#24344a}#ccUI .tools [aria-pressed=true]{background:linear-gradient(#ffe7ad,#e2a63f);color:#2b1b05;font-weight:700}
 #ccUI .bar{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);display:flex;gap:14px;white-space:nowrap}
-#ccUI .seg{display:flex;align-items:stretch;border:1px solid #c79a4e;border-radius:10px;background:#101d2e;overflow:hidden;box-shadow:0 6px 18px #0007}
-#ccUI .seg span{padding:7px 4px 7px 13px;color:#aab6c6;font-size:13.5px;align-self:center}#ccUI .seg button{padding:7px 12px;font-size:15px;color:var(--ink)}#ccUI .seg button:not([aria-checked=true]):hover{background:#24344a}#ccUI .seg [aria-checked=true]{background:linear-gradient(#ffe7ad,#e2a63f);color:#2b1b05;font-weight:700}
+#ccUI .ccseg{display:flex;align-items:stretch;border:1px solid #c79a4e;border-radius:10px;background:#101d2e;overflow:hidden;box-shadow:0 6px 18px #0007}
+#ccUI .ccseg span{padding:7px 4px 7px 13px;color:#aab6c6;font-size:13.5px;align-self:center}#ccUI .ccseg button{padding:7px 12px;font-size:15px;color:var(--ink)}#ccUI .ccseg button:not([aria-checked=true]):hover{background:#24344a}#ccUI .ccseg [aria-checked=true]{background:linear-gradient(#ffe7ad,#e2a63f);color:#2b1b05;font-weight:700}
 #ccUI .hint{position:absolute;left:0;right:0;bottom:11px;text-align:center;font-size:13.5px;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000;pointer-events:none}
 #ccUI #ccTag{position:absolute;transform:translate(-50%,-100%);padding:3px 13px;border-radius:7px;background:#101318;font:700 18px var(--ser);white-space:nowrap;pointer-events:none}
 #ccUI #ccPair{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;background:#121d2c;z-index:2}#ccUI #ccPair figure{position:relative;overflow:hidden}#ccUI #ccPair figure+figure{border-left:2px solid #c79a4e}
@@ -62,5 +62,8 @@
 #ccUI #ccPair>.no{position:absolute;left:25%;bottom:44px;transform:translateX(-50%);background:#101d2e}#ccUI.cmp :is(.bar,.hint){display:none}#ccUI.cmp :is(.ttl,.tools){z-index:3}
 #ccUI #ccSure{pointer-events:auto}
 #ccUI .cards .p.none{background:repeating-linear-gradient(45deg,#1b2c42 0 9px,#20344e 9px 18px)}
-#ccUI .two.slim button{padding:7px}#ccUI .seg div{display:flex}
+#ccUI .two.slim button{padding:7px}#ccUI .ccseg div{display:flex}
 @media(prefers-reduced-motion:reduce){#ccUI *{transition:none!important}}
+/* 連線狀態和音樂鈕原本在右上、右下，會壓到面板：創角時移到左下 */
+body.ccm:not(.ccReveal) #mpHud{top:auto!important;right:auto!important;left:62px!important;bottom:16px}body.ccm #mpHud .why{top:auto!important;bottom:calc(100% + 6px);right:auto!important;left:0}
+body.ccm:not(.ccReveal) #bMus{right:auto;left:12px;bottom:8px}

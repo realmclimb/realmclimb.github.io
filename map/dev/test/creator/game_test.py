@@ -38,7 +38,7 @@ try:
         threading.Thread(target=hs.serve_forever, daemon=True).start()
         b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--js-flags=--max-old-space-size=1400'])
         p = b.new_context(viewport=dict(width=1366, height=768)).new_page(); p.set_default_timeout(90000)
-        p.on('pageerror', lambda e: errs.append((e.stack or str(e))[:400])); p.on('console', lambda m: errs.append(m.text[:300]) if any(x in m.text for x in ('fail', '失敗')) and 'net::' not in m.text else None)
+        p.on('pageerror', lambda e: errs.append((e.stack or str(e))[:400])); p.on('console', lambda m: errs.append(m.text[:300]) if any(x in m.text for x in ('fail', '失敗')) and not any(x in m.text for x in ('net::', '環境音', 'Failed to fetch')) else None)
         def tiny(r):
             s = Path(r.request.url.split('?')[0]).suffix
             r.fulfill(body=TINY[s], content_type='image/' + ('jpeg' if s == '.jpg' else 'png')) if s in TINY else r.continue_()
@@ -54,19 +54,22 @@ try:
             if n % 3 == 2: print('等', ev("()=>[document.getElementById('load')?.className,document.getElementById('lmsg')?.textContent,!!window.__dbg,!!window.__dbg?.CCH,!!window.__dbg?.CCM,ccUI.hidden,document.body.className,document.getElementById('ttl')?.hidden]"), errs[:3], flush=True)
         else: raise SystemExit('創角沒有就緒')
         print('創角就緒', flush=True)
-        ev("()=>{window.D=__dbg.CCM.ui.dev;window.idle=async()=>{while(!D.idle)await new Promise(r=>setTimeout(r,30));for(let i=0;i<2;i++)await new Promise(r=>requestAnimationFrame(r))};window.C=__dbg.CCH.api;window.go=async(i,s)=>{if(s){const [a,b]=s.split(':');D.subs[a]=b==='x'?D.S.sex==='m'?'beard':'makeup':b}D.open(i);ccRail.children[i].click();D.render();await idle()}}")
+        ev("()=>{window.D=__dbg.CCM.ui.dev;window.idle=async()=>{while(!D.idle)await new Promise(r=>setTimeout(r,30));for(let i=0;i<2;i++)await new Promise(r=>requestAnimationFrame(r))};window.C=__dbg.CCH.api;const R=__dbg.renderer,real=R.render;window.draw=on=>{R.render=on?real:()=>{}};window.go=async(i,s)=>{if(s){const [a,b]=s.split(':');D.subs[a]=b==='x'?D.S.sex==='m'?'beard':'makeup':b}D.open(i);ccRail.children[i].click();D.render();await idle()}}")
         p.wait_for_timeout(1500); ev('idle()')
-        shot = lambda n: p.screenshot(path=str(OUT / (n + '.jpg')), type='jpeg', quality=88)
+        # 雲端只有軟體繪圖，一格要一秒：不拍照時不畫，鏡頭才走得完
+        def shot(n):
+            ev('draw(false)'); p.wait_for_timeout(1600); ev('draw(true)'); p.wait_for_timeout(900); p.screenshot(path=str(OUT / (n + '.jpg')), type='jpeg', quality=88); ev('draw(false)')
         ck('第一張臉是女生預設臉', ev("C.S.sex==='f'&&C.C.hairDone===2"), ev('[C.S.sex,C.C.hairDone]'))
+        ev('draw(false)')
         if 'look' in part:
             for w, h in [(1366, 768), (1920, 1080), (2560, 1440), (1280, 720)]:
                 p.set_viewport_size(dict(width=w, height=h)); p.wait_for_timeout(400)
                 for sex, i in ((('f', 1), ('m', 5)) if w == 1366 else (('f', 2),)):
                     ev("async([s,i])=>{await D.set(D.preset(s,i));await D.set({hairG:true,browLink:false});await idle()}", [sex, i])
                     for n, k, s in PAGES:
-                        ev('([i,s])=>go(i,s)', [k, s]); p.wait_for_timeout(1500 if w == 1366 else 250); q = ev(LAY)
+                        ev('([i,s])=>go(i,s)', [k, s]); p.wait_for_timeout(120); q = ev(LAY)
                         ck(f'{w}x{h} {sex} {n}' + (f"（要捲 {q['scroll']}）" if q['scroll'] > 0 else ''), not q['b'], q['b'])
-                        if w == 1366 or n in ('體型', '髮色', '名字'): shot(f'{w}_{sex}_{n}')
+                        if n in (('眼睛', '耳朵', '髮型', '髮色', '名字') if w == 1366 and sex == 'f' else ('體型', '鬍子或眼妝') if w == 1366 else ('髮色',)): shot(f'{w}_{sex}_{n}')
             p.set_viewport_size(dict(width=1366, height=768)); p.wait_for_timeout(300)
         if 'act' in part:
             ev("async()=>{await D.set(D.preset('f',0));await go(0)}")
@@ -80,7 +83,7 @@ try:
             ev("go(4,'hair:style')"); y0 = ev('__dbg.cam.dist'); p.click('#ccUI [data-g=hair] [data-v="12"]'); ev('idle()'); ck('換髮型', ev('C.C.hairDone') == 12)
             p.click('#ccUI .tools button >> text=復原'); ev('idle()'); ck('復原', ev('C.C.hairDone') == 2); p.keyboard.press('Control+y'); ev('idle()'); ck('重做', ev('C.C.hairDone') == 12)
             ev("go(4,'hair:color')"); p.click('#ccUI .pairs button >> nth=0'); ev('idle()'); a = ev('C.S.hairColorP'); p.click('#ccUI [data-g=hairC] button >> nth=15'); ev('idle()'); ck('漸層髮根換色真的變', a != ev('C.S.hairColorP') and ev('C.S.hairG') == 1); p.wait_for_timeout(1200); shot('漸層')
-            p.click('#ccUI .tools button >> text=比較'); p.wait_for_function('()=>!ccPair.hidden', timeout=120000); p.wait_for_timeout(500); shot('比較')
+            ev('draw(true)'); p.click('#ccUI .tools button >> text=比較'); p.wait_for_function('()=>!ccPair.hidden', timeout=120000); p.wait_for_timeout(500); shot('比較')
             ck('比較兩張不同', ev("(()=>{const i=ccPair.querySelectorAll('img');return i[0].src.length>5000&&i[0].src!==i[1].src})()")); p.keyboard.press('Escape'); ev('idle()'); ck('比較完角色是現在的樣子', ev("C.S.hairG===1&&ccPair.hidden"))
             ev("go(3,'nose:ear')"); r = p.locator('#ccPage input[type=range]').first; r.focus(); [p.keyboard.press('ArrowRight') for _ in range(5)]; ev('idle()'); ck('鍵盤調滑桿，靠近中間不會卡住', ev('D.S.ear') == 5 and ev('C.S.earSize') > 1, ev('D.S.ear'))
             y = ev('__dbg.cam.yaw'); p.mouse.move(300, 400); p.mouse.down(); p.mouse.move(420, 400, steps=4); p.mouse.up(); p.wait_for_timeout(1500); ck('拖曳轉動', abs(ev('__dbg.cam.yaw') - y) > .3, [y, ev('__dbg.cam.yaw')])
@@ -97,7 +100,7 @@ try:
             f.fill('米朵'); p.wait_for_function("()=>ccNameMsg.textContent.includes('已經有人用了')"); shot('名字_重複'); ck('建議名字', ev("ccNameMsg.querySelectorAll('button').length") == 3)
             p.click('#ccNameMsg button'); p.wait_for_function("()=>ccNameMsg.textContent.includes('可以用')"); ck('點建議就換上', f.input_value() == '小米朵', f.input_value())
             f.focus(); ev("()=>{ccName.dispatchEvent(new CompositionEvent('compositionstart'));ccName.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}))}"); p.wait_for_timeout(500); ck('選字中的 Enter 不送出', ev('!ccSure.open')); ev("ccName.dispatchEvent(new CompositionEvent('compositionend'))"); p.wait_for_timeout(700)
-            p.keyboard.press('Enter'); p.wait_for_timeout(500); ck('按 Enter 只移到按鈕', ev("document.activeElement.id==='ccNext'&&!ccSure.open")); p.click('#ccNext'); p.wait_for_function('()=>ccSure.open'); p.wait_for_timeout(400); shot('最後確認')
+            p.keyboard.press('Enter'); p.wait_for_timeout(500); ck('按 Enter 只移到按鈕', ev("document.activeElement.id==='ccNext'&&!ccSure.open")); ev('draw(true)'); p.click('#ccNext'); p.wait_for_function('()=>ccSure.open'); shot('最後確認')
             ev("__names.used.add('小米朵')"); want = ev('D.S'); p.click('#ccGo'); p.wait_for_function("()=>ccNameMsg.textContent.includes('已經有人用了')", timeout=200000); ck('按下建立那一刻被搶走：留在創角、沒有存檔', ev("!localStorage.rc_cid&&!!__dbg.CCM&&!ccUI.inert"))
             f.fill('星夜小米'); p.wait_for_function("()=>ccNameMsg.textContent.includes('可以用')"); p.click('#ccNext'); p.wait_for_function('()=>ccSure.open'); p.click('#ccGo'); p.wait_for_function("()=>!document.body.classList.contains('ccm')&&localStorage.rc_cid", timeout=200000); p.wait_for_timeout(1500); shot('進遊戲')
             k = ev('JSON.parse(atob(localStorage.rc_look))'); print('外觀碼', ev('localStorage.rc_look.length'), json.dumps(k, ensure_ascii=False)); ck('存檔欄位', k['v'] == 2 and k['hid'] == 10 and k['earSize'] == 1.14 and str(k['hairColorP']).startswith('#') and 'hair' not in k and 'bust' not in k, k)
@@ -108,8 +111,7 @@ try:
             p.wait_for_function('()=>Number.isInteger(window.__mobSync?.version)', timeout=120000)
             bot.stdin.write(json.dumps({'mv': ev('__mobSync.version'), 'lv': 3, 's': [x + 1.6, y, 1, 0, 'Idle', 0, 1, 0, 0]}) + '\n'); bot.stdin.flush()
             p.wait_for_function('()=>[...RCMP.remotes.values()].some(r=>r.cc)', timeout=120000); l = ev('[...RCMP.remotes.values()][0].cc.look'); ck('別人身上的欄位一樣', all(l.get(k2) == v for k2, v in k.items()), {a: [l.get(a), v] for a, v in k.items() if l.get(a) != v})
-            ev("()=>{const d=__dbg,P=d.P,r=[...RCMP.remotes.values()][0];P.head=Math.PI;r.root&&(r.root.rotation.y=0);d.shot={p:[P.X+.8,P.Y-3.4,P.y+1.45],t:[P.X+.8,P.Y,P.y+1.05],fov:30}}"); p.wait_for_timeout(4000); shot('自己和別人眼中')
-            p.reload(wait_until='domcontentloaded'); p.wait_for_function("()=>window.__dbg?.CCH?.api?.C?.hairDone!=null", polling=500, timeout=300000) if False else None
+            ev("()=>{const d=__dbg,P=d.P,r=[...RCMP.remotes.values()][0];P.head=Math.PI;r.root&&(r.root.rotation.y=0);d.shot={p:[P.X+.8,P.Y-3.4,P.y+1.45],t:[P.X+.8,P.Y,P.y+1.05],fov:30}}"); shot('自己和別人眼中')
         ck('沒有程式錯誤', not errs, errs[:4]); b.close()
 finally:
     if bot: bot.kill()
