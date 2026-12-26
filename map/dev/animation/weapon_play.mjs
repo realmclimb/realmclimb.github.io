@@ -368,7 +368,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const outer = [0, 1].map(() => ({ x: V(), v: V() })), DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, 0.58, TWIN.tip].map((z) => V().set(0, 0, z)), EASY = 0.014
   function spread(busy, dt) {
     chest.updateWorldMatrix(true, true)
-    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + (old==="up:TW_FLOW" ? 0.066 : twinEntry(old) ? .084 : old === 'draw' ? 0.066 : 0.03) + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
+    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + (old==="up:TW_FLOW" ? 0.066 : twinEntry(old) ? .084 : old === 'draw' ? 0.084 : 0.03) + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
     const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
     if (busy !== true) for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { const lo = bones[s + 'Foot'].getWorldPosition(V()); L.push([lo, bones[s + 'ToeBase'].getWorldPosition(V()).sub(lo).multiplyScalar(1.4), 0.09 + TWIN.half, true]) }      // 跑步中拔收：往後踢起的靴子
     L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : /TW_|Slice_Diagonal/.test(old) ? 0.06 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
@@ -396,10 +396,22 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           }
           if (!moved) break
         }
+        if (/Dodge/.test(old)) { // 翻滾時手伸向地面，刀尖會插進土裡：整條手臂連刀往外抬，離地還有一截就先慢慢抬
+          let root = bones.Hips
+          while (root.parent && !root.parent.isScene) root = root.parent
+          const floor = root.matrixWorld.elements[13] + 0.045 * size - S.y
+          for (let k = 0; k < 4; k++) {
+            const p = base.map((b) => b.clone().applyQuaternion(sum)).reduce((a, b) => (b.y < a.y ? b : a)), long = p.length(), x = (floor - p.y) / (0.05 * size)
+            const goal = Math.min(0.2 * long, x < -5 ? p.y : p.y + 0.05 * size * Math.log1p(Math.exp(x)))
+            if (goal - p.y < 1e-3) break
+            const out = V().set(p.x, 0, p.z).addScaledVector(V().set(way.x, 0, way.z), 0.4 * long), turn = V().crossVectors(p, out).normalize()
+            sum.premultiply(turnBy(turn.multiplyScalar(Math.acos(T.MathUtils.clamp(-goal / long, -1, 1)) - Math.acos(T.MathUtils.clamp(-p.y / long, -1, 1))), q1))
+          }
+        }
         vec(sum, want).clampLength(0, 0.9).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
       }
       // 臨界阻尼：出招時跟得快，平時慢慢收回
-      const w = busy ? (old==="up:TW_FLOW"?160:twinEntry(old)?185:/TURN|^draw$/.test(old) ? 115 : 75) : twinEntry(old)?75:16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
+      const w = busy ? (old==="up:TW_FLOW"?160:twinEntry(old)?185:old === 'draw' ? 170 : /TURN/.test(old) ? 115 : 75) : twinEntry(old)?75:16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
       o.v.addScaledVector(c, -w).multiplyScalar(f)
       o.x.copy(want).add(e.add(c).multiplyScalar(f))
       if (o.x.lengthSq() < 1e-8) return
