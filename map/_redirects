@@ -13,6 +13,8 @@
 /js/sb/vendor/rcv-:hash~* /js/sb/vendor/:splat 200
 /cc/rcv-:hash~* /cc/:splat 200
 /cc/f1/rcv-:hash~* /cc/f1/:splat 200
+/cc/hd/rcv-:hash~* /cc/hd/:splat 200
+/cc/cards/rcv-:hash~* /cc/cards/:splat 200
 /ui/rcv-:hash~* /ui/:splat 200
 /fonts/rcv-:hash~* /fonts/:splat 200
 /m/rcv-:hash~* /m/:splat 200
