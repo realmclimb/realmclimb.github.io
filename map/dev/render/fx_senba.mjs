@@ -394,6 +394,8 @@ export function letterFlock(T,scene,C,view=null){
   const folds=[0xbcbac7,0x808295,0x615971,0x322942].map(c=>new T.Color(c))
   // 只留落點、落地高度和時刻。不保留怪物、施法狀態或命中回呼。
   let tail=null
+  // 每一輪開始時決定用哪一版。遠端晚到也照樣用新版；模型還沒載好就整輪用舊版，中途不跳換。
+  let round=null,plain=false
   function paint(p,yaw,s,t,dt,day){
     ink.begin(p,t,dt,day>.5)
     ink.rite(p,t,C.dur)
@@ -440,7 +442,9 @@ export function letterFlock(T,scene,C,view=null){
     count=0
     const want=view?.grade?.()??0
     if(ink&&want!==level){ink.dispose();ink=null}
-    if(!ink&&want>=3&&senbaKit(T)&&(s==null&&pre!=null||s&&s.t<.1)){ink=createSenba(T,scene,{tier:want,camera:view.camera,height:view.height});level=want}
+    const kit=want>=3&&senbaKit(T)
+    if(s&&s!==round){round=s;plain=!ink&&!kit}else if(!s)round=null
+    if(!ink&&kit&&(s?!plain:pre!=null)){ink=createSenba(T,scene,{tier:want,camera:view.camera,height:view.height});level=want}
     const t=s?.t??pre
     if(s&&s.t>=C.dur&&dt>0&&!tail){
       const q=s.cranes.find(k=>k?.landed&&k.burst&&k.t+C.fly>=C.dur-.61)
