@@ -455,6 +455,8 @@ const limitSky=wristLimit(T,19.3)
   }
   const GRIP_SPIN = (31 * Math.PI) / 180
   const recorded = arms.map(Q), goalArm = arms.map(Q)
+  const GRIPL = V().set(0.046, 0.084, -0.017)
+  let cup = 0
   // 敏捷高的人出招較快，單格上限要等比放寬，不然第一刀到了命中格劍還在後面追。0.8545＝攻速 1 時這段的播放速度
   let paceId = '', paceAt = 0, hurry = 1
   function quicken(id, time, dt) {
@@ -649,6 +651,12 @@ const limitSky=wristLimit(T,19.3)
       mat.decompose(g.o.position, g.o.quaternion, V())
       g.o.updateMatrixWorld(true)
     })
+    // 片段自帶手臂的招式（男角破空巨刃）：左掌已經在柄上時手指要扣緊，不要搭著
+    if (!key && p === 1 && gear[0].on === 'R') {
+      const o = gear[0].o, size = arms[3].matrixWorld.getMaxScaleOnAxis(), at = V().copy(GRIPL).applyMatrix4(arms[3].matrixWorld).applyMatrix4(M().copy(o.matrixWorld).invert())
+      cup = T.MathUtils.clamp(cup + (Math.hypot(at.x, at.y) * o.matrixWorld.getMaxScaleOnAxis() < 0.03 * size ? dt / 0.07 : -dt / 0.05), 0, 1)
+      close[0] = Math.max(close[0], cup * cup * (3 - 2 * cup))
+    } else cup = close[0]
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }

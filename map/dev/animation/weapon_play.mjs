@@ -67,6 +67,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
   const touch = holding(T, clip, arms, chest, gear, bones) // 劍盾、弓、法杖的接觸，見 weapon_hold.mjs
+  const clean = []
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍（有 pivot 段的武器）
   const pair = !!ranges.pivot
@@ -446,6 +447,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (reachBack && key === 'draw') u = reachBack(u)
     const id = key || (p ? 'up' : 'dn') + n
     const pace = twin && action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
+    if (clip.both && touch) touch.clean = key ? null : arms.map((b, j) => (clean[j] ??= Q()).copy(b.quaternion))
     // 法杖施法片段自帶手臂動作，收招到翻滾間可能先經過一格待機。
     // 只在這段時間記住施法，避免改到平時起滾。
     if (clip.both) spellExit = id.startsWith('upST_') ? .08 : Math.max(0, spellExit - dt)
@@ -637,8 +639,10 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     })
     const away = p < before_
     before_ = p
+    if (touch) touch.cast = p === 1 && !!clip.both && /^ST_(METEOR|CHAIN|ICE|NOVA)$/.test(n)
+    if (touch) touch.loose = p === 1 && /^ST_/.test(n)
     if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(touch.raw ? touch.raw[j] : bone.quaternion))
-    if (clip.sex === 'm') {
+    if (clip.sex === 'm' || clip.both) {
       // 法杖左手是最後才扣上杖身的，扣的那一格也要守住同一個上限，差的下一格補上。
       if (clip.both && !fresh && p === 1) {
         if (staffLink && age <= .18) staffWrist(arms[3].quaternion, 1)
@@ -649,6 +653,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       }
       for (let j = 0; j < arms.length; j++) recorded[j].copy(arms[j].quaternion)
     }
+    if (clip.both && touch && p === 1) { arms[0].updateWorldMatrix(false, true); touch.loosen(close) }
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }

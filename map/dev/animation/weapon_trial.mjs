@@ -37,11 +37,12 @@ function* hands(T, root, bones, sex, kind, body) {
         open.push(position.array[a], normal.array[a])
       }
     }
-    yield* hand.curl(radius, kind === 'gs' && !!j)
+    const wrap = (kind === 'gs' && !!j) || kind === 'st' // 拇指繞過柄扣住，不豎著
+    yield* hand.curl(radius, wrap)
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    const angles = slantOf(SLANT[kind]), solve = function* (a) { yield* hand.curl(radius, kind === 'gs' && !!j, a, kind === 'tw'); return take() }
+    const angles = slantOf(SLANT[kind]), solve = function* (a) { yield* hand.curl(radius, wrap, a, kind === 'tw'); return take() }
     const slanted = angles ? yield* solve(angles[0]) : closed, steep = angles && angles[1] > angles[0] ? yield* solve(angles[1]) : slanted
     let last = NaN,
       tilt = NaN

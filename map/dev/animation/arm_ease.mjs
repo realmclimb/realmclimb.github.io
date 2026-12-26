@@ -1,9 +1,10 @@
 // 手臂收斂：手腕折、前臂擰、手肘翻都超過人能做到的範圍時，把它收回來，手上那一點留在原位。
 // 沒有超過就完全不動，命中前後的姿勢不受影響。右手先鏡射成左手再算，兩邊共用同一組角度。
 const DEG = Math.PI / 180
-const WRIST = 45 * DEG, TWIST = 108 * DEG, HINGE = 34 * DEG, ELBOW = 72 * DEG, STEP = 32 * DEG
+const HINGE = 34 * DEG, ELBOW = 72 * DEG, STEP = 32 * DEG
 
-export function armEase(T, [arm, fore, hand], right) {
+export function armEase(T, [arm, fore, hand], right, wristMost = 45, twistMost = 108) {
+  const WRIST = wristMost * DEG, TWIST = twistMost * DEG
   const Q = () => new T.Quaternion(), V = () => new T.Vector3()
   const up = V().set(0, 1, 0), dir = V(), swing = Q(), roll = Q(), q = Q(), par = Q(), turn = Q()
   const S = V(), E = V(), H = V(), P = V(), A = V(), B = V(), n = V(), e = V(), near = V()
@@ -54,33 +55,37 @@ export function armEase(T, [arm, fore, hand], right) {
     return true
   }
   // push：只在伸手搭弦時給，回傳手要離開身體多少；沒給就只記錄、不介入
-  function play(dt, grip, push) {
+  // free：手已經放開武器，不必守住握點，只把擰過頭的部分收回來
+  function play(dt, grip, push, free = 0) {
     const f = split(fore), h = split(hand), sum = f.roll + h.roll
     total = known ? total + wrap(sum - total) : wrap(sum) // 接著上一格算，過了 180 度也不跳到另一側
-    const over = total - T.MathUtils.clamp(total, -TWIST, TWIST)
-    const out = push?.(), hit = push && (out.length() > 0.002 || over || h.bend > WRIST || (f.bend > 25 * DEG && Math.abs(wrap(f.way - HINGE)) > ELBOW))
+    const most = free ? free * DEG : TWIST, over = total - T.MathUtils.clamp(total, -most, most)
+    const out = push?.(), hit = free ? over && known : push && (out.length() > 0.002 || over || h.bend > WRIST || (f.bend > 25 * DEG && Math.abs(wrap(f.way - HINGE)) > ELBOW))
     if (hit && known) {
       busy = true
-      near.copy(grip).applyMatrix4(hand.matrixWorld).add(out)
+      near.copy(grip).applyMatrix4(hand.matrixWorld)
+      if (out) near.add(out)
       f.roll -= over * 0.5
       h.roll -= over * 0.5
       h.bend = Math.min(h.bend, WRIST)
       join(fore, f)
       join(hand, h)
       fore.updateWorldMatrix(false, true)
-      hold(grip, near)
-      if (elbow()) hold(grip, near)
-      if (push().length() > 0.002) hold(grip, near.add(out))
+      if (!free) {
+        hold(grip, near)
+        if (elbow()) hold(grip, near)
+        if (push().length() > 0.002) hold(grip, near.add(out))
+      }
     }
     const used = busy
     if (busy) {
-      const most = STEP * dt * 60
+      const step = STEP * dt * 60
       let late = false
       ;[arm, fore, hand].forEach((b, j) => {
         const d = b.quaternion.angleTo(last[j])
-        if (d <= most) return
+        if (d <= step) return
         late = true
-        b.quaternion.slerp(last[j], 1 - most / d)
+        b.quaternion.slerp(last[j], 1 - step / d)
       })
       arm.updateWorldMatrix(false, true)
       if (!hit && !late) busy = false
