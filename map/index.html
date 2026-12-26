@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="b2636e33e4f5">
-<meta name="rc-published" content="1798300425292">
+<meta name="rc-build" content="29707c5b7242">
+<meta name="rc-published" content="1798300575897">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -9613,7 +9613,7 @@ function fallRide(dt){
  }
  P.y=Math.max(F.y,gridH(P.X,P.Y),P.y-36*dt)
  if(d-m>.3&&(pool-gridH(P.X,P.Y)<2||solidHit(P.X,P.Y,pool-SW_D))){if(F.y<=pool-.3)F.v=3;return true}
- if(P.y<=pool-.3){F.on=false;P.rest=null;P.y=pool-SW_D;P.vy=0;P.swim=P.onG=true;splash(P.X,P.Y,pool,1)}
+ if(P.y<=pool-.3){F.on=false;P.rest=null;P.vy=0;P.swim=P.onG=true;splash(P.X,P.Y,pool,1)}   // 入水後的沉身交給游泳自己慢慢調，不一格沉下去
  return true
 }
 const BACKMAX=.28   // 按著前進時，陷住被推出、沿來路退，一共最多往後這麼多公尺；用完就在站得穩的地方停住
