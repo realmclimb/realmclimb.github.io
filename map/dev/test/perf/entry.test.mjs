@@ -163,22 +163,6 @@ test('新角一開始就登記橋、植被與九款人物的實際二進位檔�
   }
 })
 
-test('創角用同份進度，含快取。下載結束仍等場景組裝後才顯示完成',()=>{
-  const label={},bar={},box={hidden:true,firstElementChild:label,querySelector:()=>bar}
-  const update=new Function('ccEl','arrivalMeter','prepared','clearInterval',
-    section(' let worldTimer',' finishArrival=async')+';return creatorProgress')
-  let done=false,stopped=false
-  const snap={total:1e7,downloaded:2e6,cached:1e6,percent:30}
-  const tick=update(()=>box,{snapshot:()=>snap},()=>done,()=>{stopped=true})
-  tick()
-  assert.equal(box.hidden,false)
-  assert.match(label.textContent,/30%.*3\.0 MB/)
-  snap.percent=100
-  tick()
-  assert.equal(bar.value,99)
-  assert.equal(stopped,false)
-  done=true
-  tick()
-  assert.equal(bar.value,100)
-  assert.equal(stopped,true)
+test('創角畫面不顯示載入訊息',()=>{
+  assert.doesNotMatch(read('index.html')+read('dev/game/creator_ui.mjs'),/西門與郵路|ccWorld/)
 })

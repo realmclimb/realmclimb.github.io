@@ -20,11 +20,6 @@ INIT = """(()=>{
  const m=window.test199={progress:[]}, now=()=>Math.round(performance.now())
  let last
  const timer=setInterval(()=>{
-   const box=document.getElementById('ccWorld')
-   if(box&&!box.hidden&&!m.ccGo&&m.creator){
-     const steps=m.worldSteps??=[],value=box.querySelector('progress').value
-     if(steps.at(-1)?.[1]!==value)steps.push([now(),value])
-   }
    const l=document.getElementById('load')
    if(l&&!l.classList.contains('out')){
      const t=['lmsg','lstats'].map(k=>document.getElementById(k)?.textContent).join(' ')
@@ -81,7 +76,6 @@ def run(ctx, port, case, out):
     p.click('#ccRail button:last-child')   # 名字在最後一頁
     p.fill('#ccName','艾柏旅人')
     if os.getenv('CHECK_CREATOR'):
-        p.wait_for_function('test199.worldSteps?.length>=2',timeout=30000)
         p.screenshot(path=str(out/(case+'-creator.jpg')),quality=92)
         assert p.input_value('#ccName')=='艾柏旅人'
         p.click('#ccUI [data-g=mood] [data-v=dusk]')

@@ -8,7 +8,7 @@ import { judgeName } from './name_rules.mjs'
 const sheet = document.createElement('link')
 sheet.rel = 'stylesheet'
 const assetPath = window.rcVersioned || ((s) => s)
-sheet.href = new URL(assetPath('./creator.css?v=94e0807ad8'), import.meta.url).href
+sheet.href = new URL(assetPath('./creator.css?v=e36c0624e8'), import.meta.url).href
 export const styled = new Promise((ok) => { sheet.onload = sheet.onerror = () => ok(); setTimeout(ok, 6000) })
 document.head.append(sheet)
 
@@ -75,11 +75,25 @@ export function fromLook(L, pal) {
 }
 const FEEL = { calm: () => ({}), smile: (s) => ({ mouth: s.mouth === 3 ? 7 : 3, browY: .55, eyeSize: s.eyeSize * .96 }), angry: (s) => ({ mouth: 8, browTilt: .36, browY: -.55, eyeTilt: s.eyeTilt + .35, eyeSize: s.eyeSize * .94 }) }
 
-// 各部位的鏡頭：距離、離鼻尖多高、轉多少、俯角
-const SHOT = { full: [4.9, null, .22, .05], face: [1.62, .05, .16, .03], eyes: [1.18, .085, .08, .02], mouth: [1.12, -.005, .2, .02], ear: [1.25, .05, 1.02, .04], hair: [1.95, .09, .5, .1], skin: [2.3, -.1, .2, .04] }
+// 各部位的鏡頭：看的範圍（全身、頭、頭到胸口）、轉多少、俯角。距離不寫死，由 frame() 依身高、頭的大小、髮型算
+const SHOT = { full: ['body', .22, .05], face: ['head', .16, .03], eyes: ['head', .08, .02], mouth: ['head', .2, .02], ear: ['head', 1.02, .04], hair: ['head', .5, .1], skin: ['bust', .2, .04] }
 export const FOV = 27
+const TAN = Math.tan(FOV * Math.PI / 360), MARGIN = { top: .08, bottom: .15, side: .07 }   // 下面多留：工具列在那裡
 
-/* host：cc（CCH）、THREE、light(名稱)、snap()＝下一格畫好後的畫布、head()＝鼻尖與頭頂離地高度、screen(離地高度)＝畫面位置、enter()＝正式建立角色、
+/* 剛好裝得下的鏡頭：dots＝[離身體中軸多遠, 離地多高]，水平用中軸半徑，所以轉到哪一面都不會切到，轉的時候距離也不會變。
+   aspect＝角色這一側的寬高比。回傳 {d, y}：距離、鏡頭看的高度 */
+export function frame(dots, aspect, m = MARGIN) {
+  const tx = TAN * aspect * (1 - 2 * m.side), up = TAN * (1 - 2 * m.top), dn = TAN * (1 - 2 * m.bottom), side = Math.hypot(1, 1 / tx)
+  let wide = 0, lo = Infinity, hi = -Infinity
+  for (const [r, y] of dots) { wide = Math.max(wide, r * side); lo = Math.min(lo, y); hi = Math.max(hi, y) }
+  // 最靠近鏡頭的那一面看起來最大：上緣、下緣各要多遠，取兩邊一樣遠的高度
+  const need = (y) => { let a = 0, b = 0; for (const [r, h] of dots) { a = Math.max(a, r + (h - y) / up); b = Math.max(b, r + (y - h) / dn) } return [a, b] }
+  for (let i = 0; i < 24; i++) { const y = (lo + hi) / 2, [a, b] = need(y); if (a > b) lo = y; else hi = y }
+  const y = (lo + hi) / 2
+  return { d: Math.max(wide, ...need(y)), y }
+}
+
+/* host：cc（CCH）、THREE、light(名稱)、snap()＝下一格畫好後的畫布、shape()＝目前頭、臉、頭髮的外形取樣（[離中軸, 離地]）與頭頂高度、screen(離地高度)＝畫面位置、enter()＝正式建立角色、
    checkName(名字, 備選) → {state:'free'|'taken'|'reserved'|'off', free:[…]} */
 export function createCreator(root, host) {
   const { cc, THREE } = host, api = cc.api, pal = cc.pal, mix = mixer(THREE, pal)
@@ -97,7 +111,7 @@ export function createCreator(root, host) {
   const B = (k, text, p = {}) => (el[k] = H('button', { type: 'button', ...p }, text))
   const seg = (k, label) => (el[k] = H('div', { class: 'ccseg', role: 'presentation' }, H('span', {}, label)))
   el.view = H('section', { id: 'ccView', 'aria-label': '角色預覽。按左右鍵轉動，按加減鍵拉近', tabIndex: 0 },
-    el.ttl = H('div', { class: 'ttl' }, H('small', {}, 'REALMCLIMB'), H('h1', {}, '創造你的角色'), el.world = H('div', { id: 'ccWorld', hidden: true }, H('span'), H('progress', { 'aria-label': '西門與郵路載入進度', max: 100 }))),
+    el.ttl = H('div', { class: 'ttl' }, H('small', {}, 'REALMCLIMB'), H('h1', {}, '創造你的角色')),
     el.tools = H('div', { class: 'tools', role: 'toolbar', 'aria-label': '整體' }, B('undo', '復原', { title: 'Ctrl＋Z' }), B('redo', '重做', { title: 'Ctrl＋Y' }), B('rand', '隨機', { id: 'ccRand' }), B('cmp', '比較', { 'aria-pressed': 'false' })),
     el.tag = H('div', { id: 'ccTag', hidden: true }),
     el.pair = H('div', { id: 'ccPair', hidden: true }, H('figure', {}, el.pa = H('img', { alt: '剛才的樣子' }), H('figcaption', {}, '剛才', H('small', {}, '進這一頁時'))), H('figure', {}, el.pb = H('img', { alt: '現在的樣子' }), H('figcaption', {}, '現在')), B('back2', '換回剛才的樣子', { class: 'no' })),
@@ -141,7 +155,8 @@ export function createCreator(root, host) {
   const tools = () => { el.undo.disabled = at === 0; el.redo.disabled = at >= past.length - 1 }
   function keep() { const j = JSON.stringify(S); if (j === past[at]) return; past = past.slice(0, at + 1); past.push(j); if (past.length > 80) past.shift(); at = past.length - 1; tools() }
   function go(d) { if (!past[at + d]) return; if (cmp) compare(false); at += d; S = JSON.parse(past[at]); show(); render(); tools() }
-  const change = (k, v) => { S[k] = v; show(!SHAPE.has(k)); keep(); render() }
+  // 有連動的款式（cc.js 的 LINK，例如眼型配好的眉、鼻、嘴）一起換，只記一筆，復原一次就全部回去
+  const change = (k, v) => { S[k] = v; const more = cc.link?.(k, v); if (more) for (const [n, id] of Object.entries(more)) if (n in S && list(n, S.sex).some((e) => e[0] === id)) S[n] = id; show(!!more || !SHAPE.has(k)); keep(); render() }
 
   /* ---------- 零件 ---------- */
   // 一組單選：方向鍵移動並選取，Tab 只停一次
@@ -283,13 +298,13 @@ export function createCreator(root, host) {
     o.getContext('2d').drawImage(c, (L - w) / 2, square ? (c.height - w) / 2 : 0, w, square ? w : c.height, 0, 0, o.width, o.height)
     return o.toDataURL('image/jpeg', .9)
   }
-  let pairing = false, again = false
+  let pairing = false, again = false, narrow = 1   // narrow：比較時一半的寬度要裝得下
   async function pair() { // 同一個角度各拍一張。轉動角色後會重拍
     if (pairing) { again = true; return } pairing = true
     do {
       again = false; await settle(); const o = JSON.parse(entry), g = { ...goal }
-      if (part !== 'full') goal.d = Math.max(1.75, g.d * 1.35)
-      aim(1); el.pb.src = await (await host.snap(), picture()); busy = run(o, feel, true).catch(() => {}); await busy; await host.snap(); el.pa.src = await picture(); busy = null; await show(); Object.assign(goal, g)
+      narrow = .52
+      aim(1); await host.snap(); el.pb.src = await (await host.snap(), picture()); busy = run(o, feel, true).catch(() => {}); await busy; await host.snap(); el.pa.src = await picture(); busy = null; narrow = 1; await show(); Object.assign(goal, g)
     } while (again && cmp)
     pairing = false
   }
@@ -321,17 +336,30 @@ export function createCreator(root, host) {
   }
 
   /* ---------- 鏡頭 ---------- */
-  let part = 'full', nose = 1.32, top = 1.6, sizeKey = '', wide = 0
-  const goal = { yaw: .22, pitch: .05, d: 4.9, y: .84 }, view = { ...goal }
-  function shot(p, now) { const s = SHOT[p]; part = p; goal.d = s[0]; goal.yaw = s[2]; goal.pitch = s[3]; const T = 2 * Math.PI; view.yaw -= T * Math.round((view.yaw - goal.yaw) / T); if (now) aim(1) }
+  // goal.z＝玩家自己拉近拉遠的倍數（1＝剛好裝得下）
+  let part = 'full', fits = null, top = 1.6, shapeKey = '', seen = '', still3 = 0, wide = .6
+  const goal = { yaw: .22, pitch: .05, z: 1 }, view = { yaw: .22, pitch: .05, d: 4.9, y: .84 }
+  function shot(p, now) { const s = SHOT[p]; part = p; goal.z = 1; goal.yaw = s[1]; goal.pitch = s[2]; const T = 2 * Math.PI; view.yaw -= T * Math.round((view.yaw - goal.yaw) / T); if (now) aim(1) }
   function shotFor() { shot(SHOTS[PAGES[page][0]](), false); segs() }
-  // 鼻尖高度只在換性別、改身高或頭的大小時重量一次，鏡頭不跟著待機動作起伏
-  function measure() { const L = api.S, k = [L.sex, L.height, L.head].join(); if (k === sizeKey || cc.busy) return; const h = host.head(); if (!h) return; sizeKey = k; nose = h.nose; top = h.top }
-  function aim(k) { measure(); const s = SHOT[part], z = clamp((goal.d - 1.9) / 2, 0, 1); goal.y = part === 'full' ? .73 * (api.S.height || 1) * z + (nose + .03) * (1 - z) : nose + s[1]; for (const n in view) view[n] += (goal[n] - view[n]) * k }
+  // 外形只在換性別、身高、頭的大小、耳朵、髮型時重量一次，鏡頭不跟著待機動作起伏
+  function measure() {
+    const L = api.S, C = api.C, k = [L.sex, L.height, L.head, L.shoulder, L.earSize, C?.hairDone, !!C?.hairHi, innerWidth / innerHeight, wide, narrow].join()
+    if (k === shapeKey || cc.busy) return
+    if (k !== seen) { seen = k; still3 = 0 } if (++still3 < 3) return   // 頭的大小、換髮型要過一兩格才真的套上去
+    const h = host.shape(); if (!h) return
+    shapeKey = k; top = h.top
+    const asp = innerWidth / innerHeight * wide * narrow, H = L.height || 1, body = [[.24, 0], [.42 * H, .72 * H], [.36 * H, .55 * H], [.2, .25 * H]], chin = h.chin - .035, on = (y) => h.dots.filter((q) => q[1] >= y)
+    fits = { body: frame([...body, ...h.dots], asp), head: frame([[.1, chin], ...on(chin)], asp), bust: frame([[.3 * H, h.chin - .2], ...on(h.chin - .2)], asp) }
+  }
+  function aim(k) { measure(); const f = fits?.[SHOT[part][0]] || view, to = { yaw: goal.yaw, pitch: goal.pitch, d: f.d * goal.z, y: f.y }; for (const n in view) view[n] += (to[n] - view[n]) * k }
   let turned = 0
   const later = () => { if (!cmp) return; clearTimeout(turned); turned = setTimeout(pair, 160) }
   const turn = (dx, dy) => { goal.yaw += dx; goal.pitch = clamp(goal.pitch + dy, -.25, .6); later() }
-  const zoom = (k) => { const d = clamp(goal.d * k, .95, 5.4), y = goal.yaw, p = goal.pitch, to = d > 3.4 && part !== 'full' ? 'full' : d < 2.3 && part === 'full' ? 'face' : ''; if (to) { shot(to); segs() } goal.d = d; if (to) { goal.yaw = y; goal.pitch = p } later() }
+  const zoom = (k) => {
+    const y = goal.yaw, p = goal.pitch, z = goal.z * k, to = part === 'full' ? (z < .62 ? 'face' : '') : z > 1.7 ? 'full' : ''
+    if (to) { shot(to); goal.yaw = y; goal.pitch = p; segs() } else goal.z = clamp(z, .5, part === 'full' ? 1.12 : 1.7)
+    later()
+  }
   el.view.addEventListener('keydown', (e) => { if (e.target !== el.view) return; const a = { ArrowLeft: () => turn(.22, 0), ArrowRight: () => turn(-.22, 0), ArrowUp: () => turn(0, .08), ArrowDown: () => turn(0, -.08), '+': () => zoom(.88), '=': () => zoom(.88), '-': () => zoom(1.14) }[e.key]; if (a) { e.preventDefault(); a() } })
   // 比較的兩張圖蓋在角色上面，轉動和縮放由它接
   let drag = null
@@ -353,10 +381,10 @@ export function createCreator(root, host) {
     wide = free() / innerWidth
   }
   addEventListener('keydown', keys); addEventListener('resize', fit)
-  const placeTag = () => { if (el.tag.hidden || cmp) return; const v = host.screen(top + .1), k = +root.style.getPropertyValue('--k'); if (v) { el.tag.style.left = v.x / k + 'px'; el.tag.style.top = Math.max(110, v.y) / k + 'px' } }
+  const placeTag = () => { if (el.tag.hidden || cmp) return; const v = host.screen(top + .06), k = +root.style.getPropertyValue('--k'); if (v) { el.tag.style.left = v.x / k + 'px'; el.tag.style.top = Math.max(110, v.y) / k + 'px' } }
 
   return {
-    start(nm) { root.hidden = false; fit(); el.name.value = nm || ''; host.light('day'); shot('full', true); segs(); tools(); render(); return show().then(() => { sizeKey = '' }) },
+    start(nm) { root.hidden = false; fit(); el.name.value = nm || ''; host.light('day'); shot('full', true); segs(); tools(); render(); return show().then(() => { shapeKey = ''; aim(1) }) },
     /* 每格一次：回傳鏡頭（轉角、俯角、距離、看的高度、畫面往左讓多少） */
     tick(dt) { aim(1 - Math.pow(still ? 1e-9 : .0012, dt)); placeTag(); return view },
     get side() { return 1 - wide }, turn, zoom, tell,
@@ -366,6 +394,6 @@ export function createCreator(root, host) {
     look: () => toLook(S, mix), async calm() { feel = 'calm'; segs(); show(); await busy },
     close() { removeEventListener('keydown', keys); removeEventListener('resize', fit); if (el.sure.open) el.sure.close(); el.name.blur(); root.classList.add('out') },
     /* 拍圖卡和測試用 */
-    dev: { open, subs, render, compare, enter, BASE, PRESETS, preset, list, set(o) { Object.assign(S, clone(o)); render(); return show() }, get S() { return S }, get page() { return page }, get idle() { return !busy && !want && !pairing }, get at() { return at }, get past() { return past.length }, get part() { return part }, get view() { return view }, get goal() { return goal } },
+    dev: { mark: keep, open, subs, render, compare, enter, BASE, PRESETS, preset, list, set(o) { Object.assign(S, clone(o)); render(); return show() }, get S() { return S }, get page() { return page }, get idle() { return !busy && !want && !pairing }, get at() { return at }, get past() { return past.length }, get part() { return part }, get view() { return view }, get goal() { return goal } },
   }
 }

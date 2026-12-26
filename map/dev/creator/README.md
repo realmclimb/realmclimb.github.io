@@ -5,6 +5,8 @@
 - 髮型 `HAIRS`：`[編號, 名稱]`，男女分開。模型放 `cc/h/h編號.json／.bin`，貼圖照現有格式。
 - 五官 `FACE`：`m`（男生專屬）、`f`（女生專屬）、`both`（共用），`[編號, 名稱]`。圖放 `cc/face.json`；`n` 是總張數，要一起加。
 
+選一款要連動別的部位時（例如某個眼型配好眉、鼻、嘴），寫在 `cc/cc.js` 的 `LINK`：`eye:{21:{brow:21,nose:9,mouth:9}}`。介面會一起套上，按一次復原全部回去；玩家之後還是可以各自再改。
+
 改完依序跑（在儲存庫根目錄）：
 1. `python3 map/dev/test/mp/avatar_parts.py`：別的玩家身上用的那一份。沒跑的話 `mp/avatar_look.test.mjs` 會不過。
 2. `python3 map/dev/creator/cards.py`：重拍圖卡（可以只拍一種，例如 `cards.py eye`）。還沒拍的款式先顯示斜紋底和名稱，不會壞。

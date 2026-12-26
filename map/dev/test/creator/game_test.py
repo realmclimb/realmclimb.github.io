@@ -15,7 +15,7 @@ from PIL import Image
 TINY = {}
 for s, f in (('.jpg', 'JPEG'), ('.png', 'PNG')):
     o = io.BytesIO(); Image.new('RGB', (4, 4), (150, 140, 120)).save(o, f); TINY[s] = o.getvalue()
-OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True); part = sys.argv[2:] or ['look', 'act', 'enter', 'remote']; fails, errs = [], []
+OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True); part = sys.argv[2:] or ['look', 'act', 'enter', 'remote', 'frame', 'skin']; fails, errs = [], []
 def ck(n, g, i=''):
     print('通過' if g else '不過', n, '' if g else str(i)[:500], flush=True)
     if not g: fails.append(n)
@@ -86,6 +86,28 @@ try:
                         ck(f'{w}x{h} {sex} {n}' + (f"（要捲 {q['scroll']}）" if q['scroll'] > 0 else ''), not q['b'], q['b'])
                         if n in (('眼睛', '耳朵', '髮型', '髮色', '名字') if w == 1366 and sex == 'f' else ('體型', '鬍子或眼妝') if w == 1366 else ('髮色',)): shot(f'{w}_{sex}_{n}')
             p.set_viewport_size(dict(width=1366, height=768)); p.wait_for_timeout(300)
+        if 'frame' in part or 'dbg' in part:
+            # 每一款髮型 × 高矮 × 頭大小：全身、看臉，頭髮上緣和左右、腳底離可用範圍都要留 6% 以上（實際畫出來的像素）
+            ev('''()=>{window.edge=async()=>{const v=D.view,g=D.goal;let last=0;for(let i=0;i<400;i++){await new Promise(r=>requestAnimationFrame(r));const c=__dbg.camera.position,P=__dbg.P,r=Math.hypot(c.x-P.X+600,c.y-P.y-v.y,c.z-550+P.Y);if(i>5&&Math.abs(v.yaw-g.yaw)<.003&&Math.abs(r-v.d)<.01&&Math.abs(v.d-last)<.002)break;last=v.d}
+              const T=__dbg.gfx.THREE,h=__dbg.hero,b=[1e4,1e4,-1e4,-1e4],p=new T.Vector3(),cam=__dbg.camera;h.updateMatrixWorld(true);cam.updateMatrixWorld();
+              h.traverse(o=>{if(!o.isMesh||!o.visible||!o.geometry.attributes.position)return;const P=o.geometry.attributes.position,n=Math.max(1,P.count>>12);for(let i=0;i<P.count;i+=n){p.fromBufferAttribute(P,i);if(o.isSkinnedMesh)o.boneTransform(i,p);p.applyMatrix4(o.matrixWorld).project(cam);const x=(p.x+1)/2*innerWidth,y=(1-p.y)/2*innerHeight;if(y<innerHeight){b[0]=Math.min(b[0],x);b[2]=Math.max(b[2],x)}b[1]=Math.min(b[1],y);b[3]=Math.max(b[3],y)}});
+              const W=ccPanel.getBoundingClientRect().left;return {left:b[0]/W,top:b[1]/innerHeight,right:1-b[2]/W,bottom:1-b[3]/innerHeight}}}''')
+            for w, h in [(1366, 768), (1024, 768), (1920, 1080)] if 'frame' in part else []:
+                p.set_viewport_size(dict(width=w, height=h)); p.wait_for_timeout(500); worst = {}
+                for sex in 'fm':
+                    for hair in ev(f"D.list('hair','{sex}').map(e=>e[0])"):
+                        for ht, hd in ((0, 0), (50, 50)) if w == 1366 else ((0, 0),):
+                            ev("async([s,h,a,b])=>{await D.set({...D.BASE(s),hair:h,height:a,head:b})}", [sex, hair, ht, hd])
+                            for n, i in (('全身', 0), ('看臉', 1)):
+                                q = ev("async i=>{ccRail.children[i].click();await idle();return edge()}", i); m = min(q['top'], q['left'], q['right'], q['bottom'] if n == '全身' else 1)
+                                if m < worst.get(n, (9,))[0]: worst[n] = (round(m, 3), sex, hair, ht, {k: round(v, 3) for k, v in q.items()})
+                                if m < .06: ck(f'{w} {sex}{hair} 身高{ht} {n}', False, q)
+                for n in worst: ck(f'{w}x{h} {n} 每款髮型四邊都留 6%', worst[n][0] >= .06, ''); print('  最緊', n, worst[n])
+                for s, i, k in (('m', 25, 0), ('m', 25, 1), ('f', 11, 0), ('f', 11, 1)): ev("async([s,h,i])=>{await D.set({...D.BASE(s),hair:h});ccRail.children[i].click();await idle();await edge()}", [s, i, k]); shot(f'取景_{w}_{s}{i}_{k}')
+            p.set_viewport_size(dict(width=1024, height=768)); p.wait_for_timeout(500); r = ev("(()=>{const R=e=>e.getBoundingClientRect(),hit=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom,m=R(bMus),t=R(ccUI.querySelector('.bar')),h=R(mpHud);return [hit(m,t),hit(h,t),hit(m,h),m.toJSON(),t.toJSON()]})()"); ck('1024×768 音樂鈕、連線狀態沒有壓到工具列', not any(r[:3]), r); shot('音樂鈕_1024')
+        if 'dbg' in part:
+            for i in (0, 1):
+                for a in (0, 50): print(i, a, ev("async([i,a])=>{await D.set({...D.BASE('m'),height:a,head:a});ccRail.children[i].click();await idle();const e=await edge(),c=__dbg.camera.position,P=__dbg.P,g=__dbg.gridH(c.x+600,550-c.z);return [e,D.view,{real:Math.hypot(c.x-P.X+600,c.y-P.y-D.view.y,c.z-550+P.Y),pitch:__dbg.cam.pitch,over:c.y-g,cdist:__dbg.cam.dist}]}", [i, a]))
         if 'act' in part:
             ev("async()=>{await D.set(D.preset('f',0));await go(0)}")
             for m in ('dusk', 'night', 'fire', 'day'):
@@ -97,6 +119,11 @@ try:
             p.click('#ccUI [data-g=feel] [data-v=calm]'); ev('idle()')
             ev("go(4,'hair:style')"); y0 = ev('__dbg.cam.dist'); p.click('#ccUI [data-g=hair] [data-v="12"]'); ev('idle()'); ck('換髮型', ev('C.C.hairDone') == 12)
             p.click('#ccUI .tools button >> text=復原'); ev('idle()'); ck('復原', ev('C.C.hairDone') == 2); p.keyboard.press('Control+y'); ev('idle()'); ck('重做', ev('C.C.hairDone') == 12)
+            # 款數不寫死、選一款連動多項：臨時在引擎加一款眼型和連動，介面要自己長出來，復原一次全部回去
+            r = ev('''async()=>{await D.set(D.preset('f',0));__dbg.CCM.ui.dev.mark();const X=__dbg.CCH,n0=D.list('eye','f').length,b={...D.S},at=D.at;X.FACE.eye.f.unshift([3000,'測試眼']);X.FACE.eye.n++;X.FIMG.eye[3000]=X.FIMG.eye[1];X.LINK.eye={3000:{brow:3,nose:4,mouth:3}};
+              await go(2,'eyes:eye');const e=ccUI.querySelector('[data-g=eye] [data-v="3000"]'),first=ccUI.querySelector('[data-g=eye] button')===e;e.click();await idle();const s=[D.S.eye,D.S.brow,D.S.nose,D.S.mouth],one=D.at-at;ccUI.querySelector('.tools button').click();await idle();const back=['eye','brow','nose','mouth'].every(k=>D.S[k]===b[k]);
+              X.FACE.eye.f.shift();delete X.LINK.eye;D.render();return {more:first&&n0,s,one,back}}''')
+            ck('加一款眼型自己出現在最前面、連動眉鼻嘴、復原一次全回去', r['more'] and r['s'] == [3000, 3, 4, 3] and r['one'] == 1 and r['back'], r)
             ev("go(4,'hair:color')"); p.click('#ccUI .pairs button >> nth=0'); ev('idle()'); a = ev('C.S.hairColorP'); p.click('#ccUI [data-g=hairC] button >> nth=15'); ev('idle()'); ck('漸層髮根換色真的變', a != ev('C.S.hairColorP') and ev('C.S.hairG') == 1); p.wait_for_timeout(1200); shot('漸層')
             ev('draw(true)'); p.click('#ccUI .tools button >> text=比較'); p.wait_for_function('()=>!ccPair.hidden', timeout=120000); p.wait_for_timeout(500); shot('比較')
             ck('比較兩張不同', ev("(()=>{const i=ccPair.querySelectorAll('img');return i[0].src.length>5000&&i[0].src!==i[1].src})()")); p.keyboard.press('Escape'); ev('idle()'); ck('比較完角色是現在的樣子', ev("C.S.hairG===1&&ccPair.hidden"))
