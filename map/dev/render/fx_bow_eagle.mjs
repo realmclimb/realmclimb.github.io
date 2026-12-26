@@ -60,7 +60,8 @@ void main(){
   vec4 p=modelViewMatrix*vec4(position,1.);
   vec2 dir=(modelViewMatrix*vec4(sin(local.w),0.,cos(local.w),0.)).xy;
   // 圖中喙朝左。正後方視角收窄側影，翼展仍可辨認。
-  p.xy+=vec2(dir.x>0.?-local.x:local.x,local.y);
+  if(atlas.z==6.)p=modelViewMatrix*vec4(position+vec3(local.x,0.,local.y),1.);
+  else p.xy+=vec2(dir.x>0.?-local.x:local.x,local.y);
   p.z+=local.z;
   gl_Position=projectionMatrix*p;
   uvw=atlas;color=paint;
@@ -75,7 +76,7 @@ void main(){
     vec2 q=vec2(p.x,1.-(uvw.z<.5?p.y*.25:.264+p.y*.69));
     vec4 f=texture2D(plumage,q);
     c*=f;
-  }else if(uvw.z<2.5){
+  }else if(uvw.z<2.5||uvw.z>5.5){
     vec2 d=2.*p-1.;
     c.a*=pow(max(0.,1.-dot(d,d)),3.);
   }else if(uvw.z<3.5){
@@ -157,22 +158,32 @@ export function eagleInk(T,scene,height){
     // 長約 2.6 m。頭部佔頭胸圖前 55%，即喙尖至後腦約 0.66 m。
     stroke(1,x,y,x+1.21*s,y,.453*s,z+.05,white,k)
   }
+  // 鷹影沿角色朝向出發，不隨鬆弦後回縮的弓尖退回角色原點。
+  const launch=(base,d,h)=>[base[0]+Math.sin(dir)*d,base[1]+h,base[2]+Math.cos(dir)*d]
+  const lead=.78
   function draw(pose,u,t){
     p=pose.tip
     const b=pose.string||pose.base
     if(!b)return
-    dir=Math.atan2(p[0]-b[0],p[2]-b[2])
+    // 弓弦擺過視線時仍沿施放朝向，避免側影整隻翻面。
+    dir=pose.facing??Math.atan2(p[0]-b[0],p[2]-b[2])
     const k=sat(u*1.36)
     glow(0,0,.58,.26,0,k)
     stroke(4,.42,0,-.27,0,.069,0,gold,k,0)
     if(!pose.base)return
     p=pose.base
-    bird(-.98,1.92+.17*u,1,.22+.1*Math.sin(6*t),-.64,.76*k)
-    glow(0,.045,1.27,.19,-.08,k*.8)
-    for(let i=0;i<3;i++)ring(0,.14+.49*i,1.24-.12*i,.21,.15,t*5+i*2,-.31,k*(1-i*.19))
+    p=[p[0],height(p[0],p[2])+.04,p[2]]
+    quad(6,[-1.29,-1.29],[-1.29,1.29],[1.29,-1.29],[1.29,1.29],0,gold,k*.59)
+    const lift=sat((u-.65)/.35)
+    const v=lift*lift*(3-2*lift)
+    // 最後一段先掠到弓前，保持在頭頂上方，再沿箭路俯衝。
+    p=launch(pose.base,lead*v,2.34+.18*u)
+    bird(-.66,0,1,.22+.78*v+.1*(1-v)*Math.sin(6*t),-.64+.67*v,(.76+.24*v)*k)
+    p=pose.base
+    for(let i=0;i<3;i++)ring(0,.36+.39*i,1.24-.12*i,.21,.15,t*5+i*2,-.31,k*(1-i*.19))
     for(let j=0;j<9;j++){
       const a=j*2.4+4*t
-      feather(1.18*Math.cos(a),.15+(j%4)*.31+.21*Math.sin(a),a+.35,.22+.13*Math.sin(j),-.22,k)
+      feather(1.18*Math.cos(a),.34+(j%4)*.31+.21*Math.sin(a),a+.35,.22+.13*Math.sin(j),-.22,k)
     }
   }
   function fly(a,front,fade,contact){
@@ -193,8 +204,16 @@ export function eagleInk(T,scene,height){
       stroke(3,.13,h*.09,Math.min(front.d,2.5+i%4*.64),h*(.25+.066*i),.058,-.18,
         i%3?white:0x99edff,.9*fade*closed,.019)
     }
+    if(!contact&&a.pose.base){
+      const u=sat((front.d-.9)/4.3)
+      // 起點預留的距離在前三公尺逐漸消去。導數至少 1-2*lead/3，始終向前。
+      const d=front.d+lead*(1-sat(front.d/3))**2
+      p=launch(a.pose.base,d,2.52+(p[1]-a.pose.base[1]-2.52)*u*u*(3-2*u))
+    }
+    if(age!==0)p=[p[0],Math.max(p[1],height(p[0],p[2])+.44),p[2]]
     const flightFold=1+.19*Math.sin(t*29)
-    bird(-.66*(1-travel),.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)
+    // 鬆弦前後以同一個頭胸錨點投影，不能在切到飛行時歸零。
+    bird(-.66,.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)
   }
   function impact(e,primary){
     const {t}=e,k=sat(1-t/.44),after=sat((1.34-t)/.48)
