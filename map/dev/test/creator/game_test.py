@@ -32,9 +32,21 @@ NAMES = '''window.__names={calls:[],on:true,used:new Set(['米朵','阿澈'])};c
 def client(r):
     t = (MP / 'fake_client.js').read_text(); a = 'async rpc(name, args) {'; assert a in t
     r.fulfill(body=NAMES + t.replace(a, a + " if(name.startsWith('name_'))return __nm(name,args);"), content_type='application/javascript')
+class Deploy(smoke.Local):
+    """照正式站的做法回檔：網址帶 rcv-雜湊~ 的，只有 _redirects 真的有那個資料夾的規則才轉到原檔，沒有就回首頁 html（狀態一樣是 200）"""
+    RULE = {l.split('rcv-')[0] for l in (Path(smoke.ROOT) / 'map/_redirects').read_text(encoding='utf-8').splitlines() if 'rcv-:hash~*' in l}
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        if '/rcv-' in path:
+            d, f = path.rsplit('/rcv-', 1); base = '/map' if d.startswith('/map/') else ''; d = d.removeprefix(base) + '/'   # 正式站的根目錄就是 map/，js/ 另外放在根目錄
+            self.path = base + d + f.split('~', 1)[1] if d in self.RULE else '/map/index.html'
+        elif path == '/map/index.html':
+            h = (Path(smoke.ROOT) / 'map/index.html').read_text(encoding='utf-8').replace('const rcPages=', 'const rcPages=true||', 1).encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h))); self.end_headers(); self.wfile.write(h); return
+        super().do_GET()
 log = OUT / 'server.log'; srv = subprocess.Popen(['node', str(MP / 'fake_server.mjs'), '0'], stdout=open(log, 'w'), stderr=subprocess.STDOUT); PORT = relay_port(srv, log); bot = None
 try:
-    with ThreadingHTTPServer(('127.0.0.1', 0), partial(smoke.Local, directory=str(smoke.ROOT))) as hs, sync_playwright() as pw:
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Deploy if 'deploy' in part else smoke.Local, directory=str(smoke.ROOT))) as hs, sync_playwright() as pw:
         threading.Thread(target=hs.serve_forever, daemon=True).start()
         b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--js-flags=--max-old-space-size=1400'])
         p = b.new_context(viewport=dict(width=1366, height=768)).new_page(); p.set_default_timeout(90000)
@@ -42,7 +54,7 @@ try:
         def tiny(r):
             s = Path(r.request.url.split('?')[0]).suffix
             r.fulfill(body=TINY[s], content_type='image/' + ('jpeg' if s == '.jpg' else 'png')) if s in TINY else r.continue_()
-        if not os.getenv('FULL'): p.route('**/map/m/**', tiny)
+        if not os.getenv('FULL'): [p.route(g, tiny) for g in ('**/map/m/**', '**/_rc/*/m/**')]
         for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
         p.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort()); p.route('**/test/fake-supabase/client.js', client)
         REMOTE = part == ['remote']
@@ -86,6 +98,15 @@ try:
                         ck(f'{w}x{h} {sex} {n}' + (f"（要捲 {q['scroll']}）" if q['scroll'] > 0 else ''), not q['b'], q['b'])
                         if n in (('眼睛', '耳朵', '髮型', '髮色', '名字') if w == 1366 and sex == 'f' else ('體型', '鬍子或眼妝') if w == 1366 else ('髮色',)): shot(f'{w}_{sex}_{n}')
             p.set_viewport_size(dict(width=1366, height=768)); p.wait_for_timeout(300)
+        if 'deploy' in part:
+            seen = {}
+            for sex in 'fm':
+                ev("async s=>{await D.set(D.preset(s,0));await idle()}", sex)
+                for n, k, s in PAGES:
+                    ev('([i,s])=>go(i,s)', [k, s])
+                    for u in ev("[...ccUI.querySelectorAll('.cards .p')].map(e=>getComputedStyle(e).backgroundImage.slice(5,-2))"): seen.setdefault(u, n)
+            bad = ev("async us=>{const o=[];for(const u of us){const r=await fetch(u),b=await r.blob();let w=0;try{w=(await createImageBitmap(b)).width}catch{}if(w<400||!/\\/cc\\/cards\\/rcv-[0-9a-f]{10}~/.test(u))o.push([u,r.status,b.type,w])}return o}", list(seen))
+            ck(f'部署後的網址，{len(seen)} 張圖卡都真的解得出圖', len(seen) == 18 and not bad, [len(seen), bad[:3]]); css = ev("getComputedStyle(ccPanel).position"); ck('部署後介面樣式也讀到', css == 'absolute', css); ev("go(4,'hair:style')"); shot('部署_髮型')
         if 'frame' in part or 'dbg' in part:
             # 每一款髮型 × 高矮 × 頭大小：全身、看臉，頭髮上緣和左右、腳底離可用範圍都要留 6% 以上（實際畫出來的像素）
             ev('''()=>{window.edge=async()=>{const v=D.view,g=D.goal;let last=0;for(let i=0;i<400;i++){await new Promise(r=>requestAnimationFrame(r));const c=__dbg.camera.position,P=__dbg.P,r=Math.hypot(c.x-P.X+600,c.y-P.y-v.y,c.z-550+P.Y);if(i>5&&Math.abs(v.yaw-g.yaw)<.003&&Math.abs(r-v.d)<.01&&Math.abs(v.d-last)<.002)break;last=v.d}
