@@ -178,10 +178,10 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,0)
 })
 </script>
-<meta name="rc-published" content="1798318333803">
+<meta name="rc-published" content="1798318415785">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
-<meta name="rc-build" content="4f558ac054c7"><!-- 這一頁的版本，正式建置時由 release.py 填；和 version.json 不同就提示有新版 -->
+<meta name="rc-build" content="9264b0915859"><!-- 這一頁的版本，正式建置時由 release.py 填；和 version.json 不同就提示有新版 -->
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
 <meta name="description" content="免下載、免註冊，打開電腦瀏覽器就能玩。從艾柏城出發，追查失落的郵件、挑戰野獸，和其他冒險者一起探索登界。">
 <link rel="icon" type="image/png" sizes="64x64" href="ui/icon64.png">
@@ -9205,7 +9205,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{contactSound:(res,crit)=>{
+    // 弓招＝物理攻擊 × 遠程加成（skill_rules 的 attackMul）；skillHit 對 blade 只乘遠程加成，物理那份在這裡補上，和技能說明一致
+    try{skillHit(m,S.kind==='ranged'?dmg*(D.dmgMul||1):dmg,{contactSound:(res,crit)=>{
      if(!ST.audio)return false;
      if(ST.audio("contact",h))return true;
      const play=()=>ST.audio("impact",h,[res,crit,!!S.brk]);
