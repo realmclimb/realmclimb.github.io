@@ -89,7 +89,9 @@ try:
         rx = queue.Queue(); threading.Thread(target=lambda: [rx.put(l) for l in bot.stdout], daemon=True).start()
         def bsend(d): bot.stdin.write(json.dumps(d, ensure_ascii=False) + '\n'); bot.stdin.flush()
         h0 = A.evaluate("()=>window.__mpHost.walkTop(565,240,99)")
-        bsend({'s': [565, 240, round(h0, 2), -1.57, 'Idle', 0, 1, 0, 0]})
+        A.wait_for_function("()=>Number.isInteger(window.__mobSync?.version)",timeout=30000)
+        mv=A.evaluate("window.__mobSync.version")
+        bsend({'mv': mv, 's': [565, 240, round(h0, 2), -1.57, 'Idle', 0, 1, 0, 0]})
         A.wait_for_function("()=>window.RC_PARTY.online&&window.RC_PARTY.nearby().length===1", polling=300, timeout=150000)
         me = A.evaluate("()=>window.__mpRoom.peerId"); bp = A.evaluate("()=>window.RC_PARTY.nearby()[0].peer")
         def last_rx(key, until=8, match=None):
@@ -171,10 +173,11 @@ try:
         kicked = A.evaluate("peer=>RC_PARTY.kick(peer)", bp)
         pty = last_rx('pty', match=lambda v: v.get('id') in (pid, '') and 'm' in v and bp not in v['m'])
         check(kicked and bool(pty), 'A 把 B 移出後，名單不含 B')
-        # 5. B 離開（pty 清空）後 A 的隊伍只剩自己 → 解散
+        # 5. B 離開（pty 清空）後 A 的隊伍只剩自己仍保留，主動離隊後解散
         bsend({'pty': {'id': '', 'ld': '', 'm': []}, 'pinv': []})
+        check(A.evaluate("()=>window.RC_PARTY.state().id") == pid, '移出最後一人仍保留隊伍')
+        A.evaluate("()=>window.RC_PARTY.leave()")
         A.wait_for_function("()=>!window.RC_PARTY.state().id", polling=300, timeout=8000)
-        check(True, '只剩自己時隊伍自動解散')
         # 6. 指著 B 按滾輪＋右鍵邀請（游標對準 B 頭上）
         if not width:
             pt = A.evaluate("()=>{const H=window.__mpHost,r=[...RCMP.remotes.values()][0],v=new H.THREE.Vector3(r.x-600,r.h+1.2,550-r.y).project(H.camera);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}")
@@ -186,7 +189,7 @@ try:
         botc = subprocess.Popen(['node', str(HERE / 'bot.mjs'), f'ws://127.0.0.1:{PORT}/room/realmclimb-08', '阿強測試', '', '2'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env={**os.environ})
         def csend(d): botc.stdin.write(json.dumps(d, ensure_ascii=False) + '\n'); botc.stdin.flush()
         threading.Thread(target=lambda: [None for l in botc.stdout], daemon=True).start()
-        csend({'s': [566, 242, round(h0, 2), -1.57, 'Idle', 0, 1, 0, 0]})
+        csend({'mv': mv, 's': [566, 242, round(h0, 2), -1.57, 'Idle', 0, 1, 0, 0]})
         A.wait_for_function("()=>window.RC_PARTY.nearby().length===2", polling=300, timeout=60000)
         cp = A.evaluate("()=>window.RC_PARTY.nearby().find(v=>v.name==='阿強測試').peer")
         now = int(time.time() * 1000)
