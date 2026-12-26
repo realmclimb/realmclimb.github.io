@@ -1112,15 +1112,27 @@ function buildTerrain(){
   rkW=max(rkW,smoothstep(.55,1.,vAp)*smoothstep(.86,1.08,gL));
   rn=normalize(mix(rn,fn,.85*(1.-smoothstep(.60,.80,fn.y))));
   #endif
+  // 葛雷高地下界門谷的山徑（X 765～885、Y 930～1018）：上面看的是每個三角面自己的坡度，換面就跳色，路邊會剩一塊塊尖三角。
+  // 這一段改看連續的坡度加雜訊：路面 → 紅岩碎石和塵土（ta）→ 岩壁（sf），交界不規則
+  float pz=smoothstep(158.,168.,vWp.x)*(1.-smoothstep(282.,292.,vWp.x))*smoothstep(-474.,-464.,vWp.z)*(1.-smoothstep(-386.,-376.,vWp.z));
+  float ta=0.,sf=0.,pd=1.;vec3 tl=vec3(0.);
+  if(pz>0.002){
+   float nz=(texture2D(tG,q*.13+vec2(.37,.11)).r-.62)*.9+(texture2D(tG,q*.47+vec2(.05,.71)).r-.62)*.5;
+   vec3 gd=texture2D(tDi,mat2(.8,-.6,.6,.8)*q*.24).rgb,gk=texture2D(tRk,q*.167).rgb;float dL=dot(gd,vec3(.3,.59,.11)),kL=dot(gk,vec3(.3,.59,.11));
+   float ny=normalize(vWn).y,br=nz*.34+(dL-.45)*.9+(kL-.45)*1.1;
+   ta=max(smoothstep(.77,.72,ny+br*.5),smoothstep(.70,.85,vAp+br*1.1));
+   sf=smoothstep(.72,.56,ny+br*.45);
+   tl=CLM*vec3(.75,.80,.73)*mix(vec3(1.),vec3(.97,.80,.79),vz)*clamp(1.+(dL-.45)*2.2+(kL-.45)*2.4,.4,1.7);pd=clamp(1.+(kL-.45)*3.+(dL-.45)*2.,.45,1.5);float dc=max(smoothstep(.76,.60,ny+br*.4),smoothstep(.80,1.,vAp+br*.7));tl=mix(mix(tl,gd*.62,.45),tl*.92,dc);
+   rkW=mix(rkW,max(vAw.y,ta),pz);rn=normalize(mix(rn,normalize(vWn),pz));}
   if(rkW>0.002){vec3 n=rn;
    vec3 top=texture2D(tRk,q*0.167).rgb*0.80;
    top=mix(top,li*0.76,vAw2.y);
-   float sw=smoothstep(0.78,0.5,n.y);vec3 side=top;
+   float sw=mix(smoothstep(0.78,0.5,n.y),sf,pz);top=mix(top,tl,ta*pz);vec3 side=top;
    if(sw>0.002){float wx=abs(n.x),wz=abs(n.z);float yw=vWp.y+(texture2D(tG,vWp.xz*0.0045+vec2(.13,.71)).r-.62)*9.0;   // 岩層高度隨位置起伏，大片崖面才不像壁紙
     vec3 sx=mix(texture2D(tCl,vec2(vWp.z,yw)*0.1).rgb,texture2D(tCl2,vec2(vWp.z+3.7,yw*1.15)*0.063).rgb,m);
     vec3 sz=mix(texture2D(tCl,vec2(vWp.x,yw)*0.1).rgb,texture2D(tCl2,vec2(vWp.x+3.7,yw*1.15)*0.063).rgb,m);
     side=(sx*wx+sz*wz)/max(wx+wz,1e-3);side=(CLM+(side-CLM)*1.3)*0.82;
-    side=mix(side,side*(LIM/CLM)*0.92,vAw2.y);}
+    side=mix(side,side*(LIM/CLM)*0.92,vAw2.y);if(pz>0.002)side=mix(side,CLM*vec3(.54,.58,.53)*pd*clamp(1.+(dot(side,vec3(.3,.59,.11))/.36-1.)*1.8,.3,1.8),pz);}
    vec3 rk=mix(top,side,sw)*tone;
    rk*=mix(vec3(1.),vec3(.97,.80,.79),vz*sw);   // 露出來的崖面和岩壁模型同色
    c=mix(c,rk,rkW);}
