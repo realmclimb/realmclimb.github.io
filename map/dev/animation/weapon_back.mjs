@@ -55,11 +55,23 @@ const mounts = {
 }
 
 // 垂到背後的長髮會把武器往外頂（公尺）。鍵是髮型編號，順序同上：站姿、走跑翻滾、披肩站姿。
-// 其他髮型和斗笠已含在主表裡：男女各十二款，站走跑至少留 1 公分。
+// 高度沿用原掛點，另在 fitSurface 處留出斗笠與不同畫質的髮尾空間。
 const drape = {
   st: { 10: [0.12, 0.154, 0.12], 14: [0.156, 0.132, 0.18], 131: [0.05, 0.03, 0.04], 201: [0.2, 0.225, 0.2] },
   bo: { 10: [0, 0.044, 0], 14: [0.072, 0.03, 0.18], 131: [0.035, 0, 0.1], 201: [0.157, 0.062, 0.2] },
 }
+
+// 翻滾中段收回舊版弓的姿勢。平常的背掛提高了弓，倒立時這段高度會反過來插進地面。
+const rollBow = {
+  m: [-0.0513, 0.0503, 0.1763, -0.0042, -0.0011, -0.0282],
+  f: [-0.034, 0.151, 0.1992, -0.0509, -0.035, 0.0115],
+}
+
+const ease = (x, a, b) => {
+  const u = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return u * u * (3 - 2 * u)
+}
+const arc = (p, a, b, c, d) => ease(p, a, b) * (1 - ease(p, c, d))
 
 // 修正放在原拔收軌跡之外，下一格先還原，避免修正累積到手握接點。
 export function backFit(T, kind, sex, parts, root, grab) {
@@ -71,7 +83,8 @@ export function backFit(T, kind, sex, parts, root, grab) {
   for (const obj of parts) {
     const row = mounts[kind + sex + obj.name.slice(6)]
     if (!row) continue
-    const poses = row.map((v) => {
+    const bow = obj.name === 'trial-bow'
+    const poses = (bow ? [...row, rollBow[sex]] : row).map((v) => {
       const axis = new T.Vector3().fromArray(v)
       return { q: new T.Quaternion().setFromAxisAngle(axis.clone().normalize(), axis.length()), p: new T.Vector3().fromArray(v, 3) }
     })
@@ -80,7 +93,53 @@ export function backFit(T, kind, sex, parts, root, grab) {
   if (!fittings.length) return null
   let head = null
   root.traverse((o) => { if (o.isBone && o.name.endsWith('Head')) head = o })
-  const long = () => drape[kind]?.[head?.children.find((o) => o.userData.hair)?.userData.hair]
+  const routed = kind === 'bo' || kind === 'st'
+  const angles = new T.Euler(), axis = new T.Vector3(0, 0, 1)
+  let roll = 0
+
+  // 繞握點傾斜杖頭，不降低握點。長弓避開垂背髮片時往肩側挪，避免整張弓浮在背外。
+  function fitSurface(obj, hair, weight) {
+    const male = sex === 'm'
+    let gap = male ? .035 : .068
+    if (hair === 24) gap = .17
+    if (hair === 25) gap = .13
+    if (hair === 10) gap = .15
+    // 短髮披肩站姿的弓弦會切到箭袋，只在這組掛點留出弦的深度。
+    if (kind === 'bo' && !drape.bo[hair] && hair !== 24 && hair !== 25) gap += .045 * cover * (1 - ease(move, 0, 1))
+    obj.position.z -= gap * weight
+    if (kind === 'st') {
+      obj.quaternion.premultiply(turn.setFromAxisAngle(axis, (male ? .30 : .16) * weight))
+    } else if (hair === 201 || hair === 14) {
+      obj.position.x += .216 * weight
+    }
+  }
+
+  // 拔出時先往背外讓，再繞過髮尾，收回沿同一路線。握住後只繞握柄轉，不再平移。
+  function route(obj, p, hair) {
+    const staff = kind === 'st', hat = head?.children.some(o => o.name === 'cosmetic_head')
+    const long = !!drape[kind]?.[hair] || hair === 24 || hair === 25
+    if (long || hat || !staff) {
+      const out = arc(p, 0, .10, .20, grab)
+      obj.position.z -= out * (long ? .15 : .06)
+      obj.position.x += out * (staff ? -.08 : .05)
+    }
+    if (staff) {
+      const lift = (hat || hair === 24) ? .38 * arc(p, 0, .083, .24, .42) : 0
+      const brim = hat ? .45 * arc(p, .54, .72, .87, 1) : 0
+      obj.quaternion.premultiply(turn.setFromAxisAngle(axis, lift + brim))
+    }
+    if (long) {
+      const u = arc(p, .10, .32, .53, .70)
+      if (staff) angles.set(.52 * u, .57 * u, .38 * u)
+      else angles.set(-.32 * u, .40 * u, -.87 * u)
+      obj.quaternion.premultiply(turn.setFromEuler(angles))
+      // 男 24 在握住的瞬間，杖尾還差一小段才繞過髮尾。
+      if (staff && hair === 24) {
+        angles.set(0, .175 * arc(p, .21, .34, .51, .70), 0)
+        obj.quaternion.premultiply(turn.setFromEuler(angles))
+      }
+    }
+  }
   let move = 0,
     cover = 0,
     applied = false
@@ -103,25 +162,39 @@ export function backFit(T, kind, sex, parts, root, grab) {
         cover = coat
       }
       const w = 1 - T.MathUtils.smoothstep(p, 0, grab)
-      if (!w) return
-      const u = T.MathUtils.smoothstep(move, 0, 1), out = long()
+      const rolling = n === 'Dodge_Forward' || n === 'MH_ROLL'
+      roll = snap ? +rolling : T.MathUtils.clamp(roll + (rolling ? dt : -dt) / .14, 0, 1)
+      if (!w && (!routed || p >= 1)) return
+      const hair = head?.children.find(o => o.userData.hair)?.userData.hair
+      const u = T.MathUtils.smoothstep(move, 0, 1), out = drape[kind]?.[hair]
       for (const f of fittings) {
         const {
           obj,
-          poses: [still, active, coatPose],
+          poses: [still, active, coatPose, curled],
         } = f
         f.p.copy(obj.position)
         f.q.copy(obj.quaternion)
-        turn
-          .copy(still.q)
-          .slerp(coatPose.q, cover)
-          .slerp(active.q, u)
-          .slerp(identity, 1 - w)
-        offset.copy(still.p).lerp(coatPose.p, cover).lerp(active.p, u)
-        offset.z -= 4 * u * (1 - u) * (kind === 'bo' ? 0.11 : 0.042)
-        if (out && !obj.name.endsWith('bag')) offset.z -= T.MathUtils.lerp(T.MathUtils.lerp(out[0], out[2], cover), out[1], u)
-        obj.position.sub(pin).applyQuaternion(turn).add(pin).addScaledVector(offset, w)
-        obj.quaternion.premultiply(turn)
+        if (w) {
+          turn
+            .copy(still.q)
+            .slerp(coatPose.q, cover)
+            .slerp(active.q, u)
+            .slerp(identity, 1 - w)
+          offset.copy(still.p).lerp(coatPose.p, cover).lerp(active.p, u)
+          offset.z -= 4 * u * (1 - u) * (kind === 'bo' ? 0.11 : 0.042)
+          if (out && !obj.name.endsWith('bag')) offset.z -= T.MathUtils.lerp(T.MathUtils.lerp(out[0], out[2], cover), out[1], u)
+          if (curled && roll) {
+            const tuck = ease(roll, 0, 1)
+            turn.slerp(curled.q, tuck * w)
+            offset.lerp(curled.p, tuck)
+          }
+          obj.position.sub(pin).applyQuaternion(turn).add(pin).addScaledVector(offset, w)
+          obj.quaternion.premultiply(turn)
+        }
+        if (routed && obj.name !== 'trial-bag') {
+          if (w) fitSurface(obj, hair, w * (1 - ease(roll, 0, 1)))
+          if (p > 0) route(obj, p, hair)
+        }
         obj.updateMatrixWorld(true)
       }
       applied = true
