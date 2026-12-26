@@ -1,0 +1,186 @@
+begin;
+create table public.social_profiles (
+ uid uuid primary key references auth.users on delete cascade,
+ handle uuid unique not null default gen_random_uuid(),
+ code text unique not null default upper(left(replace(gen_random_uuid()::text,'-',''),12))
+);
+create table public.friendships (
+ id uuid unique not null default gen_random_uuid(),
+ sender uuid not null references public.social_profiles on delete cascade,
+ recipient uuid not null references public.social_profiles on delete cascade,
+ status text not null check(status in ('pending','accepted','declined')),
+ changed timestamptz not null default now(), check(sender<>recipient)
+);
+create unique index friendship_pair on public.friendships(least(sender,recipient),greatest(sender,recipient));
+create index on public.friendships(sender,status);
+create index on public.friendships(recipient,status);
+create table public.social_blocks (
+ owner_id uuid references public.social_profiles on delete cascade,
+ target uuid references public.social_profiles on delete cascade,
+ primary key(owner_id,target), check(owner_id<>target)
+);
+create table public.direct_messages (
+ id bigint generated always as identity primary key,
+ sender uuid not null references public.social_profiles on delete cascade,
+ recipient uuid not null references public.social_profiles on delete cascade,
+ body text not null check(char_length(body) between 1 and 120),
+ sent timestamptz not null default now(), seen boolean not null default false
+);
+create index on public.direct_messages(sender,recipient,id);
+create index on public.direct_messages(sent);
+create table public.social_limits (
+ actor uuid references public.social_profiles on delete cascade, nonce uuid,
+ kind text not null, at_time timestamptz not null default now(), primary key(actor,nonce)
+);
+create index on public.social_limits(actor,kind,at_time);
+create index on public.social_limits(at_time);
+do $$
+declare t text;
+begin
+ foreach t in array array['social_profiles','friendships','social_blocks','direct_messages','social_limits'] loop
+  execute format('alter table public.%I enable row level security',t);
+  execute format('revoke all on public.%I from public, anon, authenticated, service_role',t);
+ end loop;
+end $$;
+revoke all on sequence public.direct_messages_id_seq from public,anon,authenticated,service_role;
+
+create function public.social_cleanup() returns void language plpgsql security definer set search_path=pg_catalog as $$
+begin
+ delete from public.direct_messages where sent<=now()-interval '7 days';
+ delete from public.social_limits where at_time<=now()-interval '24 hours';
+ delete from public.friendships where (status='pending' and changed<=now()-interval '7 days')
+   or (status='declined' and changed<=now()-interval '24 hours');
+end $$;
+revoke all on function public.social_cleanup() from public,anon,authenticated,service_role;
+do $$ begin
+ if exists(select from pg_extension where extname='pg_cron') then
+  perform cron.schedule('rc_social_gc','* * * * *','select public.social_cleanup()');
+ elsif current_setting('rc.local_test',true) is distinct from 'on' then
+  raise exception 'Enable pg_cron first. Social data must expire automatically.';
+ end if;
+end $$;
+
+-- Only the relay may translate verified JWT subjects into private routing data.
+create function public.social_route(actor uuid, targets uuid[], nearby uuid default null) returns jsonb
+language plpgsql security definer set search_path=pg_catalog as $$
+begin
+ -- A verified target on an older client may never have opened social state.
+ if nearby is not null and nearby<>actor and nearby=any(targets) then
+  insert into public.social_profiles(uid) select id from auth.users where id=nearby on conflict(uid) do nothing;
+ end if;
+ return (
+ select coalesce(jsonb_object_agg(u, jsonb_build_object(
+   'handle',p.handle,'code',case when u=nearby then p.code end,
+   'allowed',not exists(select from public.social_blocks where
+      (owner_id=actor and target=u) or (owner_id=u and target=actor)),
+   'friend',exists(select from public.friendships where status='accepted' and
+      ((sender=actor and recipient=u) or (sender=u and recipient=actor))))),'{}')
+ from unnest(targets) u left join public.social_profiles p on p.uid=u
+ where u<>actor);
+end $$;
+revoke all on function public.social_route(uuid,uuid[],uuid) from public,anon,authenticated;
+grant execute on function public.social_route(uuid,uuid[],uuid) to service_role;
+
+create function public.social(p jsonb) returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
+declare
+ me uuid:=auth.uid(); op text:=p->>'op'; other_id uuid; edge public.friendships;
+ linked boolean; msg text; result jsonb; n uuid; stamp timestamptz;
+ denied constant jsonb:='{"ok":false,"reason":"unavailable"}';
+ limited constant jsonb:='{"ok":false,"reason":"limit"}';
+ success constant jsonb:='{"ok":true}';
+begin
+ if me is null or op is null or op not in ('state','add','accept','decline','remove','block','unblock','send','history','read','invite') then return denied; end if;
+ select exists(select from auth.identities where user_id=me and provider='google') into linked;
+ if op='state' then
+  insert into public.social_profiles(uid) values(me) on conflict(uid) do nothing;
+  select jsonb_build_object('ok',true,'linked',linked,'code',case when linked then code end,
+   'blocked',coalesce((select jsonb_agg(b.handle) from public.social_blocks x join public.social_profiles b on b.uid=x.target where x.owner_id=me),'[]'),
+   'contacts',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'handle',b.handle,
+    'status',case when f.status='accepted' then 'friend' when f.sender=me then 'outgoing' else 'incoming' end,
+    'changed',f.changed,'unread',(select count(*) from public.direct_messages where recipient=me and sender=b.uid and not seen and sent>now()-interval '7 days')))
+    from public.friendships f join public.social_profiles b on b.uid=case when f.sender=me then f.recipient else f.sender end
+    where me in(f.sender,f.recipient) and (f.status='accepted' or f.status='pending' and f.changed>now()-interval '7 days')),'[]'))
+  into result from public.social_profiles where uid=me;
+  return result;
+ end if;
+ if not linked and op in ('add','accept','send','history','read') then return denied; end if;
+ -- Lock both profiles in UUID order before checking either person's quota or relationship.
+ if op='add' then
+  select uid into other_id from public.social_profiles where code=upper(trim(p->>'code'));
+ else
+  select uid into other_id from public.social_profiles where handle=(p->>'handle')::uuid;
+ end if;
+ if other_id=me then return denied; end if;
+ perform 1 from public.social_profiles where uid in(me,other_id) order by uid for update;
+ if not exists(select from public.social_profiles where uid=me) then return denied; end if;
+ if op not in ('history','read','invite') then
+  n:=(p->>'nonce')::uuid; stamp:=to_timestamp((p->>'ts')::bigint/1000.0);
+  if n is null or stamp is null or abs(extract(epoch from (now()-stamp)))>300 then return denied; end if;
+  if exists(select from public.social_limits where actor=me and nonce=n) then return denied; end if;
+  if op in ('add','send') and exists(
+   select from public.social_limits where actor=me and kind=op and at_time>now()-interval '24 hours'
+   having count(*)>=case op when 'add' then 20 else 100 end or
+          count(*) filter(where at_time>now()-interval '1 minute')>=case op when 'add' then 3 else 12 end
+  ) then return limited; end if;
+  if op in ('add','send') then
+   insert into public.social_limits values(me,n,op,now());
+  end if;
+ end if;
+ if other_id is null then return denied; end if;
+ select * into edge from public.friendships where (sender=me and recipient=other_id) or (recipient=me and sender=other_id);
+ if op='block' or op='unblock' then
+  if op='block' then
+   if exists(select from public.social_blocks where owner_id=me and target=other_id) then return success; end if;
+   insert into public.social_blocks values(me,other_id) on conflict do nothing;
+   delete from public.friendships where id=edge.id and status<>'declined';
+  else
+   delete from public.social_blocks where owner_id=me and target=other_id;
+   if not found then return denied; end if;
+  end if;
+ elsif exists(select from public.social_blocks where (owner_id=me and target=other_id) or (target=me and owner_id=other_id)) then return denied;
+ elsif op='add' then
+  if not exists(select from auth.identities where user_id=other_id and provider='google') then return denied; end if;
+  if edge.status='declined' and edge.changed<=now()-interval '24 hours' or edge.status='pending' and edge.changed<=now()-interval '7 days' then
+   delete from public.friendships where id=edge.id;
+  elsif edge.id is not null then return denied; end if;
+  if exists(select from unnest(array[me,other_id]) a where
+    (select count(*) from public.friendships where a in(sender,recipient) and status='accepted')>=50) then return limited; end if;
+  insert into public.friendships(sender,recipient,status) values(me,other_id,'pending');
+ elsif op in ('accept','decline','remove') then
+  if edge.id is null or edge.id is distinct from (p->>'id')::uuid then return denied; end if;
+  if op='remove' and edge.status='accepted' then delete from public.friendships where id=edge.id;
+  elsif edge.recipient=me and edge.status='pending' and edge.changed>now()-interval '7 days' then
+   if op='accept' then
+    if not exists(select from auth.identities where user_id=other_id and provider='google') then return denied; end if;
+    if exists(select from unnest(array[me,other_id]) a where
+     (select count(*) from public.friendships where a in(sender,recipient) and status='accepted')>=50) then return limited; end if;
+   end if;
+   update public.friendships set status=case op when 'accept' then 'accepted' else 'declined' end,changed=now() where id=edge.id;
+  else return denied; end if;
+ elsif edge.status is distinct from 'accepted' then return denied;
+ elsif op='invite' then return success;
+ elsif op='send' then
+  msg:=p->>'body';
+  if jsonb_typeof(p->'body') is distinct from 'string' or char_length(msg)>120 or msg!~'[^[:space:]]'
+   or not exists(select from auth.identities where user_id=other_id and provider='google') then return denied; end if;
+  perform pg_advisory_xact_lock(20770,1);
+  if (select count(*) from public.direct_messages)>=95000 then return '{"ok":false,"reason":"capacity"}'; end if;
+  insert into public.direct_messages(sender,recipient,body) values(me,other_id,msg);
+ elsif op='history' then
+  select jsonb_build_object('ok',true,'messages',coalesce(jsonb_agg(row_to_json(d) order by d.seq),'[]')) into result
+  from (select id as seq,sender=me as mine,body,sent,seen from public.direct_messages
+   where ((sender=me and recipient=other_id) or (sender=other_id and recipient=me))
+   and sent>now()-interval '7 days' and id<coalesce((p->>'before')::bigint,9223372036854775807)
+   order by id desc limit 50)d;
+  return result;
+ elsif op='read' then
+  update public.direct_messages set seen=true where recipient=me and sender=other_id and not seen and id<=(p->>'through')::bigint;
+  return success;
+ else return denied; end if;
+ if op not in ('add','send') then insert into public.social_limits values(me,n,op,now()); end if;
+ return success;
+exception when data_exception then return denied;
+end $$;
+revoke all on function public.social(jsonb) from public,anon,service_role;
+grant execute on function public.social(jsonb) to authenticated;
+commit;

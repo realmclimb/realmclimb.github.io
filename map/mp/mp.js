@@ -20,6 +20,18 @@
      ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
+import { friends } from './friends.mjs';
+const socialClient=friends({
+  invite(peer){return remotes.has(peer)?window.RC_PARTY.invite(peer):{ok:false}},
+  cancel(handle,peer){
+    if(!peer)return
+    PT.incoming.delete(peer)
+    PT.inv=PT.inv.filter(v=>v.to!==peer)
+    PT.answers=PT.answers.filter(v=>v.to!==peer)
+    ptSend();room?.presence({pans:PT.answers.slice()});ptEmit('change')
+  }
+})
+window.RC_FRIEND=socialClient.api
 import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { receivePose } from '../dev/animation/hero_life.mjs';
 import { followMotion } from './follow_motion.mjs';
@@ -327,7 +339,7 @@ async function cloudInit() {
   if ((own && own !== me.id) || (OWNER0 && OWNER0 !== me.id)) { saver.pause('uid'); svHud('conflict'); ask('登入身分已變更', '目前登入的帳號和這份進度不同，已暫停雲端存檔。重新載入就會讀取目前帳號的進度。', '重新載入'); return; }
   SV.uid = me.id; SV.db = D.createDb(); SV.doc = SV.db.doc('players/' + SV.uid);
   try { const { SB } = await import('../../js/sb/config.js'); SV.base = String(SB.url || '').replace(/\/+$/, ''); SV.key = C.sbKey(); } catch (e) {}
-  try { const c = await C.getClient(); if (c.restBase) SV.base = c.restBase; /* 假後端 */ SV.client = c; await refreshTok();
+  try { const c = await C.getClient(); if (c.restBase) SV.base = c.restBase; /* 假後端 */ SV.client = c; await refreshTok(); socialClient.start(c,SV.uid).catch(()=>socialClient.reset());
     if (!SV.wired) SV.wired = true, c.auth.onAuthStateChange((ev, s) => { if (s?.user?.id === SV.uid && s.access_token) SV.tok = s.access_token;
       /* 登出由 account.mjs 判斷（可能只是服務故障）。換成另一個帳號（uid 不同）：這份本機進度屬於原帳號，停止寫入（綁定 Google 帳號 linkIdentity 的 uid 不變，不會走到這裡） */
       if (((ev === 'SIGNED_OUT' && !window.RC_ACCOUNT) || (s?.user && SV.uid && s.user.id !== SV.uid)) && !saver.S.paused) { saver.pause('uid'); svHud('conflict'); ask('登入身分已變更', '目前登入的帳號和這份進度不同，已暫停雲端存檔。重新載入就會讀取目前帳號的進度。', '重新載入'); } }); } catch (e) {}
@@ -495,13 +507,14 @@ async function netInit() {
   if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => G.serverClock.relay(t, at)); } catch (e) {}
   if (NET.left) return;
   room = R.createRoom({
-    WebSocket: WS,
+    WebSocket: WS, onSocial: socialClient.receive,
     ambientId: () => H?.ambientPacket || 0,
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
   window.__mpRoom = room; NET.started = true;
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
+  socialClient.attach(room);
   room.onConnection(syncConnection);
   room.onPeers(onPeers);
   idSync(true);
