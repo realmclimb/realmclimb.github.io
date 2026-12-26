@@ -91,16 +91,16 @@ export function sunderMarks(T,scene,camera,stamp){
   const identity=m=>stamp?stamp(m):m.net?.gen??m.g
   // 甲片沿肩膀分成兩半。從破甲剩餘時間取相位，不延長施放或狀態。
   function splitMail(m,r,age){
-    const k=sat((.56-age)*4)
+    const k=sat((.48-age)*4)
     if(!k)return
     const spread=sat((age-.025)*5),w=Math.min(.85,r/.60)
-    const center=xy(m.g.position,-.64*r,(m.cb.h||.7)*1.15,r+.27)
+    const center=xy(m.g.position,-.16*r,(m.cb.h||.7)*1.12,r+.27)
     const pt=(x,y)=>xy(center,x*w,y*w)
     for(const side of [-1,1]){
       for(let i=0;i<3;i++){
-        const x=side*(.18+spread*(.32+.18*i)+.026*i)
-        const y=.29-i*.24+spread*(.38-.26*i)-.5*spread*spread
-        const a=i*2+side*spread*3,plate=[]
+        const x=side*(.16+spread*(.35+.19*i)+.018*i)
+        const y=.30-i*.30+spread*(.46-.26*i)-.68*spread*spread
+        const a=.52+side*(i*.08+spread*3),plate=[]
         for(let j=0;j<6;j++){
           const t=a+j*Math.PI/3
           plate.push(pt(x+.20*Math.cos(t),y+.17*Math.sin(t)))
