@@ -416,6 +416,12 @@ const limitSky=wristLimit(T,19.3)
     const w = 70, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
     puff.v = (puff.v - w * c) * fall; puff.x = fresh ? 0 : Math.max(0, swell + (e + c) * fall)
     veer.y += 0.45 * puff.x; veer.z += 0.89 * puff.x
+    // 遊戲收招時腰和胸會順勢再轉一點（motion_v2 的 release），柄尾和左手被帶進左大腿：那一小段兩手連劍一起抬過去。依片段進度走，攻速快慢都對得上
+    const over = clip.sex === 'm' && OVER[tale[0]]
+    if (over && tale[1] > over[0] && tale[1] < over[3]) {
+      const w = T.MathUtils.smoothstep(tale[1], over[0], over[1]) * (1 - T.MathUtils.smoothstep(tale[1], over[2], over[3]))
+      veer.y += over[4] * w
+    }
     // 前滾時先提柄讓過收膝，起身前交回雙手。沿胸口座標移動，由下方雙臂 IK 重扣握點。
     if (clip.sex === 'm') {
       // 兩掌從收招返回格擋時，先把柄尾帶過左膝，再放低。
@@ -456,7 +462,9 @@ const limitSky=wristLimit(T,19.3)
   const GRIP_SPIN = (31 * Math.PI) / 180
   const recorded = arms.map(Q), goalArm = arms.map(Q)
   const GRIPL = V().set(0.046, 0.084, -0.017)
-  let cup = 0, bound = 0
+  let cup = 0, bound = 0, tale = ['', 0]
+  // 收招抬過大腿：[開始, 到頂, 開始放, 放完（片段進度）, 抬多高（公尺）]。從命中那一刻才開始，命中格不動
+  const OVER = { 'up:MH_A1': [0.376, 0.5, 0.66, 0.87, 0.068], 'up:MH_A3': [0.458, 0.56, 0.72, 0.885, 0.045] }
   // 敏捷高的人出招較快，單格上限要等比放寬，不然第一刀到了命中格劍還在後面追。0.8545＝攻速 1 時這段的播放速度
   let paceId = '', paceAt = 0, hurry = 1
   function quicken(id, time, dt) {
@@ -474,6 +482,7 @@ const limitSky=wristLimit(T,19.3)
     const span = action?.getClip().duration || 1
     let [key, u, move] = now, id = key || (p ? 'up' : 'dn') + n
     if (heave && key === 'up:MH_HV') u = heave(u)
+    tale = [p === 1 ? id : '', u]
     const vel = new T.Vector3()
     // 雙手劍、雙刀：出招時遊戲每格直接指定片段時間，timeScale 是 0；用切入那一格走了多少推回實際快慢，試走時才知道追上時目標在哪
     const pace = action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
@@ -491,6 +500,7 @@ const limitSky=wristLimit(T,19.3)
         way = null
         if (chase) {
           fade = rush ? DASH : /^up:(Sword_Block|Hit)/.test(id) && /^(up:MH_RUN|pivot|sling)$/.test(old) ? 0.22 : clip.settle?.[id] && /^alt/.test(old) ? clip.settle[id] : swing(id) && /^(up:MH_RUN|pivot|sling|lift|alt)/.test(old) ? budget(id) : catchUp(old, id) // 從肩上、右後出招要轉得多，把命中前的時間用滿
+          if (clip.sex === 'm' && id === 'up:MH_A1' && !rush) fade /= T.MathUtils.clamp(pace / 0.8545, 1, 1.22) // 攻速快時交接跟著縮短，命中前要追完
           done = 0
           if (id === 'pivot' && !soft && calm(old)) fade = 0.16
           if (rush) { chase = false; key = 'dash'; u = Math.min(1, (u * span) / DASH) } // 切入那一格就要走，停一格的話下一格會一次走兩步
