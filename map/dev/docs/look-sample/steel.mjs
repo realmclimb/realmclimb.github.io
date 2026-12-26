@@ -24,34 +24,32 @@ vec3 steel(vec3 old,vec3 n,vec3 v){
  vec3 env=textureCube(field,normalize(r)).rgb;
  float sky=smoothstep(-.34,.47,r.y);
  float band=pow(.5+.5*cos(10.*r.y+4.*y+.8),6.);
- vec3 cool=mix(vec3(.026,.058,.10),vec3(.28,.48,.63),sky);
- vec3 iron=cool*(.52+.43*band)+env*.58+vec3(.45,.58,.69)*band;
+ vec3 cool=mix(vec3(.083,.079,.074),vec3(.32,.35,.39),sky);
+ vec3 iron=cool*(.52+.43*band)+env*.34+vec3(.31,.32,.34)*band;
  iron*=.37+.56*smoothstep(.10,.68,d);
  iron*=1.-.67*ridge(d-.665,.024);
  iron+=vec3(.56,.74,.84)*(.72*ridge(d-.71,.012)+.39*bevel+.75*lip);
  iron+=vec3(.74,.85,1.)*(scratches*.85+.44*ridge(d-.23,.011));
- iron=mix(iron,old,.15);
- iron*=mix(1.,.46,dusk);
+ iron=mix(iron,old,.52);
+ iron*=mix(1.,.64,dusk);
  float groove=ridge(x,.009*(1.-t*.80));
  iron*=1.-groove*.87;
  float spark=pow(.5+.5*cos(12.*t-2.15*seconds),9.);
- float sigil=abs(x)+.39*abs(y-.486);
  float endcap=1.-smoothstep(.90,.985,t);
  float surge=smoothstep(-.09,.03,front-t);
- float strength=.36+.93*spark+1.7*pulse*surge;
+ float strength=.18+.65*spark+1.4*pulse*surge;
  vec3 ice=vec3(.035,.75,1.);
  float line=ridge(x,.0022+.0016*spark);
  iron+=(ice*(line+.23*exp(-abs(x)*137.))+.35*line*line*vec3(.55,1.,1.))*strength*endcap;
- iron+=vec3(1.,.59,.18)*ridge(sigil-.021,.0011);
- iron+=ice*ridge(sigil-.014,.0013)*strength;
  float edge=ridge(d-.91,.045)+.53*bevel+.31*exp(-abs(d-.76)*8.);
- iron+=pulse*edge*surge*vec3(.16,1.32,2.4);
+ iron+=pulse*edge*surge*vec3(.29,.92,1.66);
  iron+=pulse*exp(-pow(abs(front-t)*7.,2.))*vec3(.47,.95,1.65);
  return mix(old,iron,mask);
 }`
 
 export function forge(T,sword,probe,night){
  const base=sword.material, mat=base.clone()
+ mat.transparent=false;mat.opacity=1;mat.depthWrite=true
  const uniforms={field:{value:probe},dusk:{value:+night},seconds:{value:0},pulse:{value:0},front:{value:0},socketSpace:{value:sword.matrix.clone()}}
  mat.onBeforeCompile=function(sh,r){
   base.onBeforeCompile.call(this,sh,r)

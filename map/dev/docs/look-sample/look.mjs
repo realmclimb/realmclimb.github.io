@@ -1,4 +1,5 @@
 // 獨立展示模組，不匯入或改動戰鬥程式。輸入已套用姿勢的 GS1、目標與遊戲秒數。
+import {lightPass} from './light.mjs?v=5'
 import {forge} from './steel.mjs'
 
 export function capture(T,renderer,scene,hero) {
@@ -22,20 +23,21 @@ void main(){
  float grain=fract(sin(dot(floor(vec2(u*16.,v*137.)),vec2(19.,41.)))*8493.45);
  float rag=.075*stripe+.07*grain;
  float cut=smoothstep(.0,.22,u+rag)*smoothstep(.0,.34,v+rag);
- float hot=1.-smoothstep(.016,.063,abs(v-.85));
+ float hot=1.-smoothstep(.037,.102,abs(v-.85));
  float wire=1.-smoothstep(.003,.014,abs(v-.972+.013*sin(u*7.)));
  float comb=1.-smoothstep(.003,.018,abs(v-.54-.085*cos(u*3.)));
  float edge=1.-smoothstep(.94,1.,v);
  vec3 color=mix(vec3(.009,.11,.21),vec3(.035,.76,1.),smoothstep(.15,.88,v+rag));
- color=mix(color,vec3(.90,1.,1.),hot)+vec3(.20,.84,1.)*wire;
+ color=mix(color,vec3(.96,1.,1.),hot)+vec3(.20,.84,1.)*wire;
  color+=vec3(.66,.41,.09)*comb;
- float a=(.18+.21*stripe+.48*smoothstep(.30,.82,v)+.52*hot)*edge+wire+comb*.83;
+ float a=(.26+.26*stripe+.68*smoothstep(.30,.82,v)+.52*hot)*edge+wire+comb*.83;
  gl_FragColor=vec4(color,clamp(a,0.,1.)*cut*fade*min(1.,u*6.));
  #include <encodings_fragment>
 }`
 const sat=x=>Math.max(0,Math.min(1,x))
 const rnd=i=>Math.abs(Math.sin(i*32.174+6.209)*127.737)%1
-export function look(T,{scene,sword,probe,night,ground}){
+export function look(T,{scene,sword,probe,night,ground,renderer,hero}){
+ const light=lightPass(T,renderer,hero,night,scene)
  const steel=forge(T,sword,probe,night),socket=sword.parent
  const V=()=>new T.Vector3(),group=new T.Group()
  group.name='GS1-look';scene.add(group)
@@ -76,6 +78,7 @@ export function look(T,{scene,sword,probe,night,ground}){
       vec3 c=tint*.6+tint*tint*.48+rim*tint*.65;
       if(tint.r>tint.b)c+=vec3(.76,.21,.03)+rim*vec3(.27,.33,.16);
       else c+=rim*vec3(.19,.4,.5);
+      if(tint.b<0.)c=vec3(tint.r,tint.g,tint.r*.46)*(1.28+.4*rim);
       gl_FragColor=vec4(c,1.);
     }`
   }),104)
@@ -87,19 +90,19 @@ export function look(T,{scene,sword,probe,night,ground}){
  let last=-1,contact=-10,clock=0,was=0,cursor=0,enabled=true
  function emit(p,j,hit){
   const part=parts[cursor++%parts.length],angle=rnd(j+3)*6.283,vel=.55+rnd(j)*3.55
-  part.p.copy(p);part.age=0;part.life=hit?.37+rnd(j+2)*.38:.14+rnd(j+2)*.19
+  part.debris=false;part.p.copy(p);part.age=0;part.life=hit?.37+rnd(j+2)*.38:.14+rnd(j+2)*.19
   part.gold=hit?j%4!==0:j%5===0
   part.v.set(Math.cos(angle)*vel,hit?rnd(j+5)*5.1-.8:rnd(j)*2-.75,Math.sin(angle)*vel)
   if(hit){
    // 在刃口兩側破開，避免所有碎晶都在獸身內出生。
-   part.p.addScaledVector(part.v,.04+.105*rnd(j+4))
-   part.p.y+=.115
+   part.p.addScaledVector(part.v,.11+.16*rnd(j+4))
+   part.p.y+=.065
    part.p.y=Math.max(part.p.y,ground(part.p.x,part.p.z)+.025)
   }else part.v.multiplyScalar(.65)
-  part.size=(part.gold?.014:.032)*(.48+rnd(j+9))
+  part.size=(part.gold?.018:.032)*(.48+rnd(j+9))
   part.floor=ground(part.p.x,part.p.z)
  }
- function set(on){enabled=group.visible=on;steel.set(on)}
+ function set(on){enabled=group.visible=on;light.set(on);steel.set(on)}
  function update(dt,attack,impact){
   clock+=dt
   const t=attack??-1
@@ -107,23 +110,33 @@ export function look(T,{scene,sword,probe,night,ground}){
   last=t
   socket.updateWorldMatrix(true,false)
   a.set(0,.41,0).applyMatrix4(socket.matrixWorld)
-  b.set(0,1.403,0).applyMatrix4(socket.matrixWorld)
+  b.set(0,1.405,0).applyMatrix4(socket.matrixWorld)
   const age=clock-contact
   if(impact&&age>.35){
    contact=clock;hitPos.copy(impact).lerp(a,.32);hitPos.y+=.12
-   for(let i=0;i<53;i++)emit(hitPos,i+81,true)
+   for(let i=0;i<48;i++)emit(hitPos,i+81,true)
+   // 刃口通過後帶起泥土和斷葉，沿橫掃方向向外翻飛。
+   for(let i=0;i<26;i++){
+    const e=parts[cursor++%parts.length],j=i+212
+    e.debris=true;e.gold=false;e.leaf=!night&&i%3!==0
+    e.p.copy(hitPos);e.p.x+=rnd(j+1)-.6;e.p.z+=rnd(j+2)-.45
+    e.floor=ground(e.p.x,e.p.z);e.p.y=e.floor+.06
+    e.age=0;e.life=.31+.38*rnd(j+6);e.size=.018+.028*rnd(j+4)
+    e.v.set(.65+4.3*rnd(j),1.5+3.4*rnd(j+7),rnd(j+8)*5-2.5).applyQuaternion(hero.quaternion)
+   }
   }
   const since=clock-contact,flash=sat(1-since/.155)**2
-  lamp.position.copy(hitPos);lamp.intensity=flash*(night?2.55:5.6)
-  const swing=t>=0&&t<=.26
-  const power=Math.max(swing?sat(t/.12):0,sat(1-since/.44))
-  steel.update(clock,power,since<.48?1.23-1.34*sat(since/.42):sat(t/.171)*1.12)
-  if(swing&&(since>.5||since<.005)){
+  lamp.position.copy(hitPos);lamp.intensity=flash*(night?2.25:3.5)
+  const swing=(t>=0&&t<=.58)||since<.32
+  const power=Math.max(swing?sat(t/.115)*sat((.6-t)/.19):0,sat(1-since/.49))
+  light.update(b,hitPos,flash,power)
+  steel.update(clock,power,since<.7?1.23-1.34*sat((since-.18)/.39):sat(t/.171)*1.12)
+  if(swing&&(history[12].time<0||history[12].b.distanceToSquared(b)>.0036)){
     const row=history.shift();row.a.copy(a);row.b.copy(b);row.time=clock;history.push(row)
-    if(t>.045)for(let j=0;j<3;j++)emit(b,++was,false)
+    if(t>.045||since<.30)for(let j=0;j<4;j++)emit(b,++was,false)
   }
-  const first=history.findIndex(row=>clock-row.time<.21)
-  arc.visible=first>=0&&first<12&&power>.01&&(since<.22||swing)
+  const first=history.findIndex(row=>clock-row.time<.265)
+  arc.visible=first>=0&&first<12&&power>.01&&(since<.46||swing)
   if(arc.visible){
    const start=Math.max(first,2),n=12-start
    for(let i=0;i<=samples;i++){
@@ -134,12 +147,13 @@ export function look(T,{scene,sword,probe,night,ground}){
     const s=f*f*(3-2*f)
     dir.copy(l.b).multiplyScalar(1-s-right).addScaledVector(r.b,s-left).addScaledVector(prev.b,left).addScaledVector(next.b,right)
     const root=obj.position.copy(l.a).lerp(r.a,f)
-    root.lerp(dir,.87*(1-u)**2+.12*Math.sin(Math.PI*u))
+    root.lerp(dir,.91*(1-u)**2+.15*Math.sin(Math.PI*u))
+    dir.sub(root).multiplyScalar(1.10+.115*Math.sin(u*3.14)).add(root)
     const v=i*2
     verts.setXYZ(v,root.x,root.y,root.z)
     verts.setXYZ(v+1,dir.x,dir.y,dir.z)
    }
-   verts.needsUpdate=true;mat.uniforms.fade.value=power*sat((.225-clock+history[12].time)/.14)
+   verts.needsUpdate=true;mat.uniforms.fade.value=power*sat((.31-clock+history[12].time)/.22)
   }
   let count=0
   for(const e of parts){
@@ -154,15 +168,17 @@ export function look(T,{scene,sword,probe,night,ground}){
    obj.position.copy(p);obj.scale.set(k,k,gold?k*(3+v.length()*1.45):k*2.6)
    if(gold)obj.quaternion.setFromUnitVectors(dir.set(0,0,1),velocity.copy(v).normalize())
    else obj.rotation.set(i*.52+e.age*10,i*3.9+e.age*6,i*2.4)
+   if(e.debris)obj.scale.set(k*.73,k*.29,k*(e.leaf?3.5:1.46))
    obj.updateMatrix();crystals.setMatrixAt(count,obj.matrix)
-   tint.setHex(gold?0xff8b21:0x3acbff).multiplyScalar(gold?1.8:1.62)
+   tint.setHex(gold?0xff8b21:0x3acbff).multiplyScalar(gold?2.06:1.82)
+   if(e.debris)tint.setRGB(e.leaf?.41:.46,e.leaf?.71:.29,-.1)
    crystals.setColorAt(count++,tint)
   }
   crystals.count=count;crystals.visible=count>0
   if(count){crystals.instanceMatrix.needsUpdate=true;crystals.instanceColor.needsUpdate=true}
   if(!enabled)group.visible=false
  }
- return {set,update,group,dispose(){steel.dispose();scene.remove(group);strip.dispose();mat.dispose();geo.dispose();crystals.dispose();crystals.material.dispose()}}
+ return {set,update,group,dispose(){light.dispose();steel.dispose();scene.remove(group);strip.dispose();mat.dispose();geo.dispose();crystals.dispose();crystals.material.dispose()}}
 }
 
 // 僅供開發頁手動呼叫。正式客戶端沒有匯入這個檔案。
@@ -171,7 +187,7 @@ export function preview(d=window.__dbg,T=window.THREE){
  const sword=hero.getObjectByName('GS1')
  if(!sword||d.quality!=='extreme')throw Error('請先在極致檔拔出雙手劍 GS1')
  const probe=capture(T,renderer,scene,hero)
- const sample=look(T,{scene,sword,probe:probe.texture,night:window.__gameTime.night,
+ const sample=look(T,{scene,sword,renderer,hero,probe:probe.texture,night:window.__gameTime.night,
   ground:(x,z)=>d.gridH(x+600,550-z)})
  const original=scene.onBeforeRender,tip=new T.Vector3(),body=new T.Vector3()
  let last=performance.now(),mob=null,hp=0
