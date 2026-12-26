@@ -256,14 +256,17 @@ export function createCreator(root, host) {
     if (!ok) { if (!n && !now) say('', '名字會顯示在角色頭上。'); else say('bad', why); return Promise.resolve(false) }
     say('', '正在看有沒有人用過…')
     return new Promise((done) => {
-      askT = setTimeout(async () => {
+      const ask = async () => {
         const more = ideas(n)
         let r; try { r = await host.checkName(n, more) } catch { r = null }
         if (id !== seq) return done(false)
         if (r?.state === 'taken') { taken(n, r.free || []); return done(false) }
         if (r?.state === 'reserved') { say('bad', '這個名字留給遊戲人物或官方，請換一個。'); return done(false) }
         say('ok', r?.state === 'free' ? '這個名字可以用。' : '名字會顯示在角色頭上。'); done(true)
-      }, now ? 0 : 420)
+      }
+      // 進入遊戲會等結果，不能讓下一次輸入取消計時器後永遠等不到。
+      if (now) ask()
+      else askT = setTimeout(ask, 420)
     })
   }
   let ime = false, imeEnd = 0
