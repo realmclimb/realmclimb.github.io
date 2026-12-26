@@ -111,6 +111,12 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
       lockOk: () => true,
       dmgNum: (_, d) => log.push(+d),
       ringFx: nop,
+      // 同步測試用無障礙平地，推力衰減走 cbMobBody。
+      mobSweep(m,x,y){
+        const d=Math.hypot(x-m.X,y-m.Y)
+        m.X=x;m.Y=y
+        return d
+      },
       gridH: nop,
       E: nop,
     }
@@ -1067,4 +1073,37 @@ test('隊友裂甲：兩端冰系與千羽單鶴均受益，固定爆裂不變�
   tick(46)
   assert.deepEqual(crane(),plain)
   assert.equal(ice(),base)
+})
+
+test('非主控推力只結算一次，落點同步，主控已定身時拒絕衝量',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  const m=a.MOBS[0],q=b.MOBS[0]
+  const strike=()=>b.game.skillHit(q,10,{kind:'missile',strong:true,push:9})
+  strike()
+  tick(4)
+  assert.equal(m.cb.vx,9)
+  const start=m.X
+  Object.assign(m.cb,{st:'stag',stagD:3,t:0})
+  for(let i=0;i<60;i++)a.game.cbMobBody(m,1/60)
+  assert.ok(Math.abs(m.X-start-1.195)<.001)
+  tick(4)
+  q.net.view(q,1)
+  assert.ok(Math.abs(m.X-q.X)<.01)
+  staffSlow.hit(m,'bowBind','a',123)
+  strike()
+  tick(4)
+  assert.equal(m.cb.vx,0)
+})
+test('舊招與普攻的擊退優先順序不變',t=>{
+  enableStatus(t)
+  const {a}=pair(t,[[900]])
+  const m=a.MOBS[0]
+  a.game.hitMob(m,{code:0,A:{push:2},k:1,dmg:10},1,0)
+  assert.equal(m.cb.vx,1.2)
+  for(const [o,v] of [[{kick:true},5.5],[{up:true},3],[{push:.6},.6],[{},0]]){
+    m.cb.vx=0
+    a.game.skillHit(m,10,{kind:'blade',...o})
+    assert.equal(m.cb.vx,v)
+  }
 })

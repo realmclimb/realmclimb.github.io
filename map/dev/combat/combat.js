@@ -4471,14 +4471,16 @@ function skillHit(m,dmg,o){if(townBlock(m,o.town))return;const c=m.cb;const coun
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
  const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound||o.contactSound?.(),o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
- if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
+ // 0.20 推力為初速。舊踢擊與上挑仍用原值；跟隨端交給主控判定定身。
+ const push=res==='armor'?0:o.kick?5.5:o.up?3:o.push||0
+ if(push&&!m.net?.follow&&!(c.skillFx?.on.root&&globalThis.__cast20?.slow?.speed(m)===0)){c.vx+=dx/l*push;c.vy+=dy/l*push}
  const hp=hitPoint(m,dx,dy),grade=res==='armor'?0:crit||res==='brk'?3:o.strong?2:1;
  if(o.slow&&!m.net?.accepted&&c.hp>0)globalThis.__cast20?.slow?.hit(m,o.slow.id,'solo',o.slow.cast);
  o.visual?.(grade);
  if(o.magic)o.magic.impact(o.kind,hp,grade,res==='armor');else if(o.fx)o.fx.hit(m,hp,grade,res==='armor');else{burst(hp,[6,12,20,28][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);flash(hp,[.45,.75,1.0,1.3][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);}
  if(!(SV2&&m.net?.follow))dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
  if(counter&&res!=='armor')CB.counter=0;   // 反擊／影步的必定暴擊只算下一擊
- if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.stag||(o.kick?.5:.6)):o.stag||(o.strong||o.kick?.4:.18),res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit,enchVisual(o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1),
+ if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.stag||(o.kick?.5:.6)):o.stag||(o.strong||o.kick?.4:.18),push,dx/l,dy/l,crit,enchVisual(o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1),
   SV2?SV2.skillForce(o.kind||CB.cast?.id,m.sp):undefined,D.v2?.P,D.v2?.T,Math.max(1,Math.round(power*v2CritK()*boost*war)),o.slow?.id))return;
  if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}if(res==='brk'){mobStagger(m,o.stag||(o.kick?.5:.6));dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}if(res==='armor')return;
@@ -5034,7 +5036,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{contactSound:()=>ST.audio?.("contact",h),ignore:S.ignore,guardAdd:h.add,stag:S.stag,slow:(S.slow||S.root||S.sunder)?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{contactSound:()=>ST.audio?.("contact",h),ignore:S.ignore,guardAdd:h.add,stag:S.stag,slow:(S.slow||S.root||S.sunder)?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,push:S.push,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    if((h.id==='bowEagle'||h.id==='bowRain'||h.id==='bowBind'||h.id==='bowTriple')&&(QN==='ultra'||QN==='extreme')&&m.cb.flash>lit0){m.cb.flash=Math.max(lit0,.21*m.cb.flash);mobFlash(m,0)}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,recording:(key,v,r)=>rca(key,v,r),stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
@@ -5046,7 +5049,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   {const base=stepSkillFX;stepSkillFX=function(gdt){ST.tick(gdt);base(gdt)}}
   // 招式照亮四周：借用劇情提示／附魔武器那一盞點光源（數量不變，著色器不必重編），下一格先還回去再讓晝夜那邊重設
   let lent=null;const L=DNLIGHTS[0];
-  SW20.late=()=>{if(lent!==null){L.intensity=lent;lent=null}ST.late()};
+  SW20.late=()=>{if(lent!==null){L.intensity=lent;lent=null}ST.late(true)};
   SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
    if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
    // 倒伏的草：每位玩家的特效各回報自己的幾段，合起來最多四段，新的優先。鍵是「玩家:第幾招」，兩人同時放不會互蓋

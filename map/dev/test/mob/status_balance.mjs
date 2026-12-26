@@ -24,7 +24,9 @@ function version(page){
   const damage=Function('SV2','D','GEAR','growLvDeal',defense+'\nreturn (c,dmg,mk,o)=>'+power)
   return {W,damage,roll:page.includes('canAct(true)||CB.dodge')}
 }
-const versions=[version(old),version(current)]
+// DEER_AUDIT=1 重播上輪野鹿樣本，第二組只更換玩家追擊角度。
+const audit=process.env.DEER_AUDIT==='1'
+const versions=audit?[false,true].map(direct=>({direct,...version(execFileSync('git',['show','2e59f12c:map/index.html'],{encoding:'utf8',maxBuffer:16e6}))})):[version(old),version(current)]
 const dt=1/60,frames=s=>Math.round(s*60)
 function fight(v,sp,wp,lv,seed,skills,d,foe){
   const {W}=v,{P}=W
@@ -44,6 +46,8 @@ function fight(v,sp,wp,lv,seed,skills,d,foe){
   Object.assign(P,{X:381.5,Y:start,y:W.gridH(381.5,start),head:0,onG:true})
   const power=v.damage(V,d,{dmg:1},()=>V.lvDeal(foe.lv-lv))
   let hp=d.maxHp,mp=d.maxMp,st=d.maxSt,roll=-1,ifr=-1,regen=0,next=0,hit=-1,combo=0,counter=-1,gcd=0,cast=null,seq=0,i=0
+  let min=Infinity,max=0,blocked=0,last=-1,prev=c.hp
+  const states=new Set()
   const ready={},enemies=[m]
   function land(_,h){
     const S=R.NEW[h.id],kind=S.kind==='magic'?'missile':S.kind==='ranged'?'blade':'cleave'
@@ -57,6 +61,11 @@ function fight(v,sp,wp,lv,seed,skills,d,foe){
   for(;i<14400;i++){
     now=i*dt
     const dx=m.X-P.X,dy=m.Y-P.Y,r=Math.hypot(dx,dy)
+    if(audit){
+      if(c.hp<prev)last=i
+      prev=c.hp
+      if(i>=10800){min=Math.min(min,r);max=Math.max(max,r);states.add(c.st)}
+    }
     P.head=Math.atan2(dx,dy)
     if(i>regen)st=Math.min(d.maxSt,st+11*dt)
     mp=Math.min(d.maxMp,mp+d.mpRegen*dt)
@@ -65,8 +74,8 @@ function fight(v,sp,wp,lv,seed,skills,d,foe){
     }
     if(i>=ifr&&r>0&&(c.st==='wind'||r>2.15)){
       const side=c.st==='wind'
-      const x=P.X+(side?-dy:dx*.866-dy*.5)/r*.074,y=P.Y+(side?dx:dy*.866+dx*.5)/r*.074
-      tryMove(x,y)
+      const x=P.X+(side?-dy:v.direct?dx:dx*.866-dy*.5)/r*.074,y=P.Y+(side?dx:v.direct?dy:dy*.866+dx*.5)/r*.074
+      if(!tryMove(x,y)&&audit&&i>=10800)blocked++
     }
     if(!cast&&i>=next&&r<2.95){
       const S=i>=gcd&&skills.find(s=>s.mp<=mp&&!(ready[s.id]>i)&&(!s.guard||c.st==='wind'))
@@ -120,9 +129,10 @@ function fight(v,sp,wp,lv,seed,skills,d,foe){
       if(hp<=0)return 1
     }
   }
+  if(audit)console.error(JSON.stringify({wp,lv,seed,direct:v.direct,min,max,blocked,last,states:[...states].sort()}))
   return -1
 }
-for(const sp of process.argv[3]?[process.argv[3]]:['deer','ibex','boar','wolf','lynx','marsh'])
+for(const sp of audit?['deer']:process.argv[3]?[process.argv[3]]:['deer','ibex','boar','wolf','lynx','marsh'])
 for(const wp of process.argv[4]?[process.argv[4]]:['sw','gs','tw','bo','st'])
 for(let lv=1;lv<=10;lv++){
   if(process.argv[5]&&lv!==Number(process.argv[5]))continue

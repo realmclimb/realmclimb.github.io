@@ -110,8 +110,11 @@ export function settleStrikes(m, who, row, world, damage, feedback, blades, acce
     damage(m, who, d)
     if (c.hp > 0) {
       accepted?.(seq+i+1)
-      c.vx += vx
-      c.vy += vy
+      // 以主控確認這一擊時的定身為準，不能把衝量留到解定身後。
+      if(!(c.skillFx?.on.root&&globalThis.__cast20?.slow?.speed(m)===0)){
+        c.vx += vx
+        c.vy += vy
+      }
       if (!sharedPoise(world, m, force, P, T) && !(c.pz?.stun > 0) &&
           (stag < 0 || (stag > 0 && !(c.timid && c.st === 'chase' && stag < 0.4) &&
            c.immune <= 0 && c.st !== 'wind' && c.st !== 'strike'))) world.stagger(m, Math.abs(stag))
