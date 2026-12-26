@@ -139,6 +139,10 @@ function player(T, root, skin, floor) {
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
+  // 舊單手劍片段的急轉集中在肘腕與下肢，記錄實際顯示姿勢，跨過混合器換片的那一格。
+  const swordJoints = skin.skeleton.bones.filter(b => /Arm$|Hand$|Hips$|Leg$|Foot$/.test(b.name))
+    .map(b => ({q:b.quaternion, previous:b.quaternion.clone(), raw:b.quaternion.clone(), held:false, arm:/Arm$|Hand$/.test(b.name)}))
+  let link = 0, unweight = 0
   const lower = joints(T, skin, /UpLeg$|Leg$|Foot$|ToeBase$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
@@ -192,6 +196,8 @@ function player(T, root, skin, floor) {
     bankPose?.restore()
     water.restore()
     brake?.restore()
+    // 混合器遇到數值沒變的骨頭不會重寫，限速改過的角度要自己還回去，不然會一直歪著。
+    for (const j of swordJoints) if (j.held) { j.q.copy(j.raw); j.held = false }
     action?.restore()
     if (!applied) return
     deck.restore()
@@ -205,6 +211,22 @@ function player(T, root, skin, floor) {
     root.position.copy(base)
     applied = false
   }
+  function easeLinks(dt, c, on) {
+    let owed = 0
+    for (const joint of swordJoints) {
+      const {q,previous,raw,arm} = joint
+      if (on && !(arm && c.weaponFX)) {
+        raw.copy(q)
+        joint.held = true
+        const over = Math.max(0, q.angleTo(previous) - dt * (arm ? 35 : 32))
+        q.rotateTowards(previous, over)
+        if (!arm) owed = Math.max(owed, over)
+      }
+      previous.copy(q)
+    }
+    // 腿還在追片段時，腳掌會貼著地面掃過去。身體先抬 3 公分讓腳離地換位，追上後約五格放下。
+    unweight = Math.max(on ? Math.min(1, owed / .1) : 0, unweight - dt * 12)
+  }
   function sample(dt, P, c, name, v, enabled, terrain) {
     canWade = enabled && !c.dead && !c.hop && !P.climb && P.onG
     shore = P.swim ? .36 : Math.max(0, shore - dt)
@@ -212,6 +234,7 @@ function player(T, root, skin, floor) {
       if (applied || x !== undefined) clearGround()
       brake?.reset()
       action?.sample(dt, P, c, name, enabled)
+      if (!action?.female) easeLinks(dt, c, enabled && c.hop && c.cast) // 震地一起手就離地，走不到下面那段
       if (enabled && P.swim && !c.dead) water.play(dt, true, name)
       else water.reset()
       return
@@ -336,6 +359,18 @@ function player(T, root, skin, floor) {
       pose.add(swordArm, 0, -0.86 * open * (1 - close), 0)
       alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
     }
+    // 投擲與舉手片段原本是空手。持劍時整條右臂向外畫弧，劍隨掌心避開腰和額頭。
+    // 以實際出手時間正規化，出手那格已回到原姿勢。
+    if (swordArm && c.sword?.visible && !c.weaponFX && (cast?.id === 'blade' || cast?.id === 'heal')) {
+      const blade = cast.id === 'blade', u = cast.t / cast.S.at
+      const weight = ease(1 - Math.abs(u - (blade ? .64 : .51)) / (blade ? .36 : .32))
+      if (weight) {
+        if (blade) axis.set(-.22, .36, -.52)
+        else axis.set(.16, -.03, 0)
+        const theta = axis.length() * weight
+        swordArm.quaternion.premultiply(spinQ.setFromAxisAngle(axis.normalize(), theta))
+      }
+    }
     // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
     followDash(dt, cast?.id === 'dash' && name === '1H_Melee_Attack_Stab')
     if (roll && hips?.parent) {
@@ -352,6 +387,11 @@ function player(T, root, skin, floor) {
     followArm(dt, c)
     sword?.play(dt, c, name, hold)
     action?.sample(dt, P, c, name, enabled)
+    if (!action?.female) {
+      // 招式中、招式剛收、翻滾剛接手的那幾格都可能換片段。長武器的雙臂另由播放器限速，這裡只管腰腿。
+      link = cast || roll ? .25 : Math.max(0, link - dt)
+      easeLinks(dt, c, !fresh && link)
+    }
     if (free) water.play(dt, false, name)
     else water.reset()
     state = c
@@ -417,6 +457,7 @@ function player(T, root, skin, floor) {
       root.position.z += .15 * push
       root.position.y += .07 * Math.sin(Math.PI * t)
     }
+    if (unweight > 0) root.position.y += .03 * unweight
     bankPose?.solve(dt, group, depth, canWade && unoccupied && !deckSurface && Math.abs(P.y - floor(group.position.x, group.position.z)) < .56)
   }
   // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。

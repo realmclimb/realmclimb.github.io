@@ -72,7 +72,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const pair = !!ranges.pivot
   const twin = !pair && !touch && gear.length > 1
   const LEG = twin ? 1 : 0.4 // 雙刀握得低，路線先看腿
-  const backWrist=twin?wristLimit(T,18.85):null
+  const backWrist=twin?wristLimit(T,18.85):null, staffWrist=clip.both?wristLimit(T,24):null
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
@@ -434,8 +434,9 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
-  const TWIN_SPIN = (31 * Math.PI) / 180
+  const TWIN_SPIN = (31 * Math.PI) / 180, recorded = arms.map(Q)
   let lag = false
+  let spellExit = 0, staffLink = false
   let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
@@ -445,6 +446,9 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (reachBack && key === 'draw') u = reachBack(u)
     const id = key || (p ? 'up' : 'dn') + n
     const pace = twin && action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
+    // 法杖施法片段自帶手臂動作，收招到翻滾間可能先經過一格待機。
+    // 只在這段時間記住施法，避免改到平時起滾。
+    if (clip.both) spellExit = id.startsWith('upST_') ? .08 : Math.max(0, spellExit - dt)
     if (old !== id) {
       if (!first) {
         age = 0
@@ -474,6 +478,12 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         if (twin && !/^up:(MH_A\d|Sword_Block|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id) && /^up:/.test(key) && /^up:/.test(old)) {
           const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : (pace * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
+        }
+        // 重擊後的殘餘轉量若跟著施法疊兩次，杖尾就會掃過大腿。跟著原片段約四格的混合收掉。
+        staffLink = clip.both && (((old === 'up:MH_HV' || (clip.sex === 'm' && old === 'up:MH_A1')) && id.startsWith('upST_')) || (spellExit > 0 && id === 'up:Dodge_Forward'))
+        if (staffLink) {
+          fade = 1 / 15
+          detour = null
         }
         touch?.handover(shown, last)
         const du = move ?? (id === 'draw' ? 0 : (pace * dt) / span)
@@ -534,6 +544,11 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
       }
       if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
+      // 只限交接時的上臂、前臂，接著照常解握點和腕角。
+      if (staffLink && age <= .18 && (j % 4 === 1 || j % 4 === 2)) {
+        const d = q.angleTo(last[j]), step = dt * 60 * 27 * Math.PI / 180
+        if (d > step) q.slerp(last[j], 1 - step / d)
+      }
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
     })
@@ -571,6 +586,15 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     }
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length === 5 && bones.Head && !fresh) spread(id === 'draw' ? T.MathUtils.smoothstep(p, 0.36, 0.42) : p === 1 && /^up:/.test(id) && (still || !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN|TW_\w+)$/.test(id)), dt)
+    // 男角雙刀：片段銜接時手臂偶爾一格轉過 40 度，左右各用一個比例退回，下一格補上。
+    if (twin && clip.sex === 'm' && !fresh && p === 1) {
+      const most = dt * 60 * .59
+      for (const o of [0, 4]) {
+        let worst = 0
+        for (let j = o; j < o + 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
+        if (worst > most) for (let j = o; j < o + 4; j++) { arms[j].quaternion.slerpQuaternions(recorded[j], r.copy(arms[j].quaternion), most / worst); shown[j].copy(arms[j].quaternion) }
+      }
+    }
     chest.updateWorldMatrix(true, true)
     const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0
     // 邊跑邊拔收：還沒握住的盾照跑步的背法（離身遠一點），不然會被往後踢的腳跟踢到
@@ -614,6 +638,17 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const away = p < before_
     before_ = p
     if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    if (clip.sex === 'm') {
+      // 法杖左手是最後才扣上杖身的，扣的那一格也要守住同一個上限，差的下一格補上。
+      if (clip.both && !fresh && p === 1) {
+        if (staffLink && age <= .18) staffWrist(arms[3].quaternion, 1)
+        const most = dt * 60 * .59
+        let worst = 0
+        for (let j = 0; j < 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
+        if (worst > most) for (let j = 0; j < 4; j++) { arms[j].quaternion.slerpQuaternions(recorded[j], r.copy(arms[j].quaternion), most / worst); shown[j].copy(arms[j].quaternion) }
+      }
+      for (let j = 0; j < arms.length; j++) recorded[j].copy(arms[j].quaternion)
+    }
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }
@@ -621,7 +656,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   play.touch = touch
   play.busy = () => age < fade || !!before_ && before_ < 1
   function resetTwin() { lag = false; way = null; for (const o of outer) { o.x.setScalar(0); o.v.setScalar(0) } }
-  play.reset = () => { first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }
+  play.reset = () => { spellExit = 0; staffLink = false; first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }
   return play
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。

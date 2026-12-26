@@ -141,15 +141,20 @@ const limitSky=wristLimit(T,19.3)
   const puff = { x: 0, v: 0 }, look = (list, f) => { const x = T.MathUtils.clamp(f, 0, 1) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x)); return list[i] + (list[i + 1] - list[i]) * (x - i) }
   // 現在是從哪個狀態切進哪個動作、切進多久（查 detour 用）
   let entry = '', clock = 9, told = '', stride = 0 // stride＝跑到一圈的哪裡
+  // 收招後混合器常先播一格 Sword_Idle。實際上雙臂還在上一招的末姿，
+  // 不能拿待機翻滾的固定中途點，應從當下雙手的位置重選。
+  let waveTail = 0, waveRoll = false
   function note(cmd, dt) {
+    waveTail = clip.sex === 'f' && cmd === 'GS_WAVE' ? .08 : Math.max(0, waveTail - dt)
     clock += dt
     if (cmd === told) return
+    waveRoll = cmd === 'Dodge_Forward' && waveTail > 0
     const from = !spot.edge ? (spot.node === 'front' ? told : spot.node === 'drag' ? 'drag' + Math.floor(stride * 4) : spot.node) : spot.edge === 'lift' ? 'lift' : spot.edge + Math.min(2, Math.floor(spot.x * 3)) // 換邊走到哪一段，姿勢差很多，分開記
     if (told) { entry = from + '>' + cmd; clock = dt; left.copy(veer) }
     told = cmd
   }
   function turn(p, n, action, dt) {
-    if(n==='GS_SKY'||n==='GS_SEVER'||n==='GS_CLEAVE')bindSky(action,n)
+    if(n==='GS_SKY'||n==='GS_SEVER'||n==='GS_CLEAVE'||(clip.sex==='f'&&n==='GS_WAVE'))bindSky(action,n)
     let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
     const name = full(n), goal = p < 1 ? 'front' : name === 'MH_RUN' ? 'drag' : /^(Idle|MH_WALK)$/.test(name) ? 'rest' : 'front', free = p >= 1 && /^(Idle|MH_WALK|MH_RUN)$/.test(name), stand = +(p >= 1 && name === 'Idle')
     open = first ? stand : open + T.MathUtils.clamp(stand - open, -7 * dt, 7 * dt)
@@ -217,6 +222,7 @@ const limitSky=wristLimit(T,19.3)
   const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const w = Math.sqrt(Math.max(0, 1 - q.w * q.w)), k = w < 1e-6 ? 2 : (2 * Math.acos(Math.min(1, q.w))) / w; return v.set(q.x * k, q.y * k, q.z * k) }
   const turnBy = (v, q) => { const a = v.length(); return a < 1e-7 ? q.set(0, 0, 0, 1) : q.setFromAxisAngle(axis.copy(v).multiplyScalar(1 / a), a) }
   const at = (key, u, o, q) => { const [s, c] = ranges[key], x = c * Math.max(0, Math.min(1, u)), i = Math.min(c - 1, Math.floor(x)); return q.fromArray(data, (s + i) * width + o).normalize().slerp(r.fromArray(data, (s + i + 1) * width + o).normalize(), x - i) }
+  const heave = clip.sex === 'm' ? evenHeave(T, at) : null
   const arc = arms.map(() => 0)
   function aim(key, u, j, q) {
     if (!key) q.copy(arms[j].quaternion)
@@ -284,7 +290,7 @@ const limitSky=wristLimit(T,19.3)
   // 雙手劍：從當下的姿勢到起手的整條路。中途點由 route.mjs 離線從全部擺好的姿勢裡逐招挑好（clip.via），沒列到的才現場試 WAYS；同一個鍵起點仍有差，所以挑好的那條明顯不合用時改直接過去。
   // 先看有沒有把劍白白多繞、每格平均轉幾度，再看碰不碰身體（擦到一點還能鼓開、有避讓表，繞一大圈救不回來）
   function plan(key, time, { b, c, pose, solid, near, clear, bell, fine, save }) {
-    const leg = key === 'up:' + told ? entry : entry + '|' + key, known = clip.via?.[leg], ways = clip.library || (known !== undefined ? (known ? [known, null] : [null]) : [...WAYS, ...(swing(key) ? [[key, 0.02], [key, 0.14]] : [])]), frames = time * 60, steps = 14, costs = []
+    const leg = key === 'up:' + told ? entry : entry + '|' + key, known = waveRoll ? undefined : clip.via?.[leg], ways = clip.library || (known !== undefined ? (known ? [known, null] : [null]) : [...WAYS, ...(swing(key) ? [[key, 0.02], [key, 0.14]] : [])]), frames = time * 60, steps = 14, costs = []
     const go = (f, mid) => arms.forEach((bone, j) => { if (mid && !(lone && j < 4)) curve(shown[j], c[j], b[j], f, bone.quaternion); else bone.quaternion.slerpQuaternions(shown[j], r.copy(b[j]), f) })
     // 腳底在胸口座標沿「上」方向的高度；戰鬥姿勢胸口前傾約 25 度
     const up = V().set(0, 1, 0).transformDirection(inv), UP = V().set(-0.1, 0.88, -0.42), feet = [bones.LeftFoot, bones.RightFoot].filter(Boolean).map((f) => f.getWorldPosition(V()).applyMatrix4(inv).dot(up)), floor = feet.length ? Math.min(...feet) - 0.15 : -9
@@ -402,9 +408,38 @@ const limitSky=wristLimit(T,19.3)
     const path = clip.detour?.[entry], at = clock * 60, k = Math.floor(at), mm = (n, j) => (path?.[3 * n + j] ?? 0) / 1000, now = (j) => mm(k, j) + (mm(k + 1, j) - mm(k, j)) * (at - k)
     left.multiplyScalar(Math.max(0, 1 - dt / 0.12))
     veer.set(now(0), now(1), now(2)).add(left)
+    // 翻過肩時雙掌一起抬過屈起的大腿，沿胸口的上軸收回，兩端速度都為零。
+    if (waveRoll && clock < .4) veer.y += .08 * Math.sin(Math.PI * clock / .4) ** 2
     const w = 70, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
     puff.v = (puff.v - w * c) * fall; puff.x = fresh ? 0 : Math.max(0, swell + (e + c) * fall)
     veer.y += 0.45 * puff.x; veer.z += 0.89 * puff.x
+    // 前滾時先提柄讓過收膝，起身前交回雙手。沿胸口座標移動，由下方雙臂 IK 重扣握點。
+    if (clip.sex === 'm') {
+      // 兩掌從收招返回格擋時，先把柄尾帶過左膝，再放低。
+      if (entry === 'Sword_Idle>Sword_Block' && at <= 17) {
+        const w = Math.sin(Math.PI * at / 17) ** 2
+        veer.y += .10 * w
+        veer.z += .13 * w
+      }
+      if (entry === 'MH_A1>Dodge_Forward' && at > 14 && at < 34) {
+        const w = Math.sin((at - 14) * Math.PI / 20) ** 2
+        veer.y += .14 * w
+        veer.z += .03 * w
+      }
+      if (at < 12 && /^(MH_A1>GS_(LUNGE|SEVER)|MH_HV>GS_LUNGE|(Dodge_Forward|Sword_Block)>GS_(LUNGE|WAVE|GUARD))$/.test(entry)) {
+        const w = Math.sin(at * Math.PI / 12) * (
+          entry === 'MH_A1>GS_SEVER' ? .5 : entry === 'MH_HV>GS_LUNGE' ? .29 :
+          entry.startsWith('Dodge_') ? .72 : 1)
+        if (entry === 'MH_A1>GS_LUNGE') {
+          veer.x += .12 * w
+          veer.y += .12 * w
+          veer.z += .08 * w
+        } else {
+          veer.y += .07 * w
+          veer.z += .128 * w
+        }
+      }
+    }
     const sum = aside.clone().addScaledVector(veer, size)
     if (sum.lengthSq() < 1e-10) return
     const by = sum.applyQuaternion(chest.getWorldQuaternion(q1))
@@ -413,6 +448,7 @@ const limitSky=wristLimit(T,19.3)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
   const GRIP_SPIN = (31 * Math.PI) / 180
+  const recorded = arms.map(Q), goalArm = arms.map(Q)
   const out4 = [Q(), Q(), Q(), Q()] // 左臂上一格的樣子
   let was = 1 / 60, way = null, chase = false, done = 0, soft = false
   const play = (p, n, action, dt) => {
@@ -420,6 +456,7 @@ const limitSky=wristLimit(T,19.3)
     ready = false
     const span = action?.getClip().duration || 1
     let [key, u, move] = now, id = key || (p ? 'up' : 'dn') + n
+    if (heave && key === 'up:MH_HV') u = heave(u)
     const vel = new T.Vector3()
     // 雙手劍、雙刀：出招時遊戲每格直接指定片段時間，timeScale 是 0；用切入那一格走了多少推回實際快慢，試走時才知道追上時目標在哪
     const pace = action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
@@ -443,6 +480,7 @@ const limitSky=wristLimit(T,19.3)
           else way = survey(key, u + (id === 'pivot' ? (soft ? 0.4 : 0.1) : calm(id) ? 0 : ((pace * fade) / span)), fade)
         }
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
+        if (waveRoll) fade = .19
         const du = move ?? (id === 'draw' ? 0 : (pace * dt) / (key === 'dash' ? DASH : span))
         arms.forEach((bone, j) => {
           // 跑攻從段首切入，段首之前沒有資料：照頭一格的走法往回推，不然會以為目標是靜止的，下一格就一次跳兩步
@@ -540,6 +578,34 @@ const limitSky=wristLimit(T,19.3)
       if (!fresh && join < 1 && (swing(id) || /Dodge/.test(id)) && spin > most) for (let i = 0; i < 4; i++) { now4[i].slerpQuaternions(out4[i], r.copy(now4[i]), most / spin); shown[i].copy(now4[i]) }
       for (let i = 0; i < 4; i++) out4[i].copy(now4[i])
     }
+    // 男角：換片段時肘部偶爾換解，一格轉過四十度以上。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
+    if (clip.sex === 'm') {
+      if (join < 1) wrist(arms[3].quaternion, 1) // 左手伸向劍柄途中，上面限速內插出來的手腕可能折過頭
+      if (!fresh && p === 1) {
+        const limit = dt * 60 * .603
+        const fits = () => arms.every((arm,j) => arm.quaternion.angleTo(recorded[j]) <= limit)
+        if (!fits()) {
+          let lo=0, hi=1
+          for (let j=0; j<8; j++) goalArm[j].copy(arms[j].quaternion)
+          const sample = fraction => {
+            for (let j=0; j<8; j++) arms[j].quaternion.slerpQuaternions(recorded[j],goalArm[j],fraction)
+            // 兩個合法腕角中間仍可能越界，內插後照原上限再收一次。
+            const cap = /^GS_/.test(told) ? limitSky : wrist
+            cap(arms[3].quaternion,1); cap(arms[7].quaternion,-1)
+            if (join === 1) closeGrip(false)
+          }
+          for (let i=0; i<6; i++) {
+            const mid = (lo+hi)/2
+            sample(mid)
+            if (fits()) lo=mid
+            else hi=mid
+          }
+          if (lo) sample(lo)
+          else for (let j=0; j<8; j++) arms[j].quaternion.copy(recorded[j])
+        }
+      }
+      for (let j=0; j<8; j++) recorded[j].copy(arms[j].quaternion)
+    }
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
@@ -565,7 +631,7 @@ const limitSky=wristLimit(T,19.3)
     return key
   }
   play.busy = () => age < fade || !!spot.edge
-  play.reset = () => { first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
+  play.reset = () => { waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
   play.body = body
   play.entry = () => entry // 給離線工具對照用
   return play
@@ -640,8 +706,9 @@ export function gripClosure(T, arms) {
       chain[0].apply(); chain[1].apply()
     }
   }
-  return () => {
+  return (align = true) => {
     shut()
+    if (!align) return
     for (let k = 0; k < 3 && straighten(); k++) shut()
   }
 }
@@ -688,6 +755,27 @@ function pivotArc(T, data, width, [start, count]) {
     let j = 1
     while (j < count && length[j] < d) j++
     return (j - 1 + (d - length[j - 1]) / (length[j] - length[j - 1])) / count
+  }
+}
+
+// 男角重擊原本前半段幾乎不動，最後四格一次甩過一百八十多度。同一條軌跡改成早點起動、逐步加速，命中那格的姿勢不變。
+const HEAVE = [.2, .58] // 片段比例：開始下揮～刀刃接觸
+function evenHeave(T, at) {
+  const [from, to] = HEAVE, N = 76, sum = [0], a = new T.Quaternion(), b = new T.Quaternion()
+  for (let i = 1; i <= N; i++) {
+    let turn = 1e-4
+    for (let j = 0; j < 8; j++) turn = Math.max(turn, at('up:MH_HV', from + (to - from) * (i - 1) / N, 4 * j, a).angleTo(at('up:MH_HV', from + (to - from) * i / N, 4 * j, b)))
+    sum.push(sum[i - 1] + turn)
+  }
+  // 速度在前四成五由四成升到滿速，之後等速到接觸
+  const RISE = .45, SLOW = .4, full = 1 / (1 - RISE * (1 - SLOW) / 2)
+  const share = (x) => full * (x < RISE ? SLOW * x + (1 - SLOW) * x * x / (2 * RISE) : x - RISE * (1 - SLOW) / 2)
+  return (u) => {
+    if (u <= from || u >= to) return u
+    const goal = sum[N] * share((u - from) / (to - from))
+    let i = 1
+    while (i < N && sum[i] < goal) i++
+    return from + (to - from) * (i - 1 + (goal - sum[i - 1]) / (sum[i] - sum[i - 1])) / N
   }
 }
 
