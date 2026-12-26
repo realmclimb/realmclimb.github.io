@@ -91,6 +91,9 @@ export function createRoom(opts = {}) {
       pose = opts.ambientId();
       if (event === 'f' || pose !== lastAmbient) (payload.d ||= {}).ambientId = pose;
     }
+    // 送出時才取時間。首份快照、移動與心跳共用這裡，校時不能喚醒排程或改變序號。
+    if ((event === 'p' || event === 'f') && self.presence.b72 && opts.soundClock?.())
+      (payload.d ||= {}).soundClock20 = now();
     const msg = JSON.stringify(payload); if (!transport.send(event, payload)) return false;
     lastAmbient = pose; stats.sent++; stats.billed += 1 + recipients; stats.sentBytes += msg.length; tickWin(1, 0);
     if (event === 'p') stats.sentP++; else if (event === 'f') stats.sentF++; else if (event === 'q') stats.sentQ++; else stats.sentB++;
