@@ -66,8 +66,8 @@ function paper(T,scene,camera,order){
     const x=Math.cos(a)*r,y=Math.sin(a)*r
     const A=xy(p,-x,-y),B=xy(p,-.35*x-.66*y,-.35*y+.66*x),C=xy(p,x,y)
     const D=xy(p,.44*x+.52*y,.44*y-.52*x),E=xy(p,-.6*x+.38*y,-.6*y-.38*x)
-    tri(A,B,C,0x854d3b,k);tri(A,C,E,0x452936,k);tri(C,D,E,0x67392f,k)
-    stroke([A,B,C],.048,k,2);stroke([C,D,E,A],.029,k,1,orange)
+    tri(A,B,C,0xd57935,k);tri(A,C,E,0x331829,k);tri(C,D,E,0x73352b,k)
+    stroke([A,B,C],.096,k,2);stroke([C,D,E,A],.064,k,1,orange)
     stroke([B,xy(p,-.13*x,-.13*y)],.032,.75*k,5)
   }
   function begin(){
@@ -89,6 +89,35 @@ function paper(T,scene,camera,order){
 export function sunderMarks(T,scene,camera,stamp){
   const marks=new Map(),B=paper(T,scene,camera,12),{xy,tri,stroke}=B
   const identity=m=>stamp?stamp(m):m.net?.gen??m.g
+  // 甲片沿肩膀分成兩半。從破甲剩餘時間取相位，不延長施放或狀態。
+  function splitMail(m,r,age){
+    const k=sat((.56-age)*4)
+    if(!k)return
+    const spread=sat((age-.025)*5),w=Math.min(.85,r/.60)
+    const center=xy(m.g.position,-.64*r,(m.cb.h||.7)*1.15,r+.27)
+    const pt=(x,y)=>xy(center,x*w,y*w)
+    for(const side of [-1,1]){
+      for(let i=0;i<3;i++){
+        const x=side*(.18+spread*(.32+.18*i)+.026*i)
+        const y=.29-i*.24+spread*(.38-.26*i)-.5*spread*spread
+        const a=i*2+side*spread*3,plate=[]
+        for(let j=0;j<6;j++){
+          const t=a+j*Math.PI/3
+          plate.push(pt(x+.20*Math.cos(t),y+.17*Math.sin(t)))
+        }
+        const mid=pt(x-.042,y+.027)
+        for(let j=0;j<6;j++)tri(plate[j],plate[(j+1)%6],mid,plate[j].y>mid.y?0x813b21:0x331929,k)
+        stroke([...plate,plate[0]],.058,k,1)
+      }
+    }
+    const seam=[[.07,.66],[-.09,.29],[.04,.19],[-.065,.04],[.09,-.04],[-.09,-.28],[-.04,-.49]].map(v=>pt(...v))
+    stroke(seam,.26,k,0,0xff5e16)
+    stroke(seam,[0,.09,.054,.14,.08,.08,0],k,2)
+    for(const side of [-1,1])for(let i=0;i<2;i++){
+      const p=seam[1+i*3]
+      stroke([p,xy(p,side*.15,.11),xy(p,side*.22,.076),xy(p,side*.42,.22)],.082,k,0)
+    }
+  }
   function badge(p,k){
     const pt=(x,y)=>xy(p,x*.016,y*.016)
     const left=[[-7,5],[-1,7],[-3,.5],[0,0],[-2,-7],[-6,-3]]
@@ -104,7 +133,7 @@ export function sunderMarks(T,scene,camera,stamp){
     hit(m,dur,late){
       if(!m?.g||late>=dur||m.cb?.st==='dead')return
       const id=identity(m),prev=marks.get(m)
-      if(!prev||prev.id!==id||prev.left<dur-late)marks.set(m,{id,left:dur-late,body:m.g})
+      if(!prev||prev.id!==id||prev.left<dur-late)marks.set(m,{id,left:dur-late,start:dur,body:m.g})
     },
     update(dt,remaining){
       B.begin()
@@ -115,6 +144,7 @@ export function sunderMarks(T,scene,camera,stamp){
         }
         if(!m.g.visible)continue
         const r=m.cb?.body||.55
+        splitMail(m,r,q.start-q.left)
         badge(xy(m.g.position,.19*r,(m.cb?.h||.7)+.27,r+.16),sat(q.left*6))
       }
       B.end();return marks.size
@@ -146,23 +176,23 @@ export function withSunder(base,T,scene,opt){
       const q=h.length===20?h.pop():{p:new T.Vector3()}
       q.t=t;q.p.copy(tip);h.unshift(q)
       while(h.length&&t-h.at(-1).t>.125)h.pop()
-      const width=age<0?.19:.33,k=sat(t*12)*sat((.445-t)*13)
+      const width=age<0?.34:.49,k=sat(t*12)*sat((.445-t)*13)
       const path=h.map(o=>o.p)
       stroke(path,width,k,j)
       stroke(path,.045,k,j+2)
       stroke([tip,root],.084,sat((.45-t)*15),j+2)
       if(age<0){
-        const v=sat((t-.04)*10)*sat(-age*18)
+        const v=sat((t-.01)*14)*sat(-age*18)
         const curl=[tip]
         for(let i=1;i<=12;i++){
           const u=i/12
-          curl.push(xy(tip,-(.46+.17*j)*Math.sin(u*3.1),side*(.57*u*u-.21*u)+.16*u,.48*Math.sin(u*2.8)))
+          curl.push(xy(tip,-(.96+.29*j)*Math.sin(u*3.1),side*(.57*u*u-.21*u)+.16*u,.48*Math.sin(u*2.8)))
         }
-        stroke(curl,.158,v,2+j)
+        stroke(curl,.32,v,2+j)
         stroke(curl.map(p=>xy(p,side*.055,.052)),.036,v*.83,1)
       }
       if(age>0){
-        const u=sat(age/.1),power=sat(age*26)*sat((.19-age)*14)
+        const u=sat(age/.1),power=sat(age*26)*sat((.24-age)*13)
         // 撕開時留兩道不對稱的反鉤，筆根不離刀尖。
         const arc=[tip]
         for(let i=1;i<=18;i++){
@@ -170,7 +200,7 @@ export function withSunder(base,T,scene,opt){
           const anchor=xy(tip,0,0).lerp(center,sat(a*.48))
           arc.push(xy(anchor,side*((j?1.46:1.13)*Math.sin(a)+.105*a),.61*(1-Math.cos(a))-.16*Math.sin(2*a),.87*Math.sin(a*.86)))
         }
-        stroke(arc,.315,power,j)
+        stroke(arc,.53,power,j)
         for(let i=3;i<=15;i+=3){
           const p=arc[i]
           stroke([p,xy(arc[i+2],side*(.12+.03*(i%4)),.13)],.07,power,4+i%8)
@@ -179,7 +209,7 @@ export function withSunder(base,T,scene,opt){
         stroke(arc.map((p,i)=>xy(p,side*.19*Math.sin(i*.2),.10)),.062,power*.88,2)
       }
     }
-    if(age>=0&&age<.185){
+    if(age>=0&&age<.245){
       const flash=sat(1-age/.125)
       const crack=[[.11,.74],[-.048,.28],[.055,.21],[-.063,.04],[.046,-.08],[-.096,-.29],[-.042,-.58]].map(([x,y])=>xy(center,x,y,.15))
       stroke(crack,.27,flash,1,0xffb266)
@@ -192,7 +222,7 @@ export function withSunder(base,T,scene,opt){
       for(const side of [-1,1]){
         shard(xy(center,.21*side,.24*side,.09),.17,side*.66,flash)
       }
-      const fan=sat((age-.018)/.16),fade=sat((.185-age)*18)
+      const fan=sat((age-.018)/.16),fade=sat((.245-age)*15)
       for(let i=0;i<(opt.tier===4?38:28);i++){
         const a=i*2.4,r=(.31+1.11*fan)*(.55+(i%7)*.21)
         const x=Math.cos(a),y=Math.sin(a)
@@ -205,7 +235,7 @@ export function withSunder(base,T,scene,opt){
         const y=fan*(.48+1.47*Math.sin(a))-.48*fan*fan
         const p=xy(center,x,y,.11+.25*Math.sin(a))
         if(opt.height)p.y=Math.max(p.y,opt.height(p.x,p.z)+.09)
-        shard(p,(.052+.04*(i%5))*Math.min(1,fan*5),a+sign*fan*2,fade)
+        shard(p,(.094+.052*(i%5))*Math.min(1,fan*5),a+sign*fan*2,fade)
       }
     }
     B.end()
