@@ -55,8 +55,27 @@ export function reconcile(t,me,peers,present,version){
   let dirty=false
   // 重連端先不參選。等房間名單中仍在線的隊友送到首包，避免把慢到的隊長視為離線。
   if(t.back&&t.m.some(pending))return 'wait'
-  if(t.back&&!t.m.some(active)){
-    return t.m.some(p=>status(p)<0&&peers.get(p).pty?.id===t.id)?'incompatible':'removed'
+  if(t.back){
+    // 先詢問已確認的隊長，缺席時只採用舊名單第一位在線的新版成員。
+    const witness=active(old)?old:t.m.find(p=>active(p)&&party(p).v===2)
+    if(!witness){
+      if(t.m.some(p=>status(p)<0&&peers.get(p)?.pty?.id===t.id))return 'incompatible'
+      // 所有舊席位都宣告重連、也沒有新成員維持隊伍，才知道曾全員離線。
+      return t.m.every(p=>p===me||party(p)?.back&&joined(p))&&
+        ![...peers.keys()].some(active)?'removed':'wait'
+    }
+    const q=party(witness)
+    if(q.v!==2||!roster(q)||!q.m.includes(witness)||!Number.isSafeInteger(q.term)||
+       q.term<t.term+(q.ld===old?0:1))return 'wait'
+    // 移交可以跨過本機未見的入隊事件。見證人和新隊長必須各自送來相同快照。
+    if(q.ld!==witness){
+      const lead=party(q.ld)
+      if(!active(q.ld)||lead.v!==2||lead.ld!==q.ld||lead.term!==q.term||
+         !roster(lead)||lead.m.length!==q.m.length||!q.m.every((p,i)=>lead.m[i]===p))return 'wait'
+    }
+    if(!q.m.includes(me))return 'removed'
+    Object.assign(t,{ld:q.ld,term:q.term,m:q.m.slice(),inv:[],back:false,established:true})
+    return 'change'
   }
   let authority=old
   if(!(old===me&&!t.back)&&!active(old)){
@@ -66,8 +85,6 @@ export function reconcile(t,me,peers,present,version){
       if(p===me?!t.back:active(p)&&party(p).v===2){authority=p;break}
     }
     if(authority===old&&!(old===me&&!t.back))return 'wait'
-    const first=party(authority)
-    if(t.back&&first&&first.ld!==authority&&!active(first.ld))return 'wait'
     t.established=true
     transfer(t,authority);dirty=true
   }
@@ -82,7 +99,6 @@ export function reconcile(t,me,peers,present,version){
       t.term=source.term;t.ld=source.ld;t.m=source.m.slice();t.inv=[];dirty=true
     }
   }
-  if(t.back){t.back=false;dirty=true}
   if(t.ld===me){
     const keep=t.m.filter(p=>p===me||joined(p)||!status(p))
     if(keep.length!==t.m.length){t.m=keep;dirty=true}

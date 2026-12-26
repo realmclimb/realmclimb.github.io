@@ -191,3 +191,32 @@ test('異常生命魔力各自限幅，過大上限當未知',()=>{
    assert.deepEqual([hp,maxHp,mp,maxMp],want)
  }
 })
+test('離線後才入隊的 C 由原隊長 A 確認，B 保留席位',()=>{
+ const {a,b,c,pump,check}=squad(2)
+ b.drop();pump();a.api.invite('c');pump();c.api.accept('a');pump()
+ a.api.promote('c');pump();a.drop();pump()
+ b.up();pump(86400000)
+ assert.equal(b.api.state().pending,true)
+ assert.equal(b.api.state().members.length,2)
+ a.up();pump();check('abc','c','cab')
+ assert.equal(b.api.state().pending,false)
+})
+test('陌生隊長和舊隊員的名單不一致，不能刪除回來的 B',()=>{
+ const {a,b,c,pump}=squad(2)
+ b.drop();pump();a.api.invite('c');pump();c.api.accept('a');pump()
+ a.api.promote('c');pump()
+ a.partyPeers=c.partyPeers=()=>{}
+ c.pr.pty.m=['a','c']
+ b.up();pump()
+ assert.ok(b.api.state().id)
+ assert.ok(b.api.state().pending)
+ c.pr.pty.m=['a','b','c'];pump()
+ assert.equal(b.api.state().leader,'c')
+})
+test('原隊長不在線，舊隊員 D 可見證新入隊的 C 接任',()=>{
+ const {a,b,c,d,pump,check}=squad(2)
+ a.api.invite('d');pump();d.api.accept('a');pump()
+ b.drop();pump();a.api.invite('c');pump();c.api.accept('a');pump()
+ a.api.promote('c');pump();a.drop();pump();b.up();pump()
+ check('bcd','c','cabd')
+})
