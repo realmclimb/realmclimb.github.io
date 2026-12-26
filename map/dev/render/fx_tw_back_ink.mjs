@@ -146,13 +146,23 @@ export function paintBack(B,s){
   if(exit){
     const arrival=ease(blink/(.1*k))
     pool(exit,blink,arrival*(1-ease((t-.24)/.52)),-1)
+    // 落點的雙刀墨跡從野獸兩肩外側升起，留下可辨的出刀方向。
+    const lift=ease(blink/(.083*k)),trail=1-ease((t-.02)/.27)
+    if(trail>0){
+      for(const side of [-1,1]){
+        const curl=u=>screen(exit,side*(.17+1.22*Math.sin(2.19*u*lift)),
+          .10+u*lift*(side<0?2.32:1.89))
+        brush(curl,.22,trail,12,dark)
+        brush(curl,.125,power*trail,side<0?1:0,white)
+      }
+    }
     // 弧線只連接已確認的兩個腳點，不改動角色或怪物的位置。
     const delta=V().subVectors(exit,origin),length=Math.hypot(delta.x,delta.z)
-    const head=.14+.86*arrival,tail=.38*ease((blink-.12)/.23)
+    const head=.36+.64*arrival,tail=.38*ease((blink-.12)/.23)
     if(length>.12&&blink<.35){
       const normal=V(delta.z,0,-delta.x).normalize()
       if(normal.dot(eye)<0)normal.negate()
-      const radius=Math.min(1.57,.34*length)
+      const radius=Math.min(2.26,.49*length)
       const path=(u,offset)=>add(V().copy(origin).lerp(exit,u),normal,
         Math.sin(Math.PI*u)*(radius+offset+.16*Math.sin(2*Math.PI*u)))
       const opacity=1-ease((blink-.105)/.245)
@@ -171,21 +181,33 @@ export function paintBack(B,s){
   if(t<0||!rear)return true
   const hit=1-ease((t-.034)/.205),ember=1-ease((t-.075)/.68)
   const anchor=V().copy(rear).lerp(exit||s.p,.37)
-  anchor.y=rear.y+.14
-  const focus=add(anchor,eye,.24),behind=add(anchor,eye,-1.23)
+  anchor.y=rear.y+.46
+  const focus=add(anchor,eye,.32),behind=add(anchor,eye,-1.23)
   if(hit>0){
     if(!back.remote)quad(anchor,anchor,anchor,anchor,-3,0x100927,.71*hit)
-    glow(behind,2.86,1.54,shadow,hit*.94)
+
     // 從背後落點朝怪物正面投影，主刺隨怪物方位轉，不固定在畫面左右。
     const front=V().subVectors(rear,exit||s.p);front.y=0;front.normalize()
     const dx=front.dot(right),dy=front.dot(up),sign=dx<0?-1:1
-    const aim=Math.atan2(dy+.19,dx)
+    const aim=Math.atan2(Math.max(.12,dy+.31),dx)
+    // 兩刃交點在背脊以上。往鏡頭出刀時也從目標兩側露出刀尖。
+    const drive=ease((t+.024)/.096)
+    for(const side of [-1,1]){
+      const blade=u=>{
+        const v=u*(.69+.31*drive)
+        return screen(focus,side*(v-.36)*(side===sign?3.5:2.85),
+          (v-.36)*(side===sign?1.72:1.32)+.18*Math.sin(v*5.8)-.15)
+      }
+      brush(blade,.27,hit,12,dark)
+      brush(blade,.205,hit*power,side===sign?0:1,white)
+      brush(blade,.069,hit*power,2,white)
+    }
     for(const [x,y,bend,w] of [[-1.93,.68,.42,.27],[-1.31,-.47,-.28,.18],[1.62,.49,-.29,.22],[.87,1.03,.27,.12]]){
       const shadowArc=u=>screen(behind,sign*x*u,y*u+bend*Math.sin(u*4.1+t*5))
       brush(shadowArc,w,hit,1,dark,false,14)
     }
     const flash=hit*power
-    glow(focus,.56,.41,iris,flash*.84)
+
     for(const [turn,span,width] of [[0,2.5,.153],[.23,1.54,.091],[-.18,1.91,.082],
       [.61,1.13,.106],[-.73,.74,.069],[1.07,.64,.072],[1.84,.87,.086],
       [2.47,1.16,.09],[3.06,.69,.068],[3.92,.55,.07],[4.76,.39,.052]]){
@@ -197,10 +219,11 @@ export function paintBack(B,s){
     glow(focus,.125,.115,white,hit)
     light.at.copy(anchor).addScaledVector(eye,.62);light.col.setHex(0xbc62ff);light.k=.63*hit*power;light.far=2.3
   }
-  const seam=u=>screen(focus,(u-.5)*.74,(u-.5)*.21+.064*Math.sin(u*3.14))
+  const scar=screen(focus,0,-.31)
+  const seam=u=>screen(scar,(u-.5)*.74,(u-.5)*.21+.064*Math.sin(u*3.14))
   brush(seam,.088,ember*power,2,iris)
   brush(seam,.031,ember*power,1,white)
-  glow(focus,.29,.17,iris,.38*ember*power)
+
   for(let i=0;i<15;i++){
     const a=i*2.4,r=.36+t*(1.42+noise(i))
     const q=screen(behind,Math.cos(a)*r*1.48,Math.sin(a)*r*.58+t*.91)
