@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="06611ae33d18">
-<meta name="rc-published" content="1798302539852">
+<meta name="rc-build" content="16053883958d">
+<meta name="rc-published" content="1798303486585">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -2424,6 +2424,9 @@ function plantTree(e){
   const [,,n,k]=move,x=e.x+n*.25*Math.cos(k*Math.PI/10),y=e.y+n*.25*Math.sin(k*Math.PI/10)
   e={...e,x,y,h:gridH(x,y)}
  }
+ // 惠斯崖瀑布下橋西頭的上坡路：頂端的杉樹正好在路中間，不種；坡放緩後根尖露出來的枯樹往下埋
+ if(Math.hypot(e.x-493.6,e.y-804.8)<.3)return
+ if(e.t==='dead'&&Math.hypot(e.x-518.5,e.y-840)<.3)e={...e,h:e.h-.8}
  // 近模下段水平半徑加上非等比縮放與最多八度的傾斜。
  const r=e.s*((e.t==='dead'?.351:e.t==='oak'||e.t==='birch'?.187:.201)*1.08+.28*.14)
  if(structures.hits(e.x,e.y,r))return
