@@ -38,6 +38,30 @@ void main(){
   }else if(uvw.z<3.5){
     c.rgb=mix(vec3(1.,.97,.73),vec3(.63,.21,.02),smoothstep(.23,.72,v));
     c.a*=(1.-smoothstep(.68,.99,v))*(.81+.19*inkLong(uvw.xy,1.).a);
+  }else if(uvw.z>8.5){
+    // 石屑的上切面、側面、背光面。
+    vec2 q=uvw.xy*2.-1.;
+    float edge=max(abs(q.x+.28*q.y),abs(q.y-.17*q.x));
+    c.a*=1.-smoothstep(.84,.97,max(edge,.74*abs(q.x-q.y)));
+    c.rgb*=q.x+.48*q.y>.35?vec3(1.,.93,.83):q.y>.18*q.x?vec3(.42,.33,.29):vec3(.7,.55,.43);
+  }else if(uvw.z>7.5){
+    // 箭羽內側沿軸留白，外側斜切成三瓣。
+    float b=clamp((u-.21*v)*6.,0.,1.);
+    float edge=min(b,1.-.13*fract(u*4.-v))-.08*u;
+    c.a*=smoothstep(-.04,.04,edge-v)*smoothstep(-.05,.02,.66+.34*v-u);
+    c.rgb=mix(vec3(1.,.63,.12),vec3(.42,.12,.01),smoothstep(edge-.24,edge-.04,v));
+    c.rgb=mix(c.rgb,vec3(1.,1.,.9),1.-smoothstep(.07,.23,v));
+  }else if(uvw.z>6.5){
+    // 寬菱形鏃，兩側倒鉤、白金中脊和深琥珀刃。
+    float edge=min(1.36*u-v,.61+.39*v-u);
+    c.a*=smoothstep(-.035,.025,edge);
+    c.rgb=mix(vec3(.39,.096,.004),vec3(1.,.68,.12),smoothstep(.035,.13,edge));
+    c.rgb=mix(c.rgb,vec3(1.,1.,.92),smoothstep(.045,.13,edge)*(1.-smoothstep(.08,.42,v)));
+  }else if(uvw.z>5.5){
+    float rim=v+.15*(inkLong(uvw.xy,2.).g-.5);
+    c.rgb=mix(vec3(1.,.7,.16),vec3(.39,.091,.006),smoothstep(.39,.69,rim));
+    c.rgb=mix(c.rgb,vec3(1.,1.,.9),1.-smoothstep(.06,.31,rim));
+    c.a*=1.-smoothstep(.79,1.,rim);
   }else if(uvw.z>4.5){
     vec4 s=inkLong(uvw.xy,1.);
     c.rgb=mix(vec3(1.,.52,.11),vec3(1.,.99,.82),s.r);
@@ -92,11 +116,48 @@ export function rainInk(T,scene,height,tier){
       A=C;B=D
     }
   }
-  function arrow(p,x,y,z,k){
+  function arrow(p,x,y,z,k,planted=false){
     const at=l=>add(p,l*x,l*y,l*z)
-    streak(at(.27),at(3.68),.115,k*.86,5,.034)
-    streak(p,at(1.62),.19,k,2)
-    glow(at(.23),.32,k*.39)
+    const length=planted?1.03:1.62
+    if(!planted){
+      streak(at(1.29),at(3.92),.154,k*.94,5,0)
+      glow(at(.27),.44,k*.58)
+    }
+    streak(at(planted?0:.26),at(length),planted?.041:.058,k,6)
+    streak(at(length-.38),at(length+.14),planted?.13:.167,k,8)
+    if(!planted)streak(p,at(.62),.231,k,7)
+  }
+  function crown(sky,r,t,k){
+    const at=(a,w)=>polar(sky,a,r+w,.105*Math.sin(3*a+t*4))
+    for(let i=0;i<64;i++){
+      const a=t*1.22+i*tau/64,b=a+tau/64
+      quad(at(a,-.27),at(a,.27),at(b,-.27),at(b,.27),6,white,k,zero,0,0,(i%8)/8,(i%8+1)/8)
+    }
+    for(let j=0;j<8;j++){
+      const a=t*1.22+j*tau/8
+      swirl(sky,r+.16,.26,a,1.59,.34,k)
+      swirl(sky,r-.15,.17,a,1.7,-.23,k)
+      glow(at(a,0),1.1,k*.61)
+    }
+  }
+  function shatter(p,a,d,burst){
+    if(d<.48){
+      const u=d/.48
+      for(let j=0;j<4;j++){
+        const b=a+j*2.4,r=.15+u*(.63+.21*Math.sin(b))
+        glow(polar(p,b,r,.09+.21*u),.32+.56*u,.65*(1-u),j%2?0xe3b485:0xb28e72)
+        const h=.05+Math.abs(Math.sin(4.13*u))*(.36+.24*Math.sin(9*b))*(1-u)
+        const rock=polar(p,b,r,h),s=(.057+.035*Math.cos(b*7))*(1-u*u)
+        streak(polar(rock,b,-s,-s*.6),polar(rock,b,s,s*.6),s,1-u*u,9,s,0xe3d5c2)
+      }
+    }
+    if(burst<=0)return
+    glow(p,.68,burst)
+    for(let j=0;j<9;j++){
+      const b=a+j*2.4,l=.69+.31*Math.cos(b*7)
+      streak(p,polar(p,b,l*(1-.23*(j%3)),.08+l*(j%3)*.57),.104,burst,4,0,gold)
+    }
+    glow(p,.34,burst,white)
   }
   function draw(pose,u,t){
     if(!pose?.tip)return
@@ -136,21 +197,14 @@ export function rainInk(T,scene,height,tier){
       }
     }
     glow(center,r,fade*(.34+.13*pulse),0x34162a,true)
-    const sky=add(center,-x*1.65,4.23,-y*1.65)
-    const k=sat((t-.05)*7)*sat((end+.08-t)*4)
-    if(k>0){
-      for(let j=0;j<6;j++){
-        const a=t*1.6+j*tau/6
-        swirl(sky,2.06+.12*Math.sin(j*7),.34,a,2.59,.15,k)
-        swirl(sky,1.92,.17,a,2.34,.12,k)
-        glow(polar(sky,a+.41,2.12),.71,k*.44,0xffd489)
-        glow(polar(sky,a,2.05),.92,k*.52)
-      }
-    }
+    const sky=add(center,-x*2.4,6,-y*2.4)
+    const k=sat(t*9)*sat((end+.08-t)*4)
+    if(k>0)crown(sky,2.52*(1-.84*(1-sat(t/.24))**3),t,k)
+    // 每一波沿用原時鐘。插地後不再分波刪除，末波結束才一起退光。
     for(let wave=0;wave<S.n;wave++){
       const age=t-S.delay-wave*S.gap
-      if(age<-.36||age>1.32)continue
-      for(let i=0;i<(tier===4?15:11);i++){
+      if(age<-.44)continue
+      for(let i=0;i<(tier===4?9:7);i++){
         const seed=wave*17+i,a=seed*2.4
         let foot=arrows.get(seed)
         if(!foot){
@@ -159,28 +213,19 @@ export function rainInk(T,scene,height,tier){
           arrows.set(seed,foot)
         }
         const d=age-(i ? .107*Math.sin(seed*1.82):0)
-        const dx=-.56*x+.1*(z.x-foot[0]),dz=-.56*y+.1*(z.y-foot[2])
+        const dx=-.4*x+.075*(z.x-foot[0]),dz=-.4*y+.075*(z.y-foot[2])
         if(d<0){
           const h=-d*(16.4+2*Math.sin(a))
-          arrow(add(foot,h*dx,h,h*dz),dx,1,dz,sat((4.55-h)*2))
+          arrow(add(foot,h*dx,h,h*dz),dx,1,dz,sat((6.12-h)*2))
           continue
         }
-        const f=sat((1.18-d)/.45),burst=sat(1-(d-.045)/.26)
-        glow(foot,.56+.52*burst,.86*f,gold,true)
-        if(burst>0){
-          glow(foot,.57,burst)
-          for(let j=0;j<5;j++){
-            const b=a+j*2.4,l=.4+.29*Math.cos(b)
-            streak(foot,polar(foot,b,l,l*(j%3)*.66),.084,burst,4,0,gold)
-          }
-          glow(polar(foot,a,.18+d,.09+d*.75),.47+d,.52*burst,0xce9967)
-        }
-        const shaft=add(foot,.29*dx,.63+.13*Math.cos(a),.29*dz)
-        streak(foot,shaft,.031,f,3)
-        for(const side of [-1,1])streak(add(shaft,0,-.24,0),add(shaft,.084*side*y,.09,-.084*side*x),.066,f,1)
-        if(d>.16){
+        const f=sat((end+1.18-t)/.48),burst=sat(1-(d-.045)/.26)
+        glow(foot,.42+burst,.75*f,gold,true)
+        shatter(foot,a,d,burst)
+        arrow(foot,.58*dx,.81+.14*Math.cos(a),.58*dz,f*(.67+.33*burst),true)
+        if(d>.16&&d<1.18){
           const q=polar(foot,a,.35*d,d*(.83+.51*Math.sin(a)))
-          streak(q,add(q,.09*Math.sin(a),.21,.09*Math.cos(a)),.052,f*.87,1)
+          streak(q,add(q,.09*Math.sin(a),.21,.09*Math.cos(a)),.052,f*.87*sat((1.18-d)/.38),1)
         }
       }
     }
