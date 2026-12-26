@@ -4,13 +4,13 @@
 export const DEFAULT = '乙' // 換案只改這一行；網址加 ?strike=a 或 ?strike=b 可以臨時切換
 const ask = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('strike')
 export const MODE = globalThis.RC_STRIKE || globalThis.process?.env?.RC_STRIKE || { a: '甲', b: '乙' }[ask] || DEFAULT
-// 只有男角雙手劍。late＝乙案比接觸姿勢晚幾秒（出招時鐘，攻速 1），負的是提早；pose＝接觸姿勢的片段秒；pace＝判定附近片段走多快
-// 第一刀過了接觸點還在往旁邊掃，最快的在後面；重斬到接觸點就煞住，最快的在前面兩格
+// 雙手劍，男女分開。late＝乙案比接觸姿勢晚幾秒（出招時鐘，攻速 1），負的是提早；pose＝接觸姿勢的片段秒；pace＝判定附近片段走多快
+// 第一刀過了接觸點還在往旁邊掃，最快的在後面，女角掃得比男角晚；重斬到接觸點就煞住，最快的在前面三格（120 格算六格）
 const WHO = {
-  MH_A1: { kind: 'gs', sex: 'm', late: 0.036, pose: 0.188, pace: 1.1345 },
-  MH_HV: { kind: 'gs', sex: 'm', late: -0.028, pose: 0.657, pace: 2.367 },
+  MH_A1: { m: { late: 0.036, pose: 0.188, pace: 1.1345 }, f: { late: 0.082, pose: 0.188, pace: 1.122 } },
+  MH_HV: { m: { late: -0.049, pose: 0.657, pace: 1.612 }, f: { late: -0.049, pose: 0.657, pace: 1.612 } },
 }
-const mine = (clip, kind, sex) => (MODE === '乙' && WHO[clip]?.kind === kind && WHO[clip].sex === sex ? WHO[clip] : null)
+const mine = (clip, kind, sex) => (MODE === '乙' && kind === 'gs' ? WHO[clip]?.[sex] ?? null : null)
 /** 判定比接觸姿勢晚幾秒（出招時鐘） */
 export const strikeDelay = (clip, kind, sex) => mine(clip, kind, sex)?.late ?? 0
 /** 遠端玩家只看得到片段時間：判定落在片段第幾秒。at 是原本的接觸點 */

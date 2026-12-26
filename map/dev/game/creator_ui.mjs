@@ -239,7 +239,7 @@ export function createCreator(root, host) {
     el.prev.disabled = page === 0; el.next.textContent = page === NAME ? '進入遊戲' : '下一頁'; el.reset.style.visibility = page === NAME ? 'hidden' : ''
     el.tag.hidden = page !== NAME || !el.name.value.trim()
   }
-  function open(i) { if (i === page) return; if (cmp) compare(false); page = i; entry = JSON.stringify(S); shotFor(); render(); if (i === NAME) { if (el.name.value) check(true); el.name.focus({ preventScroll: true }) } }
+  function open(i) { if (i === page) return; if (page === NAME) seq++; if (cmp) compare(false); page = i; entry = JSON.stringify(S); shotFor(); render(); if (i === NAME) { if (el.name.value) check(true); el.name.focus({ preventScroll: true }) } }
   el.rail.append(...PAGES.map(([id, n], i) => H('button', { type: 'button', role: 'tab', 'data-page': id, on: { click: () => open(i) } }, n)))
   el.rail.addEventListener('keydown', (e) => { const d = { ArrowDown: 1, ArrowUp: -1, Home: -9, End: 9 }[e.key]; if (d) { e.preventDefault(); const i = clamp(page + d, 0, NAME); open(i); el.rail.children[i].focus() } })
 
@@ -256,14 +256,17 @@ export function createCreator(root, host) {
     if (!ok) { if (!n && !now) say('', '名字會顯示在角色頭上。'); else say('bad', why); return Promise.resolve(false) }
     say('', '正在看有沒有人用過…')
     return new Promise((done) => {
-      askT = setTimeout(async () => {
+      const ask = async () => {
         const more = ideas(n)
         let r; try { r = await host.checkName(n, more) } catch { r = null }
         if (id !== seq) return done(false)
         if (r?.state === 'taken') { taken(n, r.free || []); return done(false) }
         if (r?.state === 'reserved') { say('bad', '這個名字留給遊戲人物或官方，請換一個。'); return done(false) }
         say('ok', r?.state === 'free' ? '這個名字可以用。' : '名字會顯示在角色頭上。'); done(true)
-      }, now ? 0 : 420)
+      }
+      // 進入遊戲會等結果，不能讓下一次輸入取消計時器後永遠等不到。
+      if (now) ask()
+      else askT = setTimeout(ask, 420)
     })
   }
   let ime = false, imeEnd = 0
@@ -277,10 +280,16 @@ export function createCreator(root, host) {
     if (asking) return
     asking = true
     try {
-      if (!(await check(true))) { el.name.focus(); return }
+      if (!(await check(true))) { if (page === NAME) el.name.focus(); return }
+      const checked = seq
       el.sureN.textContent = name()
       const g = { ...goal }, w = part
-      shot('face', true); await settle(); el.sureP.src = await picture(true); shot(w, true); Object.assign(goal, g)
+      shot('face', true); await settle(); const photo = await picture(true)
+      // 拍照要等數格，期間可能已改名或離開這頁。
+      if (page !== NAME) return
+      shot(w, true); Object.assign(goal, g)
+      if (checked !== seq || ime || name() !== el.sureN.textContent) return
+      el.sureP.src = photo
       el.sure.showModal(); el.sNo.focus()
     } finally { asking = false }
   }

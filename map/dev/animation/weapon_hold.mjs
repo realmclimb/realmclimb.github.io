@@ -473,17 +473,30 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   // 弓：右手的上臂、前臂、手最後再限一次單格轉量。普攻、重擊換邊揮和收招回去搭弦時，手臂原本會一格翻過去；
   // 轉不完的留到下一格，箭尾和弦跟著手走。左手（弓）不動
-  const drawnArm = [5, 6, 7].map(() => ({ q: Q(), ok: false }))
-  function unflip(dt, pushed) {
+  const drawnArm = [5, 6, 7].map(() => ({ q: Q(), at: Q(), ok: false })), bentTo = Q()
+  function unflip(dt, k) {
+    const pushed = around(k)
     chest.updateWorldMatrix(true, false); chest.getWorldQuaternion(chestQ)
     const step = dt * 60 * 34.5 * Math.PI / 180; let cut = false
-    drawnArm.forEach((d, i) => {
-      const b = arms[5 + i]; b.updateWorldMatrix(true, false)
-      relative.copy(chestQ).invert().multiply(b.getWorldQuaternion(q))
-      if (!d.ok || fresh || api.instant || dt <= 0 || d.q.angleTo(relative) <= step) { d.q.copy(relative); d.ok = true; return }
-      d.q.rotateTowards(relative, step); cut = true
-      b.quaternion.copy(b.parent.getWorldQuaternion(par).invert()).multiply(chestQ).multiply(d.q); b.updateWorldMatrix(false, true)
-    })
+    // 限住之後手肘可能又落回身體裡：再讓一次、再限一次
+    for (let go = pushed ? 3 : 1; go > 0; go--) {
+      drawnArm.forEach((d, i) => {
+        const b = arms[5 + i]; b.updateWorldMatrix(true, false)
+        relative.copy(chestQ).invert().multiply(b.getWorldQuaternion(q))
+        if (!d.ok || fresh || api.instant || dt <= 0) { d.q.copy(relative); d.at.copy(b.quaternion); d.ok = true; return }
+        // 對胸口、對上一節都不超過上限。只看胸口的話，前臂和手各往反方向轉，手腕一格會折六十度
+        if (d.q.angleTo(relative) > step || d.at.angleTo(b.quaternion) > step) {
+          bentTo.copy(b.quaternion); par.copy(chestQ).invert().multiply(b.parent.getWorldQuaternion(q)); cut = true
+          for (let n = 24; n >= 0; n--) {
+            b.quaternion.copy(d.at).slerp(bentTo, n / 24); relative.copy(par).multiply(b.quaternion)
+            if (d.at.angleTo(b.quaternion) <= step && d.q.angleTo(relative) <= step) break
+          }
+          b.updateWorldMatrix(false, true)
+        }
+        if (go === 1) { d.q.copy(relative); d.at.copy(b.quaternion) }
+      })
+      if (go > 1) around(k)
+    }
     if (!(cut || pushed) || !nocking) return cut || pushed
     hit.copy(hook).applyMatrix4(arms[7].matrixWorld)
     shaft.o.position.copy(P.copy(hit).applyMatrix4(mat.copy(chest.matrixWorld).invert())); shaft.o.updateMatrixWorld(true)
@@ -562,7 +575,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       const held = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || held
       const settled = (shaft || clip.both) && settle(dt)
       if (ease) relax(dt, k, key)
-      const slowed = shaft && clip.sex === 'm' && unflip(dt, around(k))
+      const slowed = shaft && clip.sex === 'm' && unflip(dt, k)
       fresh = false
       return moved || settled || slowed || !!api.raw
     },

@@ -718,8 +718,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }
-  // 男角雙刀：刃口朝著揮動方向。每把各自繞刀身轉，收招後轉回來
-  if (twin && clip.sex === 'm') for (const g of gear) if (g.o && /^(right|left)$/.test(clip.gear[gear.indexOf(g)])) { g.edge = edgeTurn(clip.gear[gear.indexOf(g)]); g.edged = new T.Quaternion(); g.world = new T.Quaternion(); g.seen = new T.Quaternion(); g.held = '' }
+  // 雙刀：刃口朝著揮動方向。每把各自繞刀身轉，收招後轉回來
+  if (twin) for (const g of gear) if (g.o && /^(right|left)$/.test(clip.gear[gear.indexOf(g)])) { g.edge = edgeTurn(clip.gear[gear.indexOf(g)] + (clip.sex === 'm' ? '' : 'F')); g.edged = new T.Quaternion(); g.world = new T.Quaternion(); g.seen = new T.Quaternion(); g.held = '' }
   const LONG = new T.Vector3(0, 0, 1), roll = new T.Quaternion(), look = new T.Quaternion()
   function sharpen(g, on, name, time, dt, fresh) {
     if (on) g.world.setFromRotationMatrix(mat.extractRotation(holder(on).matrixWorld)).multiply(g.q)
