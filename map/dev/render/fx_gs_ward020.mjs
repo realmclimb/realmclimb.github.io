@@ -1,3 +1,4 @@
+import {wardContact} from './ward_contact.mjs'
 // 盾牆共用不可變幾何與圖集。每位施放者各自持有時鐘、姿勢和材質。
 import {inkAtlas,inkGLSL} from './fx_ink020.mjs'
 
@@ -330,6 +331,7 @@ export function createWard(T,scene,opt){
     m.renderOrder=13;pivot.add(m);return m
   })
   const wall=pieces(kit.wall),shards=pieces(kit.shards)
+  const contact=wardContact(T,scene,wall,pivot,group,opt.height)
   function stroke(layer){
     const material=new T.ShaderMaterial({vertexShader:strokeV,fragmentShader:strokeF,
       uniforms:{ink:uniform(kit.ink),layer:uniform(layer),clock:uniform(0),progress:uniform(0),opacity:uniform(1)},
@@ -455,6 +457,7 @@ export function createWard(T,scene,opt){
         }
       }
     }else if(fade>0)sample(wall,close?kit.close:kit.open,close?close*.1:now)
+    contact.set(!broken&&fade>0&&pivot.visible,last?1:sat(now/.14)*(1-close))
     u.phase.value=now*1.17;u.hit.value=Math.min(4,last);u.broken.value=+broken
     u.opacity.value=fade;u.day.value=1-sat(opt.night?.()??0)
     layer(floor,now,fade*(t<0?1:1-.76*sat(t/.46)),t/.38)
@@ -481,6 +484,7 @@ export function createWard(T,scene,opt){
     return true
   }
   function hide(){
+    contact.clear()
     last=notified=marks.length=0
     room=fit=null
     pivot.visible=true;pivot.scale.setScalar(1.95)
