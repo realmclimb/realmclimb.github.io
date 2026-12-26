@@ -12,7 +12,7 @@ export function armRelease(T, root) {
     active = false
   return function follow(dt, c) {
     // 第一刀確認命中後才把手腕的回正攤到後續格，不移動命中時的劍線。
-    const first = c?.atk?.code === 0 && c.atk.done ? c.atk : null
+    const first = c?.atk?.code === 0 && (c.atk.done || c.atk.t >= c.atk.hit) ? c.atk : null // 判定可以比接觸姿勢晚，手腕照接觸姿勢
     if (wrist && first) {
       if (first === slash) {
         const d = lastWrist.angleTo(wrist)

@@ -13,12 +13,12 @@ const mounts = {
     [-0.10198, -0.12146, -0.04487, -0.0135, 0.00797, 0.05696],
   ],
   bombow: [
-    [-0.8196, 1.0991, -0.0973, -0.0388, 0.1785, 0.0885],
-    [-0.0513, 0.0503, 0.1763, -0.0942, 0.1689, -0.0282],
-    [-0.8133, 0.9518, -0.2788, -0.0017, 0.0824, 0.082],
+    [-0.8499, 1.0336, -0.0396, -0.0559, 0.1601, 0.066],
+    [-0.0511, 0.0082, 0.2364, -0.1038, 0.1521, -0.0283],
+    [-0.8396, 0.901, -0.2942, -0.0044, 0.0824, 0.0441],
   ],
   bofbow: [
-    [-0.6447, 0.6921, 0.0014, 0.0265, 0.153, 0.1406],
+    [-0.7157, 0.6969, 0.0308, 0.0239, 0.149, 0.1166],
     [-0.034, 0.151, 0.1992, -0.1409, 0.135, 0.0115],
     [-0.8237, 1.0985, 0.1667, 0.0563, 0.1098, 0.075],
   ],
@@ -43,15 +43,22 @@ const mounts = {
     [0.08921, -0.24627, 0.03338, -0.03641, -0.13138, 0.0878],
   ],
   stmstaff: [
-    [0.1407, 0.159, -0.0823, 0.0784, -0.1047, 0.0235],
-    [0.0483, 0.0039, 0.0506, 0.0635, -0.1115, -0.0168],
-    [0.159, 0.1046, -0.1205, 0.0092, -0.1172, 0.0313],
+    [0.0944, 0.2188, 0.0958, 0.1243, -0.1037, 0.0295],
+    [0.0738, 0.1373, 0.1256, 0.0982, -0.0646, -0.0728],
+    [0.213, 0.1335, -0.065, 0.0281, -0.0963, -0.0302],
   ],
   stfstaff: [
-    [0.0408, -0.0556, -0.0202, 0.1325, -0.0991, 0.0519],
-    [0.1049, -0.0201, 0.0546, 0.1248, -0.1004, -0.0262],
-    [-0.0876, 0.0089, 0.0046, 0.1592, -0.1694, 0.0305],
+    [0.0479, -0.0298, -0.0248, 0.1313, -0.1006, 0.0392],
+    [0.0756, 0.0391, 0.1343, 0.1504, -0.0684, -0.02],
+    [-0.0807, 0.0491, 0.0322, 0.1675, -0.161, 0.0103],
   ],
+}
+
+// 垂到背後的長髮會把武器往外頂（公尺）。鍵是髮型編號，順序同上：站姿、走跑翻滾、披肩站姿。
+// 其他髮型和斗笠已含在主表裡：男女各十二款，站走跑至少留 1 公分。
+const drape = {
+  st: { 10: [0.12, 0.154, 0.12], 14: [0.156, 0.132, 0.18], 131: [0.05, 0.03, 0.04], 201: [0.2, 0.225, 0.2] },
+  bo: { 10: [0, 0.044, 0], 14: [0.072, 0.03, 0.18], 131: [0.035, 0, 0.1], 201: [0.157, 0.062, 0.2] },
 }
 
 // 修正放在原拔收軌跡之外，下一格先還原，避免修正累積到手握接點。
@@ -71,6 +78,9 @@ export function backFit(T, kind, sex, parts, root, grab) {
     fittings.push({ obj, poses, p: obj.position.clone(), q: obj.quaternion.clone() })
   }
   if (!fittings.length) return null
+  let head = null
+  root.traverse((o) => { if (o.isBone && o.name.endsWith('Head')) head = o })
+  const long = () => drape[kind]?.[head?.children.find((o) => o.userData.hair)?.userData.hair]
   let move = 0,
     cover = 0,
     applied = false
@@ -94,7 +104,7 @@ export function backFit(T, kind, sex, parts, root, grab) {
       }
       const w = 1 - T.MathUtils.smoothstep(p, 0, grab)
       if (!w) return
-      const u = T.MathUtils.smoothstep(move, 0, 1)
+      const u = T.MathUtils.smoothstep(move, 0, 1), out = long()
       for (const f of fittings) {
         const {
           obj,
@@ -109,6 +119,7 @@ export function backFit(T, kind, sex, parts, root, grab) {
           .slerp(identity, 1 - w)
         offset.copy(still.p).lerp(coatPose.p, cover).lerp(active.p, u)
         offset.z -= 4 * u * (1 - u) * (kind === 'bo' ? 0.11 : 0.042)
+        if (out && !obj.name.endsWith('bag')) offset.z -= T.MathUtils.lerp(T.MathUtils.lerp(out[0], out[2], cover), out[1], u)
         obj.position.sub(pin).applyQuaternion(turn).add(pin).addScaledVector(offset, w)
         obj.quaternion.premultiply(turn)
         obj.updateMatrixWorld(true)

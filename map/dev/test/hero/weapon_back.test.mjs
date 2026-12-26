@@ -32,6 +32,25 @@ for (const kind of ['gs', 'bo', 'st', 'sh'])
     })
   }
 
+test('垂背長髮把法杖和弓往外推，短髮不動，箭袋不動', () => {
+  for (const [kind, id, push] of [['st', 201, 0.2], ['st', 14, 0.156], ['bo', 201, 0.157], ['st', 2, 0]]) {
+    const clip = tracks[kind + 'f']
+    const at = (hair) => {
+      const parts = clip.gear.map((name) => Object.assign(new T.Group(), { name: 'trial-' + name }))
+      for (const [i, o] of parts.entries()) { o.position.fromArray(clip.stow[i]); o.quaternion.fromArray(clip.stow[i], 3) }
+      const root = new T.Group(), head = Object.assign(new T.Bone(), { name: 'mixamorigHead' }), mesh = new T.Mesh()
+      mesh.userData.hair = hair
+      root.add(head.add(mesh))
+      backFit(T, kind, 'f', parts, root, grabAt(clip)).update(1 / 60, 0, 'Idle', true)
+      return parts
+    }
+    const a = at(0), b = at(id)
+    for (const [i, o] of a.entries()) {
+      const main = /staff|bow/.test(o.name)
+      assert.ok(Math.abs(o.position.z - b[i].position.z - (main ? push : 0)) < 1e-6, kind + id + o.name)
+    }
+  }
+})
 for (const sex of 'mf')
   test('雙刀背放：刀貼在骨盆後面、收拔交接不跳動、握滿後不動刀與手臂 ' + sex, () => {
     const clip = tracks['tw' + sex], grab = grabAt(clip), bones = {}

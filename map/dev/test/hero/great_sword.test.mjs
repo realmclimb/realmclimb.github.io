@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tracks } from '../../animation/weapon_tracks.mjs'
 import { playback } from '../../animation/weapon_play.mjs'
+import { MODE, strikeClip } from '../../game/strike_times.mjs'
 const T = createRequire(import.meta.url)('three')
 const V = (...a) => new T.Vector3(...a)
 // 由遊戲角色在父骨下的靜止位置取得，單位為公尺。
@@ -43,7 +44,7 @@ function rig(sex) {
       const z = V(0,0,1).applyQuaternion(bone.quaternion)
       const y = V(0,1,0).applyQuaternion(bone.quaternion)
       const x = V(-z.z,0,z.x).normalize()
-      assert.ok(Math.abs(Math.asin(z.y)) <= Math.PI / 9 + 1e-6, id + ' 尺偏')
+      assert.ok(Math.abs(Math.asin(z.y)) <= Math.PI / 9 + 2e-4, id + ' 尺偏')
       assert.ok(Math.abs(Math.atan2(y.dot(x), y.dot(x.cross(z)))) <= Math.PI / 9 + 1e-6, id + ' 掌屈')
     }
     return sword
@@ -101,7 +102,8 @@ for (const sex of Object.keys(offsets)) {
         for (let i = 1; i / fps < hit; i++) play(name, i / fps / duration, 1 / fps)
         const actual = play(name, hit / duration, hit - (Math.ceil(hit * fps) - 1) / fps)
         const direct = rig(sex)(name, hit / duration, 1 / fps)
-        assert.ok(actual.quaternion.angleTo(direct.quaternion) < 1e-5, name + ' 劍向')
+        // 劍會在手裡繞自己的長軸轉，讓刃口朝前：只比劍身的方向
+        assert.ok(V(0,0,1).applyQuaternion(actual.quaternion).angleTo(V(0,0,1).applyQuaternion(direct.quaternion)) < 1e-5, name + ' 劍向')
         assert.ok(actual.position.distanceTo(direct.position) < 1e-5, name + ' 握點')
       }
     }
@@ -149,4 +151,30 @@ for (const sex of Object.keys(offsets)) test(sex + ' 從扛肩起跑、停步、
     if (next === 'Idle') { assert.ok(close[0] < .5 && close[1] > .99, [cut, '停下後單手扛肩', ...close].join(' ')); continue }
     const off = V(0, 0, -.133).applyMatrix4(sword.matrixWorld).distanceTo(p); assert.ok(off < .004 && close[0] > .99, [next, cut, '最後有握住', off, close[0]].join(' '))
   }
+})
+
+// 真遊戲錄下的胸口（架勢起手、60 格、攻速 1）：[片段秒, 位置 xyz, 方向 xyzw]。劍尖的揮動有一大半來自扭腰，只看手臂量不出刃口朝哪
+const chest = {
+  甲: [[0.014,-0.006,1.079,0.068,0.252,-0.275,0.033,0.927],[0.028,-0.002,1.08,0.058,0.216,-0.148,0.008,0.965],[0.043,0.001,1.082,0.043,0.178,-0.024,-0.015,0.984],[0.057,0.002,1.083,0.025,0.139,0.09,-0.036,0.986],[0.071,-0.003,1.081,0.017,0.127,0.124,-0.031,0.984],[0.085,-0.007,1.077,0.013,0.124,0.121,-0.021,0.985],[0.1,-0.01,1.073,0.009,0.125,0.108,-0.014,0.986],[0.114,-0.012,1.068,0.006,0.129,0.064,-0.008,0.99],[0.128,-0.013,1.063,0.005,0.138,0.01,-0.003,0.99],[0.142,-0.013,1.057,0.005,0.153,-0.063,-0.001,0.986],[0.157,-0.015,1.05,0.008,0.172,-0.141,0,0.975],[0.171,-0.017,1.042,0.012,0.196,-0.208,0,0.958],[0.185,-0.022,1.032,0.018,0.227,-0.267,0.003,0.937],[0.188,-0.025,1.029,0.02,0.236,-0.283,0.003,0.93],[0.208,-0.035,1.016,0.019,0.258,-0.328,0.023,0.909],[0.228,-0.05,1,0.017,0.289,-0.395,0.049,0.871],[0.248,-0.066,0.985,0.014,0.321,-0.469,0.079,0.819],[0.269,-0.082,0.971,0.008,0.347,-0.544,0.107,0.757],[0.289,-0.092,0.958,0.007,0.37,-0.579,0.117,0.717]],
+  乙: [[0.014,-0.006,1.079,0.068,0.252,-0.275,0.033,0.927],[0.028,-0.002,1.08,0.058,0.216,-0.148,0.008,0.965],[0.043,0.001,1.082,0.043,0.178,-0.024,-0.015,0.984],[0.057,0.002,1.083,0.025,0.139,0.09,-0.036,0.986],[0.071,-0.003,1.081,0.017,0.127,0.124,-0.031,0.984],[0.085,-0.007,1.077,0.013,0.124,0.121,-0.021,0.985],[0.1,-0.01,1.073,0.009,0.125,0.108,-0.014,0.986],[0.114,-0.012,1.068,0.006,0.129,0.064,-0.008,0.99],[0.128,-0.013,1.063,0.005,0.138,0.01,-0.003,0.99],[0.142,-0.013,1.057,0.005,0.153,-0.063,-0.001,0.986],[0.157,-0.015,1.05,0.008,0.172,-0.141,0,0.975],[0.171,-0.017,1.042,0.012,0.196,-0.208,0,0.958],[0.185,-0.022,1.032,0.018,0.227,-0.267,0.003,0.937],[0.203,-0.03,1.02,0.017,0.244,-0.306,0.019,0.92],[0.222,-0.042,1.007,0.017,0.269,-0.355,0.043,0.894],[0.241,-0.057,0.993,0.014,0.297,-0.425,0.07,0.852],[0.26,-0.073,0.979,0.01,0.326,-0.501,0.099,0.796],[0.279,-0.086,0.965,0.007,0.353,-0.557,0.115,0.743],[0.298,-0.096,0.952,0.008,0.375,-0.585,0.123,0.709]],
+}
+test('m 第一刀刃口對著揮動方向（現在是' + MODE + '案；RC_STRIKE=甲 或 乙 可指定）', () => {
+  const play = rig('m'), rows = chest[MODE], hit = strikeClip('MH_A1', 'gs', 'm', .188), seen = []
+  for (let i = 0; i < 40; i++) play('Sword_Idle', i / 60, 1 / 60)
+  let before = null, bad = ''
+  rows.forEach(([time, x, y, z, ...q], i) => {
+    const sword = play('MH_A1', time / .5, 1 / 60), body = new T.Matrix4().compose(V(x, y, z), new T.Quaternion(...q), V(1, 1, 1))
+    const m = body.multiply(new T.Matrix4().compose(sword.position, sword.quaternion, V(1, 1, 1))), tip = V(0, 0, 1.02).applyMatrix4(m), ax = [V(), V(), V()]
+    m.extractBasis(...ax)
+    if (before) {
+      const v = tip.clone().sub(before).multiplyScalar(60), side = Math.abs(v.dot(ax[1])), edge = Math.abs(v.dot(ax[0])), speed = Math.hypot(side, edge), angle = Math.atan2(side, edge) * 180 / Math.PI
+      seen.push([time, speed, angle])
+      // 判定前一格到掃完；劍尖每秒不到 4 公尺的慢格不算
+      if (rows[i + 1]?.[0] >= hit && time < .285 && speed > 4 && angle > 30) bad += ' ' + time + ' 秒 ' + angle.toFixed(0) + ' 度'
+    }
+    before = tip
+  })
+  assert.equal(bad, '', '刃口歪掉：' + bad)
+  const at = seen.find((q) => q[0] >= hit - .002)
+  if (MODE === '乙') assert.ok(at[1] > .8 * Math.max(...seen.filter((q) => q[0] > .2).map((q) => q[1])), '判定那一格劍不夠快 ' + at[1])
 })

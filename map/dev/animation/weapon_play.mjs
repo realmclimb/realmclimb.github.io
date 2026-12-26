@@ -1,5 +1,6 @@
 import { TRUNK } from './sword_arm.mjs'
 import { playback as greatSword } from './weapon_gs.mjs'
+import { edgeTurn } from './blade_edge.mjs'
 // 新版武器姿勢的播放器（資料由 weapons/pose/ 在 Blender 重擺後匯出）。
 // 只做四件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、手指照握柄的斜度握緊、換動作時短暫交接。
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
@@ -654,7 +655,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const lift = touch?.rack(loose, p <= 0, dt, n === 'MH_RUN')
     gear.forEach((g) => {
       const on = g.on
-      mat.compose(g.p, g.q, one)
+      mat.compose(g.p, g.edge ? sharpen(g, on, p === 1 ? n : '', action?.time || 0, dt, fresh) : g.q, one)
       if (lift && !on) mat.premultiply(lift)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       if (touch && g.was && !on && !fresh) { g.seat = 1; g.seatP = g.o.position.clone(); g.seatQ = g.o.quaternion.clone() } // 收回時剛放手：從手上實際的位置滑到背上，不跳
@@ -714,6 +715,16 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (clip.both && touch && p === 1) { arms[0].updateWorldMatrix(false, true); touch.loosen(close) }
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
+  }
+  // 男角雙刀：刃口朝著揮動方向。每把各自繞刀身轉，收招後轉回來
+  if (twin && clip.sex === 'm') for (const g of gear) if (g.o && /^(right|left)$/.test(clip.gear[gear.indexOf(g)])) { g.edge = edgeTurn(clip.gear[gear.indexOf(g)]); g.edged = new T.Quaternion(); g.world = new T.Quaternion(); g.seen = new T.Quaternion(); g.held = '' }
+  const LONG = new T.Vector3(0, 0, 1), roll = new T.Quaternion(), look = new T.Quaternion()
+  function sharpen(g, on, name, time, dt, fresh) {
+    if (on) g.world.setFromRotationMatrix(mat.extractRotation(holder(on).matrixWorld)).multiply(g.q)
+    const angle = g.edge(on ? name : '', time, dt, fresh || !on || g.held !== on, (a) => look.copy(g.world).multiply(roll.setFromAxisAngle(LONG, a)).angleTo(g.seen))
+    g.held = on
+    g.seen.copy(g.world).multiply(roll.setFromAxisAngle(LONG, angle))
+    return g.edged.copy(g.q).multiply(roll)
   }
   play.body = body
   play.touch = touch
