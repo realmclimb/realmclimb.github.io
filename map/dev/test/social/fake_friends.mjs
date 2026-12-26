@@ -11,9 +11,12 @@ const c = (id, handle, status, peer, online, changed) => ({ id, handle, status, 
 X.enabled = true; X.linked = true
 X.contacts = [c('f1', 'a1b2c3', 'friend', 'p2', true, 50), c('f2', 'b2c3d4', 'friend', 'p4', true, 60), c('f3', 'c3d4e5', 'friend', 'n2', true, 70), c('f4', 'd4e5f6', 'friend', null, false, 80), c('f5', 'e5f6a7', 'friend', null, false, 90), c('q1', '3f2a99', 'incoming', null, null, 5)]
 X.blocked = ['9c8b7a']
-localStorage.mp_friend_names = JSON.stringify({ d4e5f6: ['阿澈', ''], e5f6a7: ['小滿', ''] })
+// 伺服器帶來的名字、等級、外觀版本。送出去還沒回覆的那邊沒有
+X.cards = { a1b2c3: ['米朵', 9], b2c3d4: ['白露', 10], c3d4e5: ['石墨', 11], d4e5f6: ['阿澈', 7], e5f6a7: ['小滿', 3], '3f2a99': ['青禾', 6] }
+X.looks = { a1b2c3: 'TE9PSzE=', d4e5f6: 'TE9PSzQ=' }
+const card = (q) => (q.status === 'outgoing' ? {} : { name: X.cards[q.handle]?.[0] ?? null, lv: X.cards[q.handle]?.[1] ?? null, face: X.looks[q.handle]?.slice(-4) ?? null })
 const unread = (id) => (X.db[id] || []).filter((m) => !m.mine && !m.seen).length
-const state = () => (X.enabled ? { ok: true, enabled: true, linked: X.linked, code: X.linked ? 'K7M2QX94TB3H' : null, blocked: [...X.blocked], contacts: X.contacts.map((q) => ({ ...q, unread: unread(q.id) })) } : { enabled: false, linked: false, code: null, contacts: [], blocked: [] })
+const state = () => (X.enabled ? { ok: true, enabled: true, linked: X.linked, code: X.linked ? 'K7M2QX94TB3H' : null, blocked: [...X.blocked], contacts: X.contacts.map((q) => ({ ...q, ...card(q), unread: unread(q.id) })) } : { enabled: false, linked: false, code: null, contacts: [], blocked: [] })
 X.push = () => { for (const f of X.subs) f(state()) }
 X.receive = (id, body) => { X.db[id].push(msg(false, body, 0, false)); X.db[id] = X.db[id].slice(-50); X.push() }
 const op = (name, fn) => async (...a) => {
@@ -21,7 +24,7 @@ const op = (name, fn) => async (...a) => {
   if (X.slow) await new Promise((r) => setTimeout(r, X.slow))
   if (X.fail) return { ok: false, reason: X.fail }
   const r = fn(...a) || { ok: true }
-  if (name !== 'history') X.push()
+  if (name !== 'history' && name !== 'looks') X.push()
   return r
 }
 const drop = (v) => { X.contacts = X.contacts.filter((q) => q.id !== v.id); delete X.db[v.id] }
@@ -32,6 +35,7 @@ window.RC_FRIEND = {
   decline: op('decline', drop), remove: op('remove', drop), block: op('block', (v) => { drop(v); X.blocked.push(v.handle) }), unblock: op('unblock', (v) => { X.blocked = X.blocked.filter((y) => y !== v) }),
   send: op('send', (v, body) => { if ([...body].length > 120) return { ok: false, reason: 'unavailable' }; X.db[v.id].push(msg(true, body, 0, false)); X.db[v.id] = X.db[v.id].slice(-50) }),
   history: op('history', (v) => ({ ok: true, messages: structuredClone(X.db[v.id] || []) })),
+  looks: op('looks', (list) => ({ ok: true, looks: Object.fromEntries(list.map((q) => [q.handle, X.looks[q.handle]]).filter((e) => e[1])) })),
   read: op('read', (v, top) => { for (const m of X.db[v.id]) if (!m.mine && m.seq <= top) m.seen = true }),
   invite: op('invite', () => ({ ok: true, msg: '已邀請 米朵' })),
 }

@@ -20,9 +20,12 @@
      ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
+import { nameService } from './name_service.mjs';
 import { friends } from './friends.mjs';
 const socialClient=friends({
   invite(peer){return remotes.has(peer)?window.RC_PARTY.invite(peer):{ok:false}},
+  // 等級系統還沒載好就先不報，免得把存好的等級寫成 1
+  card(){return window.__grow?{name:myName(),lv:myLv(),look:myLook()}:null},
   cancel(handle,peer){
     if(!peer)return
     PT.incoming.delete(peer)
@@ -408,6 +411,7 @@ async function cloudInit() {
   if (saver.S.paused || SV.passive) return;
   if (csv && m.ls) remember(m);
   saver.start({ base: csv, minVer: dec === 'push' ? csv + 1 : 0 });
+  if (ls.get('rc_name')) NAMES.claim(ls.get('rc_name'));
   proven();
   LOG('雲端存檔就緒', m ? '（雲端 ' + new Date(+m.t).toLocaleString() + '）' : '（雲端還沒有存檔）');
 }
@@ -514,9 +518,10 @@ async function netInit() {
   if (NET.left) return;   /* 載入途中就被另一個分頁接手 */
   /* 12-21 晝夜系統（0.17 預設開啟；預覽站 ?daynight=0 關閉）：中繼的 welcome 帶伺服器時間，包一層 WebSocket 記下來給遊戲時鐘校正；關閉時完全照舊（不包） */
   let WS;
-  if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => G.serverClock.relay(t, at)); } catch (e) {}
+  if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => { if (G.serverClock.relay(t, at)) window.__relayNow = G.serverClock.now; }); } catch (e) {}
   if (NET.left) return;
   room = R.createRoom({
+    sticky: ['k'],   /* 外觀碼約 600 字元，只在加入、改變、有人來要時送 */
     WebSocket: WS, onSocial: socialClient.receive,
     ambientId: () => H?.ambientPacket || 0,
     soundClock: () => !!(window.RC_SK020 && window.__cast20?.mix),
@@ -549,7 +554,7 @@ let armSent = null;
 const enchantSync = () => room?.presence(armSent === null ? { enchant: myEnchant() } : { enchant: myEnchant(), trialWeapon: armSent });
 addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
-setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
+setInterval(() => { if (room) idSync(); socialClient.note(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
 /* 連線狀態：連上、斷線、人數變動時更新，另外每 1.5 秒看一次（滿員、放棄重試只記在 stats，沒有事件） */
 const NET = { started: false, left: false, clock: netClock() };
 function hudUpd() {
@@ -640,8 +645,16 @@ function ptVersion(r){
   return !Number.isInteger(mine)||!Number.isInteger(r?.mv)?0:r.mv===mine?1:-1
 }
 const PARTY_MAX = 6, INV_MS = 60000, ANS_MS = 15000
-const PT = { established:false, term:0, back:false, names:new Map(), modern:false, id: '', ld: '', m: [], inv: [], n: 0, ans: 0, answers: [], last: null, timer: 0, incoming: new Map(), seen: new Set(), done: new Set(), wait: 0 }
+const PT = { established:false, term:0, back:false, names:new Map(), looks:new Map(), modern:false, id: '', ld: '', m: [], inv: [], n: 0, ans: 0, answers: [], last: null, timer: 0, incoming: new Map(), seen: new Set(), done: new Set(), wait: 0 }
 const myPeer = () => (room && room.peerId) || ''
+// 中繼校過的時間，兩台電腦的時鐘差多少都不影響。沒校到（舊中繼、關掉晝夜）就回 null
+const ptClock = () => { const t = window.__relayNow?.(); return Number.isFinite(t) ? t : null }
+// 邀請到幾點為止，換算成本機時間。對方沒帶、沒校時或數字離譜，就從收到時算 60 秒
+function ptUntil(v, now) {
+  const clock = ptClock(), left = clock !== null && Number.isFinite(v.x) ? v.x - clock : 0
+  return now + (left > 0 && left <= INV_MS + 2000 ? Math.min(left, INV_MS) : INV_MS)
+}
+const ptLeft = until => Math.max(0, Math.min(INV_MS / 1000, Math.ceil((until - Date.now()) / 1000)))
 function ptEmit(type, extra) { window.dispatchEvent(new CustomEvent('rc:party', { detail: Object.assign({ type }, extra || {}) })) }
 function ptSend() {
   if (!room) return
@@ -665,7 +678,7 @@ function ptTick() {
   if (PT.answers.some(v => now - v.t >= ANS_MS)) { PT.answers = PT.answers.filter(v => now - v.t < ANS_MS); room.presence({ pans: PT.answers.map(v => ({ ...v })) }) }
   if (PT.last) try { partyPeers(PT.last) } catch (e) { LOG('組隊同步失敗', e && e.message) }
 }
-function ptReset(msg) { PT.established=false;PT.term=0;PT.back=false;PT.trial=null;PT.names.clear();PT.modern=false;PT.id = ''; PT.ld = ''; PT.m = []; PT.inv = []; PT.wait = 0; ptSend(); ptEmit('change', msg ? { msg } : null) }
+function ptReset(msg) { PT.established=false;PT.term=0;PT.back=false;PT.trial=null;PT.names.clear();PT.looks.clear();PT.modern=false;PT.id = ''; PT.ld = ''; PT.m = []; PT.inv = []; PT.wait = 0; ptSend(); ptEmit('change', msg ? { msg } : null) }
 // 中繼斷線就會通知其他玩家移除本機。保留已確認的隊籍，清空待處理邀請與回覆。
 function ptOffline() {
   PT.last = null
@@ -692,15 +705,17 @@ function visibleParty(){return PT.trial||PT}
 function memberInfo(peer) {
   const me=peer===myPeer(),r=remotes.get(peer),online=connected&&(me?!PT.back||!!PT.trial:!!r&&(!visibleParty().m.includes(peer)||ptVersion(r)===1&&(!r.pty?.back||r.pty.trial===PT.ld)))
   const [x,y]=me?[H.P.X,H.P.Y]:online&&r.lastS?r.lastS:[]
-  return {peer,name:ptName(peer),online,lv:me?myLv():online?r.lv??null:null,
+  // 外觀碼本來就在房間狀態裡（k），這裡只是帶出來。離線的隊友沿用最後看到的
+  const look=me?myLook():r?r.look||'':PT.looks.get(peer)||''
+  return {peer,name:ptName(peer),look,online,lv:me?myLv():online?r.lv??null:null,
     ...describe(H,me?vitals(H):online?r.pv20:null,x,y)}
 }
 window.RC_PARTY = {
   get online() { return !!(room && connected) },
   state() { const me = myPeer(),view=visibleParty(); return { id: PT.id, leader: view.ld, provisional:!!PT.trial&&connected&&ptVersion(remotes.get(view.ld))===1&&remotes.get(view.ld)?.pty?.id===PT.id&&!remotes.get(view.ld).pty.back, me, isLeader: !!PT.id && !PT.back && PT.ld === me, pending: !!PT.wait||PT.back,
     members: view.m.slice().sort((a,b)=>Number(b===view.ld)-Number(a===view.ld)).map(peer => ({ ...memberInfo(peer), leader: peer === view.ld, me: peer === me })),
-    invited: PT.inv.map(v => ({ peer: v.to, name: ptName(v.to), left: Math.max(0, Math.ceil((INV_MS - (Date.now() - v.t)) / 1000)) })),
-    incoming: [...PT.incoming.values()].map(v => ({ peer: v.from, name: v.name, size: v.size })) } },
+    invited: PT.inv.map(v => ({ peer: v.to, name: ptName(v.to), left: ptLeft(v.t + INV_MS) })),
+    incoming: [...PT.incoming.values()].map(v => ({ peer: v.from, name: v.name, size: v.size, left: ptLeft(v.until) })) } },
   // 位置只在變動時廣播。站著不動並不代表斷線，依連線與有效座標判斷。
   distance(peer) {
     const r = remotes.get(peer)
@@ -725,7 +740,7 @@ window.RC_PARTY = {
     if (PT.m.length + PT.inv.length >= PARTY_MAX) return { ok: false, msg: '隊伍已滿（上限 ' + PARTY_MAX + ' 人）' }
     if (PT.inv.some(v => v.to === peer)) return { ok: false, msg: '已經邀請過 ' + ptName(peer) + '，等對方回覆' }
     if (!PT.id) { PT.modern=true; PT.id = me + '.' + Date.now().toString(36); PT.ld = me; PT.m = [me] }
-    PT.inv.push({ to: peer, id: PT.id, n: ++PT.n, t: Date.now() }); if (PT.inv.length > 5) PT.inv.shift()
+    PT.inv.push({ to: peer, id: PT.id, n: ++PT.n, t: Date.now(), x: ptClock() === null ? undefined : Math.round(ptClock() + INV_MS) }); if (PT.inv.length > 5) PT.inv.shift()
     ptSend(); ptEmit('change'); return { ok: true, msg: '已邀請 ' + ptName(peer) }
   },
   accept(from) {
@@ -742,9 +757,9 @@ window.RC_PARTY = {
       ptEmit('change',{msg:version?MV_BAD:MV_WAIT});return false
     }
     PT.incoming.delete(from)
-    if (!live || Date.now() - v.at > INV_MS) { ptEmit('change', { msg: '這個邀請已經失效' }); return false }
+    if (!live || Date.now() > v.until) { ptEmit('change', { msg: '這個邀請已經失效' }); return false }
     if (PT.id && PT.ld === myPeer()) PT.inv = []
-    PT.modern=r.pty?.v===2;PT.established=false;PT.term=0;PT.back=false;PT.trial=null;PT.names.clear()
+    PT.modern=r.pty?.v===2;PT.established=false;PT.term=0;PT.back=false;PT.trial=null;PT.names.clear();PT.looks.clear()
     PT.id = v.id; PT.ld = from; PT.m = []; PT.wait = Date.now()
     ptAnswer(from, v.id, 1); ptSend(); ptEmit('change', { msg: '已接受 ' + v.name + ' 的邀請，等待隊長確認…' }); return true
   },
@@ -808,7 +823,7 @@ function partyPeers(list) {
       PT.seen.add(key)
       if (PT.id === v.id) continue
       const size = Array.isArray(pr.pty?.m) ? pr.pty.m.length : 1
-      PT.incoming.set(from, { from, name: r.name || '旅人', id: v.id, at: now, size }); ptEmit('invite', { from, name: r.name || '旅人' })
+      PT.incoming.set(from, { from, name: r.name || '旅人', id: v.id, until: ptUntil(v, now), size }); ptEmit('invite', { from, name: r.name || '旅人' })
     }
     // 撤回或過期的邀請：對方的 pinv 已經沒有給我的這一筆，就把卡片撤下
     const iv = PT.incoming.get(from)
@@ -824,15 +839,15 @@ function partyPeers(list) {
       }
     }
   }
-  for (const [from, v] of PT.incoming) if (now - v.at > INV_MS || !remotes.has(from)) { PT.incoming.delete(from); ptEmit('change') }
+  for (const [from, v] of PT.incoming) if (now > v.until || !remotes.has(from)) { PT.incoming.delete(from); ptEmit('change') }
   if(PT.id&&PT.ld!==me&&remotes.has(PT.ld)){
     const version=ptVersion(remotes.get(PT.ld))
     if(version<0){ptReset(MV_BAD);return}
     if(!version)return
   }
   if(PT.id&&!PT.wait&&PT.m.includes(me)){
-    for(const p of PT.names.keys())if(!PT.m.includes(p))PT.names.delete(p)
-    for(const p of PT.m)if(remotes.get(p)?.name)PT.names.set(p,remotes.get(p).name)
+    for(const p of PT.names.keys())if(!PT.m.includes(p)){PT.names.delete(p);PT.looks.delete(p)}
+    for(const p of PT.m)if(remotes.get(p)?.name){PT.names.set(p,remotes.get(p).name);PT.looks.set(p,remotes.get(p).look||'')}
     if(!PT.modern&&remotes.get(PT.ld)?.pty?.id===PT.id){if(PT.back)dirty=true;PT.back=false}
     else PT.modern=true
   }
@@ -1452,7 +1467,9 @@ window.__mpTick = tick;
 
 /* ============================== 啟動 ============================== */
 /* 測試／除錯用：等到雲端已同步（或失敗）才回傳 */
-window.RCMP = { get cloudNote() { return awayNote(); }, baseline: () => baseline(), confirmNew: name => confirmNew(name), get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, cloud: SV.err, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
+/* 角色名字：創角時檢查與登記；每次開頁接上雲端後再登記一次（先玩再連上的人補登記，也讓伺服器知道訪客還在玩） */
+const NAMES = nameService({ client: () => (OFF || away === 'gone' ? null : SV.client), log: LOG });
+window.RCMP = { nameCheck: NAMES.check, nameClaim: NAMES.claim, get cloudNote() { return awayNote(); }, baseline: () => baseline(), confirmNew: name => confirmNew(name), get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, cloud: SV.err, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
 if (!OFF) {
   /* 雲端存檔與連線同時開始（不擋遊戲；失敗＝單機，進度照樣存在本機） */
   /* 第一次連不上雲端（離線開頁、伺服器暫時掛掉）：依錯誤性質排重試（cloud_retry.mjs）；回到前景、網路恢復、玩家按重試就馬上檢查一次。

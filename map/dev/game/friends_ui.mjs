@@ -1,12 +1,13 @@
 import { touchControls } from './input.mjs'
-import { NONE, attr, createWindow, cssVar, face, flag, h, hide, num, setFace, setWeapon, sync, tabs, text, weapon, weaponName } from './social_kit.mjs'
+import { NONE, attr, createWindow, cssVar, face, hasAvatars, flag, h, hide, num, setFace, setWeapon, sync, tabs, text, weapon, weaponName } from './social_kit.mjs'
 
 // 好友視窗（12-26 製作人點頭的示範版）：左清單、右私訊。資料全部來自 window.RC_FRIEND（mp/friends.mjs），這裡只負責畫面。
 // 沒登入或資料庫還沒裝時 enabled 是 false：不開視窗、不跳提示、不留按鈕。
-// 資料層只給隨機代號，沒有名字。名字由同房的玩家名單（分頁代號 peer）對照，記在這台電腦，離線時才叫得出人。
+// 名字、等級由伺服器隨名單帶來，同房時用眼前看到的（比較新）。外觀碼較長，存在這台電腦，face 變了才再要一次。
+// 對方還沒回覆的邀請，伺服器不說他是誰，用送出時記下的名字。
 
 export const MAX_TEXT = 120
-const NEAR_M = 40, NAMES = 'mp_friend_names', KEEP_NAMES = 200, GAP_MS = 10 * 60000
+const NEAR_M = 40, NAMES = 'mp_friend_names', KEEP_NAMES = 80, GAP_MS = 10 * 60000   // KEEP_NAMES：50 位好友加上封鎖的人，每筆約 0.7 KB
 
 /* ---------- 規則（純函式，friends_ui.test.mjs 逐項測） ---------- */
 export const short = (s, max = MAX_TEXT) => [...s].slice(0, max).join('')   // 照字數算，表情符號算一個字，和資料庫同一種算法
@@ -55,24 +56,41 @@ export function mountFriends({ toast = () => {}, onModal = () => {}, keyLabel = 
   let names = {}
   try { const v = JSON.parse(localStorage.getItem(NAMES) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) names = v } catch {}
 
-  function learn(handle, name, look) {
-    if (!handle || !name || (names[handle]?.[0] === name && names[handle]?.[1] === (look || ''))) return
+  // names[代號]＝[名字, 外觀碼, 等級, 外觀版本]
+  function learn(handle, v) {
+    if (!handle) return
+    const old = Object.hasOwn(names, handle) && Array.isArray(names[handle]) ? names[handle] : [], now = [short(v.name || old[0] || '', 16), v.look ?? old[1] ?? '', v.lv ?? old[2] ?? null, v.face ?? old[3] ?? '']
+    if (old.length && now.every((x, i) => x === old[i])) return
     delete names[handle]
-    names[handle] = [String(name).slice(0, 16), look || '']
+    names[handle] = now
     const all = Object.keys(names)
     for (const k of all.slice(0, Math.max(0, all.length - KEEP_NAMES))) delete names[k]
     try { localStorage.setItem(NAMES, JSON.stringify(names)) } catch {}
   }
   const nearby = () => { try { return window.RC_PARTY?.nearby?.() || [] } catch { return [] } }
-  let around = new Map()
+  let around = new Map(), asking = false
   function look() {
     around = new Map(nearby().map((n) => [n.peer, n]))
-    for (const c of S.contacts) { const n = c.peer && around.get(c.peer); if (n) learn(c.handle, n.name, n.look) }
+    for (const c of S.contacts) {
+      const n = c.peer && around.get(c.peer)
+      if (n) learn(c.handle, { name: n.name, look: n.look || undefined, lv: n.lv, face: n.look ? c.face : undefined })
+      else if (c.name) learn(c.handle, { name: c.name, lv: c.lv })
+    }
+    faces()
   }
-  // 資料層日後若直接給名字、等級，優先用它的
+  // 拍照模組接上後才要外觀碼，沒有它要了也畫不出來
+  async function faces() {
+    if (asking || !hasAvatars() || !F()?.looks) return
+    const list = S.contacts.filter((c) => c.face && names[c.handle]?.[3] !== c.face).slice(0, 50)
+    if (!list.length) return
+    asking = true
+    const r = await F().looks(list)
+    // 沒要到就等下一次名單變動，不連著問
+    if (r.ok) { for (const c of list) learn(c.handle, { look: r.looks?.[c.handle] || '', face: c.face }); asking = false; paint() } else setTimeout(() => { asking = false }, 60000)
+  }
   function info(c) {
     const n = (c.peer && around.get(c.peer)) || {}, k = Object.hasOwn(names, c.handle) ? names[c.handle] : []
-    return { name: c.name || n.name || k[0] || nameless(c.handle), look: n.look || c.look || k[1] || '', lv: n.lv ?? c.lv ?? null, weapon: n.weapon ?? c.weapon ?? null, region: n.region ?? null }
+    return { name: n.name || c.name || k[0] || nameless(c.handle), look: n.look || k[1] || '', lv: n.lv ?? c.lv ?? k[2] ?? null, weapon: n.weapon ?? null, region: n.region ?? null }
   }
   const friends = () => arrange(S.contacts)
   const current = () => S.contacts.find((c) => c.id === cur && c.status === 'friend')
@@ -331,7 +349,7 @@ export function mountFriends({ toast = () => {}, onModal = () => {}, keyLabel = 
   async function add(who, person) {
     const had = new Set(S.contacts.map((c) => c.handle)), r = await F().add(who)
     if (r.ok) {
-      if (person) { asked.add(person.peer); const c = S.contacts.find((q) => !had.has(q.handle) && q.status === 'outgoing'); if (c) learn(c.handle, person.name, person.look) } else codeF.value = ''
+      if (person) { asked.add(person.peer); const c = S.contacts.find((q) => !had.has(q.handle) && q.status === 'outgoing'); if (c) learn(c.handle, person) } else codeF.value = ''
       say(person ? '已送出好友邀請給 ' + person.name : '已送出好友邀請')
     } else say(failText(r, 'add'))
     paint()
@@ -370,7 +388,7 @@ export function mountFriends({ toast = () => {}, onModal = () => {}, keyLabel = 
   const hook = setInterval(() => { if (F()?.subscribe) { clearInterval(hook); off = F().subscribe(take) } }, 500)
   if (F()?.subscribe) { clearInterval(hook); off = F().subscribe(take) }
   setInterval(() => { if (win.isOpen && !document.hidden) paint() }, 1000)
-  addEventListener('rc:avatar', paint)
+  addEventListener('rc:avatar', () => { look(); paint() })
   document.addEventListener('visibilitychange', () => { if (!document.hidden && win.isOpen) enter() })
 
   return {

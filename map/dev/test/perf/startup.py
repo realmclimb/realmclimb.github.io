@@ -62,7 +62,7 @@ INIT = """()=>{
   const msg=document.getElementById('lmsg')?.textContent
   if(msg&&msg!==window.lastMsg){window.lastMsg=msg;mark(msg)}
   if(l?.classList.contains('out')&&!window.readyAt){
-   window.readyAt=performance.now();mark('out');mo.disconnect();document.getElementById('ccName').focus()
+   window.readyAt=performance.now();mark('out');mo.disconnect();document.querySelector('#ccRail button:last-child').click();document.getElementById('ccName').focus()
   }
  })
  mo.observe(document,{childList:true,attributes:true,subtree:true})
@@ -127,6 +127,7 @@ def measure(context, url, out, drain, mbps):
     if drain:
         # 新訪客的遠景在轉場結束才派發。解除輸入時的測試停格，交還操作後再停格。
         page.evaluate('__dbg.manual(false)')
+        page.click('#ccNext')
         page.click('#ccGo')
         page.wait_for_function('!__mpHost.ccMode', polling=200)
         page.evaluate('__dbg.manual(true)')

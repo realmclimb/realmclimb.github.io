@@ -81,3 +81,26 @@ test('補查中的舊名單不會把剛刪掉的好友加回去',async()=>{
  assert.deepEqual(ctrl.api.state().contacts,[])
  ctrl.reset()
 })
+
+test('名片：隨名單帶一次，沒變不送，連續升級一分鐘最多一次且送最後的樣子，訪客不送',async t=>{
+ t.mock.timers.enable({apis:['Date']})
+ let mine={name:'米朵',lv:3,look:'QQ=='},linked=true
+ const calls=[]
+ const ctrl=friends({card:()=>mine})
+ const rpc=async(_,{p})=>{calls.push(p);return {data:p.op==='state'?{ok:true,linked,contacts:[]}:{ok:true,looks:{x:'QQ=='}}}}
+ const auth={onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})}
+ await ctrl.start({rpc,auth},'a')
+ assert.deepEqual(calls[0].card,mine)
+ for(let i=0;i<9;i++)await ctrl.note()
+ assert.equal(calls.length,1)
+ mine={...mine,lv:4};await ctrl.note();assert.equal(calls.length,1)
+ t.mock.timers.tick(30000);mine={...mine,lv:5};await ctrl.note();assert.equal(calls.length,1)
+ t.mock.timers.tick(30000);await ctrl.note();await ctrl.note()
+ assert.deepEqual(calls.slice(1).map(c=>[c.op,c.card.lv]),[['card',5]])
+ assert.equal((await ctrl.api.looks([{handle:'x'},'y'])).looks.x,'QQ==')
+ assert.deepEqual(calls.at(-1).handles,['x','y'])
+ linked=false;await ctrl.start({rpc,auth},'b');t.mock.timers.tick(90000);mine={...mine,lv:6};const n=calls.length;await ctrl.note()
+ assert.equal(calls.length,n)
+ mine=null;await ctrl.start({rpc,auth},'c');assert.equal('card' in calls.at(-1),false)
+ ctrl.reset()
+})

@@ -117,8 +117,8 @@ def party(b, base):
         check('離開後只剩自己一席、左側收起', ev('fake.id') == '' and p.locator('#rcPartyFrame').is_hidden() and p.locator('#rcParty .seat.em').count() == 5)
         shot(p, '組隊_沒有隊伍'); p.keyboard.press('Escape')
         # 邀請卡
-        ev("fake.incoming=[{peer:'n1',name:'青禾',size:3},{peer:'n2',name:'石墨',size:1}];fake.emit({type:'invite',from:'n1',name:'青禾'})"); p.wait_for_timeout(500)
-        t = p.inner_text('#rcPartyInv'); check('邀請卡內容', '等級 6・單手劍・目前 3 人・剩' in t and '新隊伍' in t, t); shot(p, '組隊_邀請卡')
+        ev("fake.incoming=[{peer:'n1',name:'青禾',size:3,left:41},{peer:'n2',name:'石墨',size:1}];fake.emit({type:'invite',from:'n1',name:'青禾'})"); p.wait_for_timeout(500)
+        t = p.inner_text('#rcPartyInv'); check('邀請卡內容', '等級 6・單手劍・目前 3 人・剩 41 秒' in t and '新隊伍' in t, t); shot(p, '組隊_邀請卡')
         p.keyboard.press('y'); p.wait_for_timeout(100); check('Y 接受最上面那張', 'accept n1' in ev('fake.calls'))
         p.keyboard.press('n'); p.wait_for_timeout(100); check('N 婉拒下一張', 'decline n2' in ev('fake.calls') and p.locator('#rcPartyInv .card').count() == 0)
         # 隊長斷線
@@ -155,7 +155,7 @@ def friends(b, base):
         T = lambda s='#rcFriend': p.inner_text(s)
         check('讀了就標已讀到最後一則', any(c.startswith('read b2c3d4 ') for c in ev('fakeF.calls')) and p.locator('#rcFriend .fr u:visible').count() == 0)
         names = ev("[...document.querySelectorAll('#rcFriend button.fr b span')].filter(e=>e.getClientRects().length).map(e=>e.textContent).join()")
-        check('線上在前、離線用記下的名字', names == '米朵,白露,石墨,阿澈,小滿', names)
+        check('線上在前、離線也叫得出名字', names == '米朵,白露,石墨,阿澈,小滿', names)
         subs = ev("[...document.querySelectorAll('#rcFriend .fr.off small')].filter(e=>e.getClientRects().length).map(e=>e.textContent).join()")
         check('離線只寫「離線」', subs == '離線,離線', subs)
         check('附近只列 40 公尺內；已是好友不能再加', '小滿' not in T('#rcFriend .ad') and '已是好友' in T('#rcFriend .ad'), T('#rcFriend .ad'))
@@ -164,7 +164,7 @@ def friends(b, base):
         p.fill('#rcFriend [name=code]', 'k7m2 qx94 tb3h'); p.keyboard.press('Enter'); p.wait_for_timeout(80); check('擋下自己的好友碼', '你自己的好友碼' in T('#rcFriend .ft'))
         p.fill('#rcFriend [name=code]', '黑白打'); p.keyboard.press('Enter'); p.wait_for_timeout(80); check('好友碼長度不對', '12 個' in T('#rcFriend .ft'))
         p.fill('#rcFriend [name=code]', 'aaaa bbbb cccc'); p.keyboard.press('Enter'); p.wait_for_timeout(150); check('用好友碼加', 'add AAAABBBBCCCC' in ev('fakeF.calls'))
-        p.click('#rcFriend [data-tab=q]'); p.wait_for_timeout(100); t = T('#rcFriend .ls'); check('邀請頁：沒有名字寫「—」、送出的記得是青禾', '—（3F2A）' in t and '青禾' in t and '等對方接受' in t, t)
+        p.click('#rcFriend [data-tab=q]'); p.wait_for_timeout(100); t = T('#rcFriend .ls'); check('邀請頁：看得到誰想加我和等級、沒用附近加的寫「—」', '青禾' in t and 'Lv.6' in t and '—（FF00）' in t and '等對方接受' in t, t)
         check('邀請頁排版', not (q := ev(LAYOUT, 'rcFriend')), q); shot(p, '好友_邀請')
         p.click('#rcFriend [data-act=accept]'); p.wait_for_timeout(200); check('接受後直接打開對話', T('#rcFriend .who h3') == '青禾' and '打個招呼' in T('#rcFriend .ch'))
         shot(p, '好友_空對話')
@@ -187,6 +187,16 @@ def friends(b, base):
         check('滿 50 則時最舊的退場、捲到最新', r == [50, '第 1 則', True], r)
         check('開著對話收到就算已讀，不跳提示', p.locator('#rcWhisper').is_hidden() and any(c == 'read a1b2c3 2001' for c in ev('fakeF.calls')))
         p.click('#rcFriend [data-act=invite]'); p.wait_for_timeout(100); check('邀請組隊', 'invite a1b2c3' in ev('fakeF.calls'))
+        # 頭像：模組接上後才去要外觀碼，每人一次；外觀換了才再要
+        looks=lambda: [c for c in ev('fakeF.calls') if c.startswith('looks')]
+        check('沒有頭像模組時不要外觀碼', looks() == [], looks())
+        ev("async()=>{const k=await import('/map/dev/game/social_kit.mjs');window.shots=[];k.useAvatars(l=>{shots.push(l);return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='})}"); p.wait_for_timeout(200)
+        check('接上後要一次、離線好友也有頭像', len(looks()) == 1 and ev("[...document.querySelectorAll('#rcFriend .fr.off .ph.shot')].length") >= 1, looks())
+        for _ in range(3): ev('fakeF.push()')
+        p.wait_for_timeout(100); check('名單更新不重要外觀', len(looks()) == 1, looks())
+        ev("fakeF.looks.d4e5f6='TkVXNFg=';fakeF.push()"); p.wait_for_timeout(200); check('換外觀後重要一次', len(looks()) == 2 and 'TkVXNFg=' in ev('shots'), looks())
+        ev("fakeF.contacts.find(c=>c.id==='f4').online=true;fakeF.contacts.find(c=>c.id==='f4').peer='zz';fakeF.push()"); check('上線馬上移到上面、有等級', 'Lv.7' in p.inner_text('#rcFriend .fr:has-text("阿澈")') and 'off' not in p.get_attribute('#rcFriend .fr:has-text("阿澈")','class'))
+        ev("fakeF.contacts.find(c=>c.id==='f4').online=false;fakeF.contacts.find(c=>c.id==='f4').peer=null;fakeF.push()")
         # 刪除、封鎖
         p.click('#rcFriend .mo'); p.wait_for_timeout(60); shot(p, '好友_更多'); p.click('#rcFriend [data-act=ask-remove]'); p.wait_for_timeout(80)
         check('刪除要再確認', not any(c.startswith('remove') for c in ev('fakeF.calls')) and '不能復原' in T('#rcFriend .sure')); shot(p, '好友_確認刪除')

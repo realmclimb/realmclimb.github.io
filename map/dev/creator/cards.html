@@ -1,0 +1,44 @@
+<!DOCTYPE html><meta charset="utf-8"><title>創角圖卡拍攝（只給 cards.py 用）</title><canvas id="c"></canvas>
+<script src="/map/vendor/three-0.128.0/three.min.js"></script><script src="/map/vendor/three-0.128.0/GLTFLoader.js"></script><script src="/map/vendor/three-0.128.0/SkeletonUtils.js"></script>
+<script src="/map/cc/meshopt_decoder.js"></script><script src="/map/cc/f1/f1sway.js"></script><script src="/map/cc/cc.js"></script>
+<script type="module">
+// 用遊戲自己的 cc.js 和模型，固定光線、固定姿勢，拍創角介面的圖卡
+history.replaceState(0, '', '/map/')   // cc.js 裡的路徑都從 map/ 算
+const { hairPair } = await import('/map/cc/hair_pair.mjs'), ui = await import('/map/dev/game/creator_ui.mjs')
+const T = THREE, R = new T.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }), J = (f) => fetch(f).then((r) => { if (!r.ok) throw Error(f); return r.json() })
+R.outputEncoding = T.sRGBEncoding; R.setClearColor(0x24364f, 1)
+const X = { R3: R, face: await J('cc/face.json'), det: {}, look: { sex: 'f' }, hd: () => 2, fl: () => 2, hairHD: () => import('/map/dev/render/hair_hd.mjs'), faceHD: () => import('/map/dev/render/face_hd.mjs'), json: (f) => (/h\/h\d+\.json$/.test(f) ? hairPair(f.match(/h(\d+)\.json/)[1]) : J(f)).then((j) => { const m = /h\/h(\d+)\.json$/.exec(f); if (m && j.extras?.det) X.det[m[1]] = j.extras.det; return j }) }, fake = {}
+CCEMBED(X, { getElementById: (id) => (fake[id] ||= document.createElement(id === 'c' ? 'canvas' : 'div')), createElement: (t) => document.createElement(t), querySelectorAll: () => [] })
+await X.boot
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, .05, 40), pose = await J('dev/creator/idle_pose.json'), hemi = new T.HemisphereLight(0xe6f1ff, 0x9a8a66, .72), key = new T.DirectionalLight(0xfff1d8, .95), rim = new T.DirectionalLight(0xbfe0ff, .3)
+key.position.set(1.7, 2.9, 2.5); rim.position.set(-2, 2, -2); scene.add(hemi, key, rim)
+const mix = ui.mixer(T, X.pal), api = X.api, v = new T.Vector3(), M = new T.Matrix4()
+window.cards = {
+  X, scene, cam, R, mix,
+  jobs() {
+    const out = []
+    for (const s of ['f', 'm']) {
+      ui.PRESETS[s].forEach((p, i) => out.push(['pre', s, i, { ...ui.BASE(s), ...p[1] }]))
+      for (const k of ['face', 'eye', 'brow', 'nose', 'mouth', 'mark', s === 'm' ? 'beard' : 'makeup', 'hair']) for (const [id] of k === 'face' ? [[0], [1], [2], [3]] : X.list(k, s)) {
+        const o = { ...ui.BASE(s), [k]: id }; if (k !== 'hair') o.hair = k === 'face' ? 0 : s === 'm' ? 7 : 3; out.push([k, s, id, o])
+      }
+      for (const k of ['mark', s === 'm' ? 'beard' : 'makeup']) if (!X.list(k, s).some((e) => !e[0])) out.push([k, s, 0, { ...ui.BASE(s), hair: s === 'm' ? 7 : 3 }])
+    }
+    for (const j of out) { const l = X.list('hair', j[1]); if (!l.some((e) => e[0] === j[3].hair)) j[3].hair = l[0][0] }
+    return out
+  },
+  async shoot(S, [d, yaw, dy, pit, ar]) {
+    const L = ui.toLook(S, mix)
+    if (api.S.sex !== L.sex) await X.turn(L); else { api.S = L; api.apply(true) }
+    const t0 = performance.now(), C = api.C
+    while (C.hairDone !== S.hair) { if (performance.now() - t0 > 60000) throw Error('髮型 ' + S.hair); await new Promise((r) => setTimeout(r, 15)) }
+    if (C.root.parent !== scene) { for (const o of [...scene.children]) if (!o.isLight) scene.remove(o); scene.add(C.root) }
+    const P = pose[L.sex]; C.root.traverse((b) => { const p = b.isBone && P[b.name]; if (p) { b.quaternion.fromArray(p); if (p.length > 4) b.position.fromArray(p, 4) } })
+    X.key.position.copy(key.position); for (let i = 0; i < 20; i++) X.tick(.05)
+    C.root.updateMatrixWorld(true); M.multiplyMatrices(C.head.matrixWorld, C.headBind); v.set(C.H.cx, C.H.noseY, C.H.noseZ).applyMatrix4(M)
+    R.setSize(560, Math.round(560 / ar), false); cam.aspect = ar; cam.updateProjectionMatrix()
+    cam.position.set(Math.sin(yaw) * d, v.y + dy + Math.sin(pit) * d, Math.cos(yaw) * d); cam.lookAt(0, v.y + dy, v.z * .35); R.render(scene, cam)
+    return c.toDataURL('image/png')
+  },
+}
+</script>

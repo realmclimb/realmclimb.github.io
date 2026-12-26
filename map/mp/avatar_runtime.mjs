@@ -3,14 +3,13 @@ import { avatarParts } from './avatar_parts.mjs'
 
 const colors = {
   skin: 8,
-  hairColor: 10,
   hairColorP: 24,
   hairC2: 24,
   eyeColor: 9,
   browColor: 10,
   beardColor: 10,
 }
-function decode(code, defaults) {
+export function decode(code, defaults) {
   const look = { ...defaults }
   if (!code || typeof code !== 'string' || code.length > 8192) return look
   try {
@@ -18,9 +17,13 @@ function decode(code, defaults) {
     if (data?.sex === 'f') look.sex = 'f'
     for (const k in defaults) {
       const v = data?.[k]
+      // 第 2 版：顏色是 #rrggbb，髮型是編號（hid）。編號和舊的清單位置也照收。
+      if (colors[k] && typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v)) look[k] = v
+      if (k === 'hid' && Number.isInteger(v) && v >= 0 && v < 1e4) look.hid = v
+      if (k === 'hid') continue
       if (k === 'sex' || !Number.isFinite(v) || Math.abs(v) > 100) continue
       if (colors[k] && (!Number.isInteger(v) || v < 0 || v >= colors[k])) continue
-      if (['head', 'height', 'shoulder'].includes(k) && (v < 0.5 || v > 1.5)) continue
+      if (['head', 'height', 'shoulder', 'earSize'].includes(k) && (v < 0.5 || v > 1.5)) continue
       look[k] = v
     }
   } catch {
@@ -109,9 +112,9 @@ async function atlas(T, b) {
   b.sk.material.map = tex
   return b
 }
-function bodyShader(sh, gain, face) {
+function bodyShader(sh, gain, face, tone) {
   Object.assign(sh.uniforms, { faceMap: face, skinGain: { value: gain } })
-  sh.fragmentShader = sh.fragmentShader
+  sh.fragmentShader = tone(sh.fragmentShader)
     .replace(
       '#include <common>',
       `#include <common>
@@ -316,7 +319,7 @@ export async function createAvatarRuntime(H, withTimeout) {
     sk.material = b.sk.material.clone()
     const face = { value: null },
       gain = new T.Vector3().fromArray(p.skin().map((v, i) => v / b.face.ref[i]))
-    sk.material.onBeforeCompile = (sh) => bodyShader(sh, gain, face)
+    sk.material.onBeforeCompile = (sh) => bodyShader(sh, gain, face, p.skinTone)
     if (style?.index) sk.geometry.setIndex(style.index)
     p.deform({ ...b, sk, defData: style?.defData ?? b.defData, earTuck: style?.earTuck })
     const c = { base: b, look, style, sk, root, face }

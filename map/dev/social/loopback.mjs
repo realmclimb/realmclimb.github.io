@@ -91,7 +91,8 @@ export async function loopback({q,run,client,a,b,d,g}){
  })
  const pages=[]
  async function open(uid,peerId){
-  const ctrl=friends({invite:peer=>({ok:true,peer}),cancel(){}})
+  const card={name:'玩家'+uid.slice(0,4),lv:9,look:(Buffer.from(uid).toString('hex')).repeat(99).slice(0,624)}
+  const ctrl=friends({invite:peer=>({ok:true,peer}),cancel(){},card:()=>card})
   const signed=await token(uid)
   let last
   const room=createRoom({peerId,getUid:async()=>d, // deliberately lie about every owner
@@ -108,7 +109,7 @@ export async function loopback({q,run,client,a,b,d,g}){
     return {data}
    }finally{await conn.end()}
   }},uid)
-  const page={api,room,start,get last(){return last},close(){ctrl.reset();room.destroy()}}
+  const page={api,room,start,card,note:ctrl.note,get last(){return last},close(){ctrl.reset();room.destroy()}}
   pages.push(page)
   await wait(()=>room.connected())
   await start()
@@ -145,6 +146,20 @@ export async function loopback({q,run,client,a,b,d,g}){
   assert.equal((await y.api.accept(y.api.state().contacts[0])).ok,true)
   await wait(()=>x.api.state().contacts[0]?.status==='friend')
   assert.equal(x.api.state().contacts[0].online,true)
+  assert.deepEqual([x,y].map(p=>[p.api.state().contacts[0].name,p.api.state().contacts[0].lv]),[[y.card.name,9],[x.card.name,9]])
+  const hb=x.api.state().contacts[0].handle
+  assert.equal((await x.api.looks([hb])).looks[hb],y.card.look)
+  assert.deepEqual((await z.api.looks([hb])).looks,{})
+  assert.equal(JSON.stringify(x.api.state()).includes(y.card.look),false)
+  // Every page update below arrives by notice. Measure the button-to-screen delay.
+  {
+   const n=y.api.state().contacts[0].unread,t0=performance.now()
+   assert.equal((await x.api.send(x.api.state().contacts[0],'timing')).ok,true)
+   while(y.api.state().contacts[0].unread===n){assert.ok(performance.now()-t0<2000);await sleep(2)}
+   console.log('private message to recipient page',Math.round(performance.now()-t0),'ms')
+   assert.equal((await y.api.read(y.api.state().contacts[0])).ok,true)
+
+  }
   const who=x.api.state().contacts[0]
   assert.equal((await x.api.invite(who)).ok,true)
   assert.equal((await x.api.send(who,'hello')).ok,true)
