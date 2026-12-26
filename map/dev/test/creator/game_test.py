@@ -45,7 +45,7 @@ try:
         if not os.getenv('FULL'): p.route('**/map/m/**', tiny)
         for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
         p.route(lambda u: '127.0.0.1' not in u, lambda r: r.abort()); p.route('**/test/fake-supabase/client.js', client)
-        p.goto(f'http://127.0.0.1:{hs.server_port}/map/index.html?go&cc&q={os.getenv("Q", "low")}&mp=1&gt=11&wx=clear&relay=ws://127.0.0.1:{PORT}/room/realmclimb-08&sbfake=http://127.0.0.1:{PORT}', wait_until='domcontentloaded')
+        p.goto(f'http://127.0.0.1:{hs.server_port}/map/index.html?cc&q={os.getenv("Q", "low")}&mp=1&gt=11&wx=clear&relay=ws://127.0.0.1:{PORT}/room/realmclimb-08&sbfake=http://127.0.0.1:{PORT}', wait_until='domcontentloaded')
         ev = p.evaluate
         READY = "()=>!!(window.__dbg?.CCM&&!ccUI.hidden&&(!document.getElementById('load')||document.getElementById('load').classList.contains('out')))"
         for n in range(45):
