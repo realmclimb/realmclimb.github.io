@@ -38,11 +38,17 @@ jobs:
           sed -i "s|__PAGES_ORIGIN__|${origin}|" relay/wrangler.toml
           grep -n "ALLOWED_ORIGINS" relay/wrangler.toml
 
-      - name: Deploy
-        uses: cloudflare/wrangler-action@v4
+      - uses: actions/setup-node@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: relay
-          wranglerVersion: '4'
-          command: deploy
+          node-version: '22'
+
+      - name: 安裝鎖定版本的發布工具
+        working-directory: relay
+        run: npm ci --ignore-scripts
+
+      - name: 核對好友設定、保留後台變數發布、再次核對
+        working-directory: relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy

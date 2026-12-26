@@ -3,6 +3,7 @@
 name = "realmclimb-relay"
 main = "src/index.js"
 compatibility_date = "2026-04-07"
+keep_vars = true  # 後台一般變數留在後台，正式發布另由 deploy.mjs 核對
 
 [observability]
 enabled = true
@@ -30,6 +31,4 @@ MAX_MSG_BYTES = "65536"   # 單則上限（ws協定 §1：64KB；實際遊戲訊
 RATE_PER_SEC = "30"       # 每連線每秒上限（ws協定 §6）
 RATE_KILL_SECS = "5"      # 連續幾秒超速就斷線（close 4004）
 HELLO_TIMEOUT_MS = "5000"
-# 身分驗證模式：off＝不驗（第一版）；optional＝有帶 token 才驗；required＝一定要帶且驗證通過
-AUTH_MODE = "off"
-# SUPABASE_URL = "https://<專案>.supabase.co"   # AUTH_MODE 不是 off 時才需要（公開網址，不是金鑰）
+# 登入與好友四項設定只從 Worker 後台取得，不能在這裡宣告預設值。
