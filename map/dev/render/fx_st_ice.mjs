@@ -1,3 +1,4 @@
+import {bodyPoint} from './staff_height.mjs'
 import {frostDuration} from '../game/staff_slow.mjs'
 // 冰晶共用六面切面。軸向是實際彈道，只有後方霧帶向兩側散開。
 export function crystal({V,tau,vertex,streak},a,b,w,n=6){
@@ -35,6 +36,7 @@ export function frost(B,p,t,life,target){
 }
 export function iceSpear(B,s){
   const {V,tier,streak,flash,light,polar}=B,{c,age:t,tip,p,yaw,q}=s,G=c.S.shape
+  let contact=null
   if(s.struck){
     const a=s.struck.remoteAt==null?t-s.struck.at:c.t-s.struck.remoteAt
     const {m,gen,p:feet}=s.struck
@@ -43,16 +45,50 @@ export function iceSpear(B,s){
     const dur=frostDuration(m,'iceSpear')
     if(a>=dur)return false
     frost(B,s.struck.p,a,dur,m)
-    return true
+    if(s.struck.drawn||s.struck.remoteAt!=null)return true
+    s.struck.drawn=true
+    contact=bodyPoint(V(),m,B.ground,p.y)
   }
   const d=q?q.d:t*G.speed
-  if(q?.over)return false
+  if(q?.over&&!contact)return false
   // 遠端命中包可能晚於槍尖到達射程。保留接點，不繼續畫飛行。
-  if(d>=G.range)return !q && t<G.range/G.speed+.5
+  if(!contact&&d>=G.range)return !q && t<G.range/G.speed+.5
   const k=t<0?Math.max(.06,c.t/c.time.at):1
   const f=q?Math.PI-q.dir:yaw
-  const b=t<0?V().copy(tip):polar(p,d,f,1.14)
-  const along=(l,x,y)=>polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y)
+  const b=contact??(t<0?V().copy(tip):polar(p,d,f))
+  // 起點取離手時的杖尖，水平進度沿用規則。無目標時保持離地高度。
+  let slope=0
+  if(t>=0){
+    const ground=B.ground
+    const lift=s.lift??=Math.max(.45,tip.y-(ground?.(tip.x,tip.z)??p.y))
+    const m=c.target,sn=Math.sin(f),cs=Math.cos(f)
+    let end=null,reach=0
+    if(m?.cb?.hp>0 && m.cb.st!=='dead'){
+      const x=m.X-600-p.x,z=550-m.Y-p.z,side=x*cs-z*sn,r=G.w+(m.cb.body??.6)
+      reach=x*sn+z*cs-Math.sqrt(Math.max(0,r*r-side*side))
+      if(Math.abs(side)<=r && reach>0 && reach<=G.range)end=bodyPoint(V(),m,ground,p.y)
+    }
+    const level=(x,z,r)=>{
+      const floor=ground?.(x,z)??p.y
+      const y=end?tip.y+(end.y-tip.y)*Math.min(1,Math.max(0,r/reach)):floor+lift
+      return Math.max(y,floor+.42)
+    }
+    if(!contact){
+      b.lerp(tip,Math.max(0,1-d/1.55))
+      b.y=level(b.x,b.z,d)
+      for(const a of [-.8,-.4,.4,.8]){
+        if(d+a<=0||d+a>G.range)continue
+        const y=ground?.(b.x+sn*a,b.z+cs*a)
+        if(Number.isFinite(y))b.y=Math.max(b.y,y+.45-.55*Math.abs(a))
+      }
+    }
+    slope=(b.y-level(b.x-sn,b.z-cs,d-1))
+  }
+  const along=(l,x,y)=>{
+    const v=polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y-l*slope)
+    if(t>=0&&l>0&&B.ground)v.y=Math.max(v.y,B.ground(v.x,v.z)+.27+y)
+    return v
+  }
   // 霧從晶肩往後展開，保留施法者到杖尖的淨空。靠鏡頭看也沒有分立的霧片。
   const length=Math.min(1.68,d-2.25)
   if(t>=0 && length>0){

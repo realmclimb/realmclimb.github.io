@@ -1,5 +1,6 @@
 // 連鎖閃電，超高與極致。四段：杖頭聚電 → 主電擊中 → 一隻接一隻跳出弧形電流 → 地面與身上殘電。
 // 命中順序與位置用規則傳來的 s.path；這裡只畫，不選目標。
+import {crest} from './staff_height.mjs'
 import {inkBurst} from './fx_ink020.mjs'
 import {NOISE,groundV,dustV} from './fx_gs_sky020.mjs'
 const sat=x=>Math.min(1,Math.max(0,x)), ease=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)}
@@ -69,7 +70,10 @@ export function createChain(T,scene,{tier=3,camera=null,height=null}={}){
       if(!g)build();const {u}=P
       if(live!==s){hide();live=s;s.hits=0;s.cam=0;u.on.value.fill(99)}
       g.visible=true;u.t.value=t;u.wind.value=wind;u.day.value=day;u.tip.value.copy(tip);u.foot.value.copy(foot).y+=.06
-      if(path&&t>=0){let a=tip;for(let i=0;i<Math.min(MAX,path.length);i++){const b=path[i];if(i||t<.06)u.A.value[i].copy(a);u.B.value[i].copy(b);u.on.value[i]=i*CHAIN.hop;const L=a.distanceTo(b);u.arch.value[i]=i?Math.min(1.5,.35+.22*L):.12*L*.3;const y=height?.(b.x,b.z);u.low.value[i]=(Number.isFinite(y)?y:b.y-.94)+.07
+      if(path&&t>=0){let a=tip;for(let i=0;i<Math.min(MAX,path.length);i++){const b=path[i];if(i||t<.06||u.on.value[i]>90)u.A.value[i].copy(a);u.B.value[i].copy(b);u.on.value[i]=i*CHAIN.hop;const start=u.A.value[i],L=start.distanceTo(b)
+          const normal=i?Math.min(1.5,.35+.22*L):.12*L*.3
+          u.arch.value[i]=Math.max(normal,crest(start,b,height))
+          const y=height?.(b.x,b.z);u.low.value[i]=(Number.isFinite(y)?y:b.y-.94)+.07
           if(t>=i*CHAIN.hop&&s.hits<=i){s.hits=i+1;const c=camera?.();P.bits[i].fire(b,c?Math.atan2(c.position.x-b.x,c.position.z-b.z):0)}
           P.wisps[i].position.set(b.x,b.y-.2,b.z);P.wisps[i].userData.t.value=t-i*CHAIN.hop;P.wisps[i].visible=t>i*CHAIN.hop;a=b} for(let i=path.length;i<MAX;i++)P.wisps[i].visible=false}
       else for(const w of P.wisps)w.visible=false
