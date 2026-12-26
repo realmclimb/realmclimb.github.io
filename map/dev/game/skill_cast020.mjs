@@ -1,4 +1,4 @@
-import {skillAudio} from './skill_sound020.mjs'
+import {skillAudio,skillMix,events as soundEvents} from './skill_sound020.mjs'
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 已開放技能見 READY。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import { staffSlow } from './staff_slow.mjs'
@@ -136,7 +136,8 @@ function rollEntry(c, action) {
 }
 export function createCaster(host, data) {
   const { T, P, CB } = host
-  const audio=host.recording && skillAudio(host.recording)
+  const mix=host.recording && skillMix(host.recording)
+  const audio=mix && skillAudio(mix.play,host.shareSound)
   const sound = audio ? undefined : (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
   let localOptions
@@ -212,6 +213,7 @@ export function createCaster(host, data) {
     place:(x,y)=>host.place?.(x,y)||false,
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir,pass)=>host.move?.(ds,dir,pass),
     cue(name, c, d) {
+      if(name==='chain')c.hasChain=true
       if(name!=='blink')audio?.(name,c,d)
       if(name==='blink'){
         if(P.X===d[0] && P.Y===d[1])return
@@ -256,6 +258,7 @@ export function createCaster(host, data) {
   const known = (m) => (host.stamp ? host.stamp(m) : host.enemies().includes(m)), dead = (m) => m.cb.st === 'dead'
   function land(m, h) {
     const q = h.id==='chainBolt' ? { m, after:queue.length*.05, root:host.root(), id:known(m), L:[] } : h.id === 'gsSweep' ? { m, rel: turn(Math.atan2(m.X - P.X, P.Y - m.Y) - (blade ?? host.hero().rotation.y)), root: host.root(), id: known(m), L: [] } : null
+    if(h.id==="chainBolt")h.jump=queue.length
     host.hit(m, h.x * R.UNIT * R.tierK(h.tier) * (h.id==='twBack'&&h.back?1+R.NEW.twBack.back:1), R.NEW[h.id], h, q && ((f) => q.L.push(f))); if (!q) return
     if (!queue.length) { spun = sent = 0; since = -1 }
     if(q.after!=null){q.dead=dead(m);queue.push(q);return}
@@ -348,7 +351,10 @@ export function createCaster(host, data) {
   function step(dt) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
-    R.stepCast(c, dt, W); if(c.id==='gsSky')Q.t=c.t; advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,bows[c.id]?bowTime(c):Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
+    const before=c.hits
+    R.stepCast(c, dt, W)
+    if(c.id==='chainBolt'&&c.hits>before&&!c.hasChain)audio?.('miss',c)
+    if(c.id==='gsSky')Q.t=c.t; advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,bows[c.id]?bowTime(c):Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
     if(c.id==='twWhirl'){
       // 動作檔原地轉四圈，升降走既有的角色高度（連線封包也帶 CB.hop）。
       const [up,down]=c.S.air, u=(R.clipTime(c)-up)/(down-up)
@@ -382,7 +388,7 @@ export function createCaster(host, data) {
     if(armor&&(host.grade()<3||!armor.update(0,staffSlow.left))){armor.dispose();armor=null}
     if(grade!==host.grade()){fx.clearSunder?.();fx.clearWhirl?.()}
     if(live?.id==='twWhirl' && (CB.cast?.r20!==live || owner!==host.root()))CB.hop=0
-    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
+    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; audio?.('cancel',live); R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
     if(rig){
       const c=currentBow
       if(c&&owner!==host.root()){rig.dispose();rig=null;currentBow=null;pending=[]}
@@ -433,13 +439,14 @@ export function createCaster(host, data) {
       if(!c.t)W.cue('start',c)
       const angle=Math.round(Math.atan2(Math.sin(P.head-fromAngle),Math.cos(P.head-fromAngle))*1000)
       const pulse=angle?[n,angle]:n
+      audio?.('block',c)
       fx.cue('guardPulse',c,pulse,host.hero().position,host.hero().rotation.y)
       if(out)host.visual(c.id,c.cast,4,pulse)
     }
     return true
   }
-  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late(beforeShots=false) { late(beforeShots); flush() }, clip, contact,
-    receive: receiver(host, data), get fx() { return fx },
+  return { guardHit, audio, mix, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late(beforeShots=false) { late(beforeShots); flush() }, clip, contact,
+    receive: receiver(host, data, undefined, mix), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt); if(drawAfterShots)drawBow()
       if(iceDt!==null){fx.update(iceDt,blades,host.hero().position,host.hero().rotation.y);iceDt=null}
@@ -448,7 +455,7 @@ export function createCaster(host, data) {
 
 // 遠端只取動作時間與刀光，不呼叫規則的 stepCast。位置、面向、武器沿用角色插值。
 const uint = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max
-export function receiver(host, data, now = () => performance.now()) {
+export function receiver(host, data, now = () => performance.now(), mix) {
   const { T } = host
   const bowClips=new WeakMap(),actionsByMixer=new WeakMap()
   // 資源歸角色持有；不共用發射位置、時間或命中資料。
@@ -502,6 +509,8 @@ export function receiver(host, data, now = () => performance.now()) {
       arg=arg[0]
     }
     if (serial <= (r.lastCast20 || 0) || at < r.nextCast20 || !uint(arg, 2000) || arg < 250 || r.armIn !== S.wp) return
+    if(mix&&['bowTriple','gsGuard','twFlurry','chainBolt'].includes(id))
+      globalThis.RC_AUDIO?.prepare?.(...new Set([...Object.values(soundEvents[id]).flat(),'beastHit','block/weapon']))
     r.nextCast20 = at + 750 // 共用冷卻一秒，留給網路抖動
     r.lastCast20 = serial
     loading.delete(r)
@@ -520,12 +529,13 @@ export function receiver(host, data, now = () => performance.now()) {
   }
   function startRemote(r,id,G,S,serial,at,preview,arg,mobs){
     const old=r.show20
+    const sound=beat=>mix?.sync(r,serial,beat,host.P)
     if(bows[id]){
       let cache=bowClips.get(r.root)
       if(!cache)bowClips.set(r.root,cache=new Map())
       if(!cache.has(G.clip))cache.set(G.clip,clipsOf(T,data,r.root,r.g,r.sex,G.clip)[0])
       const clip=cache.get(G.clip)
-      if(clip)r.show20=remoteArchery(host,r,clip,data.motion[G.clip],serial,id,at,arg/1000,mobs,old)
+      if(clip)r.show20=remoteArchery(host,r,clip,data.motion[G.clip],serial,id,at,arg/1000,mobs,old,sound)
       return
     }
     if(old?.rig)old.dispose()
@@ -538,7 +548,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const clip=act.getClip(),time=R.timing(id,{atkSpeed:1000/arg,castMul:arg/1000})
     const c={id,S,time,t:0,over:false}
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
-    let pulses=0,shown=0
+    let pulses=0,shown=0,nextBlock=0
     const blocks=id==='gsGuard'?new Map():null
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
@@ -602,12 +612,17 @@ export function receiver(host, data, now = () => performance.now()) {
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
+          if(blocks)sound('raise')
         }
-        if(pulses>shown && t<time.at){
-          for(const n of [...blocks.keys()].sort((a,b)=>a-b))
+        if(pulses>shown && t<time.at && t>=nextBlock){
+          for(const n of [...blocks.keys()].sort((a,b)=>a-b)){
             fx.cue('guardPulse',c,blocks.get(n),r.g.position,r.f)
-          shown=pulses
-          blocks.clear()
+            sound('block'+n)
+            shown=n
+            blocks.delete(n)
+            // 同包的連擋分開畫，保留金屬聲的最短間隔。
+            if(mix){nextBlock=t+.06;break}
+          }
         }
         if(id!=='twBack' && mark && !marked && t>=time.at){
           marked=true
@@ -624,8 +639,12 @@ export function receiver(host, data, now = () => performance.now()) {
             fx.cue('full',c,null,r.g.position,r.f)
           }
           if (S.shape.t==='shot' && !swings && t>=time.at) fx.cue('shot',c,null,r.g.position,r.f)
-          while (swings < S.n && t >= time.at + time.gap * swings)
+          while (swings < S.n && t >= time.at + time.gap * swings){
+            if(id==='twFlurry')sound('slash'+swings)
+            if(blocks)sound('counter')
+            if(chain)sound('miss')
             fx.cue('swing', c, swings++, r.g.position, r.f)
+          }
           if (t >= time.cast) {
             fx.cue('end', c, null, r.g.position, r.f)
             c.over = this.released = true
@@ -659,6 +678,7 @@ export function receiver(host, data, now = () => performance.now()) {
             path.push(m);x=m.X;y=m.Y
           }
           rows=rows.slice(0,path.length)
+          if(path.length)sound('bolt')
           if(path.length)fx.cue('chain',c,path,r.g.position,r.f)
         }
         while (rows && (!chain||marked) && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
@@ -668,6 +688,7 @@ export function receiver(host, data, now = () => performance.now()) {
           fx.staffContact?.(id,m,ms/1000)
           if(id==='twBack' && grade>=4)fx.backHit(c,m)
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade&3)
+          if(chain)sound('jump'+(index-1))
           if (chain) gap=(index===1?c.t:gap)+.05-1e-8
           if (id === 'gsSweep') gap = c.t + .03
         }

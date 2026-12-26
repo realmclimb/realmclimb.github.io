@@ -126,12 +126,15 @@ export function createMobSync(room, world) {
   function disconnect() {
     if (!connected) return
     connected = false
+    sounds.length=0
+    for(const a of peers.values())a.soundReady=false
+    globalThis.__cast20?.mix?.clear()
     pendingK.length = 0
     if (timer !== null) window.clearInterval(timer)
     timer = null
     rejoining = true
     if (players.length > 1 && !pending.size) waitUntil = performance.now() + HEARTBEAT_TIMEOUT
-    room.presence({ b72: null, w72: null, sc72: null })
+    room.presence({ b72: null, w72: null, sc72: null, sound20:null, soundClock20:null })
     host = ''
     lastFrame = null
     for (const m of mobs)
@@ -358,6 +361,40 @@ export function createMobSync(room, world) {
     event('v20', id, serial, phase, value)
     return true
   }
+  // 音效另用可忽略欄位，絕不擠掉 e72 的命中與取消。只傳最近的短事件。
+  const sounds=[],beats={},sentFrame=new Set()
+  let soundSeq=0
+  function sound(cast,key,vol=0,rate=1,beat){
+    if(!connected||!room.connected()||!players.some(a=>a.remote&&Math.hypot(P.X-a.X,P.Y-a.Y)<80))return
+    if(key&&sentFrame.has(key))return
+    if(key)sentFrame.add(key)
+    const now=Date.now()
+    while(sounds.length&&(sounds.length>=16||now-sounds[0][2]>350))delete beats[sounds.shift()[0]]
+    sounds.push([++soundSeq,cast,now,key,vol,rate])
+    if(beat)beats[soundSeq]=beat
+    room.presence({sound20:sounds.slice(),soundBeat20:{...beats}})
+  }
+  function readSounds(mix,a,pr){
+    const now=Date.now()
+    if(mix&&Number.isSafeInteger(pr.soundClock20))mix.clock(a,pr.soundClock20,now)
+    if(a.id!==me&&pr.sound20!==a.soundRows){
+      a.soundRows=pr.sound20
+      if(mix)mix.read(a,pr.sound20,!a.soundReady,Math.hypot(pr.s[0]-P.X,pr.s[1]-P.Y),now,pr.soundBeat20)
+    }
+    a.soundReady=true
+  }
+  // 三重箭的段距可短於一次野獸同步。封包到達就先入列，避免再多等一個 100 ms。
+  // 只認已完成首包同步的同房玩家，首次入房與重連的歷史交給 tick 略過。
+  room.onPeers?.(list=>{
+    const mix=globalThis.RC_SK020&&globalThis.__cast20?.mix
+    if(!mix||!connected||doc?.hidden)return
+    for(const p of list){
+      const a=peers.get(p.peer),pr=p.presence
+      if(!a?.soundReady||p.sameTab||pr?.g!=='m1'||pr.mv!==version||!Array.isArray(pr.b72)||
+         !Array.isArray(pr.s)||!coord(pr.s[0])||!coord(pr.s[1]))continue
+      readSounds(mix,a,pr)
+    }
+  })
   function readEvents(a, list) {
     if (!Array.isArray(list)) return
     const first = a.last === null
@@ -739,9 +776,14 @@ export function createMobSync(room, world) {
     return ready || low
   }
   function tick(dt) {
+    sentFrame.clear()
     if (doc?.hidden) return
     const now = performance.now()
-    if ((elapsed += dt) < 0.1 && now - lastTick < 200) return
+    const mix=globalThis.RC_SK020&&globalThis.__cast20?.mix
+    if ((elapsed += dt) < 0.1 && now - lastTick < 200) {
+      if(mix&&connected&&room.connected())mix.pump(players,P,Date.now())
+      return
+    }
     elapsed = 0
     if (pending.size && now >= waitUntil) flushRewards()
     if (!room.connected()) {
@@ -786,6 +828,7 @@ export function createMobSync(room, world) {
     for (let i = 1; i < players.length; i++) {
       const a = players[i],
         pr = a.pr
+      readSounds(mix,a,pr)
       if (pr.e72 !== a.events) {
         a.events = pr.e72
         readEvents(a, pr.e72)
@@ -801,6 +844,8 @@ export function createMobSync(room, world) {
         }
       }
     }
+    // 先處理本批取消及離線，再放已到時間的聲音。
+    if(mix)mix.pump(players,P,Date.now())
     const requests = senba?.requests(now) ?? null
     flushHostHits()
     const dmg = syncDamage(),
@@ -836,6 +881,7 @@ export function createMobSync(room, world) {
       ...(slow()?{status20:Object.keys(statuses).length?statuses:null,chilled20:Object.keys(chilled).length?chilled:null}:{}),
       ...dmg,
       sc72: requests,
+      ...(mix&&players.length>1?{soundClock20:Date.now()}:{}),
       e72: events,
       crit72: critMask,
       blade72: bladeMask,
@@ -843,7 +889,7 @@ export function createMobSync(room, world) {
   }
   return {
     tick,
-    skill, visual,
+    skill, visual, sound,
     shots: fx.shots,
     crane: senba?.submit,
     get host() {

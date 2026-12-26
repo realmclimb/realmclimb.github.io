@@ -4470,7 +4470,7 @@ function skillHit(m,dmg,o){if(townBlock(m,o.town))return;const c=m.cb;const coun
  const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
- const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound||o.contactSound?.(),o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
+ const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound||o.contactSound?.(res,crit),o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
  // 0.20 推力為初速。舊踢擊與上挑仍用原值；跟隨端交給主控判定定身。
  const push=res==='armor'?0:o.kick?5.5:o.up?3:o.push||0
  if(push&&!m.net?.follow&&!(c.skillFx?.on.root&&globalThis.__cast20?.slow?.speed(m)===0)){c.vx+=dx/l*push;c.vy+=dy/l*push}
@@ -5051,6 +5051,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    mobs:()=>MOBS,enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:(s,id)=>castCooldown[id]=cooldown(s),
    // 原式 skillHit 一字不改：結算那一下借用同樣是物理刀招的重斬（攻擊力、刀刃命中聲），僵直招式力換成這一招自己的
    // later＝迴身橫掃：扣血、僵直照舊當下結算；火花、亮邊、接觸閃光、附魔光、跳字、叫聲、命中聲交給它，等劍掃到那一隻才播。三隻的份不再擠在命中那一格
+   shareSound:(...a)=>window.RC_SK020&&window.__mobSync?.sound?.(...a),
    visual:(...a)=>window.RC_SK020&&window.__mobSync?.visual(...a),hitPoint,
    hit(m,dmg,S,h,later){const c=CB.cast,id=c?.id,was=SV2,glint=contactFX,lit0=m.cb.flash||0,own=[dmgNum,hitEnchantFX,rca];let spark;if(c&&S.kind!=='magic')c.id='cleave';
     if(later){const[num,ench,cry]=own;
@@ -5059,7 +5060,13 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{contactSound:()=>ST.audio?.("contact",h),ignore:S.ignore,guardAdd:h.add,stag:S.stag,slow:(S.slow||S.root||S.sunder)?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,push:S.push,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{contactSound:(res,crit)=>{
+     if(!ST.audio)return false;
+     if(ST.audio("contact",h))return true;
+     const play=()=>ST.audio("impact",h,[res,crit,!!S.brk]);
+     if(later)later(play);else play();
+     return true;
+    },ignore:S.ignore,guardAdd:h.add,stag:S.stag,slow:(S.slow||S.root||S.sunder)?h:null,kind:S.kind==='magic'?'missile':S.kind==='ranged'?'blade':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.id,h.back);if(later&&h.id!=='chainBolt')later(show);else show()},strong:!!S.brk,push:S.push,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if((h.id==='bowEagle'||h.id==='bowRain'||h.id==='bowBind'||h.id==='bowTriple')&&(QN==='ultra'||QN==='extreme')&&m.cb.flash>lit0){m.cb.flash=Math.max(lit0,.21*m.cb.flash);mobFlash(m,0)}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
