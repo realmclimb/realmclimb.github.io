@@ -2,13 +2,15 @@ import {inkAtlas,inkGLSL} from './fx_ink020.mjs'
 
 // 橙白乾筆和碎甲共用一批。負的筆刷編號留給甲片切面與破盾底色。
 const vs=`
-attribute vec3 brush;
+attribute vec4 brush;
 attribute vec4 paint;
 varying vec3 st;
 varying vec4 dye;
 void main(){
-  st=brush;dye=paint;
+  st=brush.xyz;dye=paint;
   gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  // 甲片保持投影大小，深度至少退到獸身後緣，頭和肩由原模型遮擋。
+  if(brush.w>0.)gl_Position.z=max(gl_Position.z,brush.w*gl_Position.w);
 }`
 const fs=inkGLSL+`
 varying vec3 st;
@@ -33,13 +35,13 @@ function paper(T,scene,camera,order){
     const a=new T.BufferAttribute(new Float32Array(6144*n),n).setUsage(T.DynamicDrawUsage)
     geo.setAttribute(name,a);return a
   }
-  const pos=attribute('position',3),uv=attribute('brush',3),dye=attribute('paint',4)
+  const pos=attribute('position',3),uv=attribute('brush',4),dye=attribute('paint',4)
   const V=()=>new T.Vector3(),right=V(),up=V(),eye=V(),pool=[]
-  let n=0,used=0
+  let n=0,used=0,depth=0
   function vec(){return pool[used++]??(pool[used-1]=V())}
   function xy(p,x,y,z=0){return vec().copy(p).addScaledVector(right,x).addScaledVector(up,y).addScaledVector(eye,z)}
   function vertex(p,c,k,u=0,v=0,row=-1){
-    pos.setXYZ(n,p.x,p.y,p.z);uv.setXYZ(n,u,v,row)
+    pos.setXYZ(n,p.x,p.y,p.z);uv.setXYZW(n,u,v,row,depth)
     dye.setXYZW(n++,(c>>16)/255,((c>>8)&255)/255,(c&255)/255,k)
   }
   function tri(a,b,c,col,k){
@@ -67,8 +69,7 @@ function paper(T,scene,camera,order){
     const A=xy(p,-x,-y),B=xy(p,-.35*x-.66*y,-.35*y+.66*x),C=xy(p,x,y)
     const D=xy(p,.44*x+.52*y,.44*y-.52*x),E=xy(p,-.6*x+.38*y,-.6*y-.38*x)
     tri(A,B,C,0xd57935,k);tri(A,C,E,0x331829,k);tri(C,D,E,0x73352b,k)
-    stroke([A,B,C],.096,k,2);stroke([C,D,E,A],.064,k,1,orange)
-    stroke([B,xy(p,-.13*x,-.13*y)],.032,.75*k,5)
+    stroke([A,B,C],.063,k,2)
   }
   function begin(){
     used=n=0
@@ -82,7 +83,11 @@ function paper(T,scene,camera,order){
     mesh.visible=n>0;geo.setDrawRange(0,n)
     for(const a of [pos,uv,dye]){a.updateRange.count=n*a.itemSize;a.needsUpdate=!!n}
   }
-  return {begin,end,xy,stroke,tri,shard,clear(){mesh.visible=false},dispose(){scene.remove(mesh);mat.dispose();geo.dispose()}}
+  function behind(p,r){
+    const view=camera?.()
+    depth=view&&r?vec().copy(p).addScaledVector(eye,-r).project(view).z:0
+  }
+  return {begin,end,xy,behind,stroke,tri,shard,clear(){mesh.visible=false},dispose(){scene.remove(mesh);mat.dispose();geo.dispose()}}
 }
 
 // 只追蹤收到命中的那一代。畫在肩側，留出頭頂血條與跳字的位置。
@@ -93,29 +98,36 @@ export function sunderMarks(T,scene,camera,stamp){
   function splitMail(m,r,age){
     const k=sat((.48-age)*4)
     if(!k)return
-    const spread=sat((age-.025)*5),w=Math.min(.85,r/.60)
-    const center=xy(m.g.position,-.16*r,(m.cb.h||.7)*1.12,r+.27)
-    const pt=(x,y)=>xy(center,x*w,y*w)
-    for(const side of [-1,1]){
-      for(let i=0;i<3;i++){
-        const x=side*(.16+spread*(.35+.19*i)+.018*i)
-        const y=.30-i*.30+spread*(.46-.26*i)-.68*spread*spread
-        const a=.52+side*(i*.08+spread*3),plate=[]
-        for(let j=0;j<6;j++){
-          const t=a+j*Math.PI/3
-          plate.push(pt(x+.20*Math.cos(t),y+.17*Math.sin(t)))
-        }
-        const mid=pt(x-.042,y+.027)
-        for(let j=0;j<6;j++)tri(plate[j],plate[(j+1)%6],mid,plate[j].y>mid.y?0x813b21:0x331929,k)
-        stroke([...plate,plate[0]],.058,k,1)
+    const yaw=m.g.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw)
+    const w=Math.min(1,r/.55),h=m.cb.h||.7
+    const f=sat(age*3.8),fan=1-(1-f)**2
+    B.behind(m.g.position,1.45*r)
+    // 肩背兩側各兩片，沿獸身局部左右和後方飛散。起點隨轉身，不依相機左右。
+    for(let i=0;i<4;i++){
+      const side=i&1?1:-1,top=i>>1
+      const lateral=side*(r*.57+w*(.045+fan*(top?.91:.65)))
+      const z=w*(.23-fan*(top?.56:.95))
+      const p=xy(m.g.position,0,0)
+      p.x+=cs*lateral+sn*z;p.z+=cs*z-sn*lateral
+      p.y+=h*.91+w*(top*.33+fan*(top?.88:.38)-1.02*f*f)
+      const a=.29+side*(top*.34+fan*2.8),u=Math.cos(a)*.226*w,v=Math.sin(a)*.226*w
+      const A=xy(p,-u,-v),C=xy(p,u,v),D=xy(p,v,-u)
+      const L=xy(p,-.56*u-.84*v,-.56*v+.84*u),R=xy(p,.56*u-.84*v,.56*v+.84*u)
+      tri(A,L,R,0xd47735,k);tri(A,R,C,0x833922,k);tri(A,C,D,0x341926,k)
+      stroke([A,L,R,C,D,A],.058,k,1)
+      const seam=[L,xy(p,.012,.06),xy(p,-.044,.015),D]
+      stroke(seam,.13,k,0,0xff7622);stroke(seam,.053,k,2)
+      if(top){
+        const crack=[xy(p,side*.04,.31),L,p,xy(p,side*.086,-.096),D,xy(p,side*.07,-.48)]
+        stroke(crack,.18,k,0,orange);stroke(crack,.066,k,2)
       }
-    }
-    const seam=[[.07,.66],[-.09,.29],[.04,.19],[-.065,.04],[.09,-.04],[-.09,-.28],[-.04,-.49]].map(v=>pt(...v))
-    stroke(seam,.26,k,0,0xff5e16)
-    stroke(seam,[0,.09,.054,.14,.08,.08,0],k,2)
-    for(const side of [-1,1])for(let i=0;i<2;i++){
-      const p=seam[1+i*3]
-      stroke([p,xy(p,side*.15,.11),xy(p,side*.22,.076),xy(p,side*.42,.22)],.082,k,0)
+      if(f>0){
+        const q=xy(p,0,0)
+        q.x+=side*cs*.54*fan-sn*.44*fan
+        q.z-=side*sn*.54*fan+cs*.44*fan
+        q.y+=fan*(top?.36:.18)
+        B.shard(q,.143*w,a*2,k)
+      }
     }
   }
   function badge(p,k){
@@ -145,7 +157,8 @@ export function sunderMarks(T,scene,camera,stamp){
         if(!m.g.visible)continue
         const r=m.cb?.body||.55
         splitMail(m,r,q.start-q.left)
-        badge(xy(m.g.position,.19*r,(m.cb?.h||.7)+.27,r+.16),sat(q.left*6))
+        B.behind(m.g.position,0)
+        badge(xy(m.g.position,-.38*r,(m.cb?.h||.7)+.66,r+.16),sat(q.left*6))
       }
       B.end();return marks.size
     },
@@ -162,7 +175,7 @@ export function withSunder(base,T,scene,opt){
     cast=null;split=false;history[0].length=history[1].length=0;B?.clear()
   }
   function paint(blades){
-    const {stroke,xy,shard}=B
+    const {stroke,xy}=B
     const t=cast.t/cast.time.k,age=t-cast.S.at
     B.begin()
     if(!blades?.[0]||!blades[1]||blades.some(b=>b.root.distanceToSquared(b.tip)<.001)){B.end();return}
@@ -191,51 +204,31 @@ export function withSunder(base,T,scene,opt){
         stroke(curl,.32,v,2+j)
         stroke(curl.map(p=>xy(p,side*.055,.052)),.036,v*.83,1)
       }
-      if(age>0){
+      if(age>0&&age<.24){
         const u=sat(age/.1),power=sat(age*26)*sat((.24-age)*13)
         // 撕開時留兩道不對稱的反鉤，筆根不離刀尖。
         const arc=[tip]
-        for(let i=1;i<=18;i++){
-          const f=i/18,a=f*2.96*u
+        for(let i=1;i<=12;i++){
+          const f=i/12,a=f*2.96*u
           const anchor=xy(tip,0,0).lerp(center,sat(a*.48))
           arc.push(xy(anchor,side*((j?1.46:1.13)*Math.sin(a)+.105*a),.61*(1-Math.cos(a))-.16*Math.sin(2*a),.87*Math.sin(a*.86)))
         }
         stroke(arc,.53,power,j)
-        for(let i=3;i<=15;i+=3){
+        for(let i=3;i<=9;i+=3){
           const p=arc[i]
           stroke([p,xy(arc[i+2],side*(.12+.03*(i%4)),.13)],.07,power,4+i%8)
         }
-        stroke(arc.map((p,i)=>xy(p,side*.095*Math.sin(i*.2),.055)),.08,power,3)
-        stroke(arc.map((p,i)=>xy(p,side*.19*Math.sin(i*.2),.10)),.062,power*.88,2)
+        stroke(arc.map((p,i)=>xy(p,side*.095*Math.sin(i*.3),.055)),.08,power,3)
       }
     }
     if(age>=0&&age<.245){
       const flash=sat(1-age/.125)
-      const crack=[[.11,.74],[-.048,.28],[.055,.21],[-.063,.04],[.046,-.08],[-.096,-.29],[-.042,-.58]].map(([x,y])=>xy(center,x,y,.15))
-      stroke(crack,.27,flash,1,0xffb266)
-      stroke(crack,.115,flash,2)
-      stroke(crack,[0,.047,.02,.073,.036,.052,0],flash,3,white)
-      for(let j=0;j<6;j++){
-        const s=j%2?1:-1,p=crack[1+j%5]
-        stroke([p,xy(p,.17*s,.12),xy(p,.24*s,.09),xy(p,.42*s,.24)],.045,flash,0)
-      }
-      for(const side of [-1,1]){
-        shard(xy(center,.21*side,.24*side,.09),.17,side*.66,flash)
-      }
       const fan=sat((age-.018)/.16),fade=sat((.245-age)*15)
-      for(let i=0;i<(opt.tier===4?38:28);i++){
+      for(let i=0;i<(opt.tier===4?20:16);i++){
         const a=i*2.4,r=(.31+1.11*fan)*(.55+(i%7)*.21)
         const x=Math.cos(a),y=Math.sin(a)
-        const p=xy(center,x*r,y*r*.74+.13,.16)
+        const p=xy(center,x*(r+.27),y*(r*.74+.17)+.13,-.36)
         stroke([p,xy(p,x*(.11+.047*(i%4)+.15*flash),y*(.11+.047*(i%4)+.15*flash))],.045+.021*(i%3),fade,4+i%8)
-      }
-      if(fade>0&&fan>0)for(let i=0;i<15;i++){
-        const sign=i%2?1:-1,a=i*3.87
-        const x=sign*(.2+fan*(.58+1.45*Math.abs(Math.cos(a))+.13*(i%4)))
-        const y=fan*(.48+1.47*Math.sin(a))-.48*fan*fan
-        const p=xy(center,x,y,.11+.25*Math.sin(a))
-        if(opt.height)p.y=Math.max(p.y,opt.height(p.x,p.z)+.09)
-        shard(p,(.094+.052*(i%5))*Math.min(1,fan*5),a+sign*fan*2,fade)
       }
     }
     B.end()
