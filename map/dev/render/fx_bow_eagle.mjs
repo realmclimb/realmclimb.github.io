@@ -211,7 +211,8 @@ export function eagleInk(T,scene,height){
       p=launch(a.pose.base,d,2.52+(p[1]-a.pose.base[1]-2.52)*u*u*(3-2*u))
     }
     const flightFold=1+.19*Math.sin(t*29)
-    bird(-.66*(1-travel),.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)
+    // 鬆弦前後以同一個頭胸錨點投影，不能在切到飛行時歸零。
+    bird(-.66,.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)
   }
   function impact(e,primary){
     const {t}=e,k=sat(1-t/.44),after=sat((1.34-t)/.48)

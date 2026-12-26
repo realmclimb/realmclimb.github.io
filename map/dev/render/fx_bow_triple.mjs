@@ -157,8 +157,7 @@ export function tripleInk(T,scene,height,tier,night){
   function shade(p,r,k){
     if(night?.()===0)glow(p,r,.82*k,0x36212b,true)
   }
-  function head(p,dir,k,col,scale=1){
-    const heel=polar(p,dir,-.41*scale)
+  function head(p,dir,k,col,scale=1,heel=polar(p,dir,-.41*scale)){
     glow(mix(p,heel,.62),.19*scale,.37*k,col)
     streak(p,heel,.09*scale,k,2,.09*scale,col)
     streak(heel,p,.026,k,3,0,col)
@@ -188,8 +187,8 @@ export function tripleInk(T,scene,height,tier,night){
   // 跟著實際箭頭開風口，沙塵在各支箭共用的路徑下方只畫一次。
   function wind(shots){
     const a=shots[0],dir=a.q.dir,start=a.pose.tip
-    // 同束使用第一箭的軸高，避免鬆弦後手部下沉讓兩股尾光疊合。
-    for(const shot of shots)shot.axisY??=a.axisY??start[1]
+    // 同束固定第一箭的弓尖，避免鬆弦後手部下沉讓兩股尾光疊合。
+    for(const shot of shots)shot.origin??=a.origin??start
     const len=Math.min(6.4,Math.max(0,a.q.d-.9))
     const k=sat((.55-a.age)*5)
     if(!k||len<.1)return
@@ -214,21 +213,34 @@ export function tripleInk(T,scene,height,tier,night){
     }
   }
   function fly(a,front,fade){
-    const {dir}=a.q,i=a.i,col=dyes[i],start=a.pose.tip
-    const dist=Math.hypot(start[0]-front.p[0],start[2]-front.p[2])
-    if(dist<.06)return
+    const {dir}=a.q,i=a.i,col=dyes[i],start=a.origin??a.pose.tip
+    // 由弓尖出發，沿射線消化弓尖和判定起點的差距，避免首格先往身後折返。
+    const d=front.d
+    if(d<=0)return
+    const base=along([a.q.x,start[1],a.q.y],dir,-a.q.d)
+    const advance=Math.max(0,(start[0]-base[0])*Math.sin(dir)+(start[2]-base[2])*Math.cos(dir))
+    const side=Math.abs((start[0]-base[0])*Math.cos(dir)-(start[2]-base[2])*Math.sin(dir))
+    const settle=Math.max(3,advance*2.5,advance+side*3)
+    const end=along(mix(start,base,sat(d/settle)),dir,d)
+    const dist=Math.hypot(end[0]-start[0],end[2]-start[2])
+    const width=sat(dist/1.48)
+    // 合回判定軸後，末端切線也要對準它。修正項最大 4/27 × 弦長的 1/3。
+    const tangent=d<settle?start:along(end,dir,-dist)
+    const correction=tangent.map((x,j)=>x-start[j])
+    // 側弧最多 7%，連同切線修正低於 1/8。
     const path=u=>{
-      const l=u*Math.min(6.7,dist),p=mix(front.p,start,l/dist)
-      // 左、上、右三個弧面共用起落點，近景從背後看也不繞成一束。
-      const arch=4*(l/dist)*(1-l/dist)*sat(dist/3.6)
-      const lift=(a.axisY-start[1])*l/dist
-      return along(p,dir,0,.09+lift+arch*(i===1?1.05:.13),arch*(i-1)*1.04)
+      const arch=Math.sin(Math.PI*u)**2*Math.min(.54,.07*dist)*width
+      const p=mix(end,start,u).map((x,j)=>x+correction[j]*u*(1-u)**2)
+      return along(p,dir,0,i===1?arch:0,(i-1)*arch)
     }
     // 前兩箭到達後留六成筆色，沿用原本的留筆與退光時間。
     const opacity=a.done&&i<2 ? .6 : 1
     const row=(i<<16)|(night?.()===0?0xff00:0)
-    curve(path,.264,fade*opacity,9,row,false,48,true)
-    if(!a.done)head(path(0),dir,1,col,1.34)
+    curve(path,.264*width,fade*opacity,9,row,false,48,true)
+    if(!a.done&&dist>0){
+      const size=1.34*width
+      head(end,dir,1,col,size,mix(end,tangent,.41*size/dist))
+    }
   }
   function star(p,dir,i,r,k){
     surface=true
