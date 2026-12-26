@@ -112,12 +112,12 @@ const grade = `
     // 沿光向投影疏密兩層樹冠，地面和枝葉使用同一世界座標。
     vec2 grove=wp.xz+wp.y*vec2(.4,-.32);
     float canopy=.6*gardenNoise(grove*.61)+.28*gardenNoise(grove*1.82)+.12*gardenNoise(grove*4.7);
-    float gap=smoothstep(.47,.665,canopy);
+    float gap=smoothstep(.47,.665,canopy)*(1.-climate.x);
     float cloth=smoothstep(.08,.29,scene.r-scene.g)*(1.-smoothstep(.4,.8,scene.g));
     float warm=smoothstep(.17,.88,.56*lit+.23*soft+.42*gap);
     float foliage=green*(1.-protect)*(1.-smoothstep(28.,61.,z));
-    sunlit*=mix(vec3(.77,.91,1.17),vec3(1.065,1.02,.92),warm);
-    sunlit*=mix(vec3(1.),vec3(.72,.79,.92),foliage*(1.-gap)*.63);
+    sunlit=mix(sunlit*mix(vec3(.77,.91,1.17),vec3(1.065,1.02,.92),warm),sunlit,climate.x);
+    sunlit*=mix(vec3(1.),vec3(.72,.79,.92),foliage*(1.-gap)*.63*(1.-climate.x));
     sunlit+=foliage*gap*vec3(.145,.098,.042)*(.52+.48*soft);
     sunlit+=green*vec3(.045,.042,.008)*warm*(1.-farK);
     sunlit+=cloth*vec3(.053,.022,.012)*warm;
@@ -134,20 +134,66 @@ const grade = `
    vec3 daylight=mix(scene*vec3(.81,.965,1.14),sunlit,geometry);
    result=mix(daylight,result,dark);
   }
+  // 時間沿用演出中的日照權重。地平線偏桃金，高處靛藍，陰面保冷色。
+  float cloud=climate.x, wet=climate.y, mist=climate.z, snow=climate.w;
+  float evening=hours.x, morning=hours.y, solar=hours.z;
+  vec3 normal=normalize(cross(dFdx(viewPos),dFdy(viewPos))+vec3(0.,0.,1e-7));
+  float horizontal=smoothstep(.68,.96,abs((nightView*normal).y))*geometry;
+  float horizon=exp(-6.5*abs(wr.y-.055));
+  float front=pow(max(.0,dot(wr,sunWay)),4.);
+  vec3 skyWarm=vec3(1.,.55,.28)*evening+vec3(.94,.64,.71)*morning;
+  float twi=evening+morning;
+  float openSky=1.-smoothstep(110.,280.,z);
+  float distanceTint=smoothstep(8.,95.,z);
+  vec3 cold=vec3(.28,.37,.64);
+  result=mix(result,cold,twi*distanceTint*(.19+.14*(1.-horizon)));
+  result+=skyWarm*horizon*(.14+.36*front)*distanceTint;
+  result+=skyWarm*front*.12*smoothstep(.07,.54,y)*openSky;
+  result*=1.+vec3(.034,.008,-.027)*solar*openSky;
+  result=mix(result,result*vec3(.93,1.,1.06),cloud*.5);
+  result=mix(result,vec3(.5,.615,.695)*mix(1.,.29,dark),mist*distanceTint*.48);
+  result=mix(result,vec3(.74,.82,.90)*mix(1.,.32,dark),snow*(.17+.22*horizontal));
+  // 濕石板按像素法線與觀察角度混入上方景物的短倒影。
+  if(wet>.001 && horizontal>.01 && wr.y<-.02){
+   float pool=gardenNoise(wp.xz*.83);
+   float wave=gardenNoise(wp.xz*7.+phase*.6)-.5;
+   vec2 uv=coord+vec2(wave*.018,min(.29,-wr.y*.62)+.032*wave);
+   vec3 reflected=texture2D(image,clamp(uv,.002,.998)).rgb;
+   float gleam=horizontal*wet*smoothstep(.1,.76,pool)*(1.-protect);
+   result=mix(result,reflected+vec3(.035,.058,.079),gleam*(.18+.38*pow(1.+wr.y,3.)));
+  }
+  vec3 spill=vec3(0.);
+  for(int j=0;j<4;j++){
+   if(j>=beaconCount)break;
+   vec3 to=beacons[j].xyz-wp;
+   float w=max(0.,1.-dot(to,to)*beacons[j].w);
+   spill+=vec3(.89,.43,.105)*w*w*(.16+.48*dark)*(.36+.64*horizontal);
+  }
+  #ifdef PLAZA_FULL
+   for(int j=0;j<3;j++){
+    if(j>=pulseCount)break;
+    vec3 to=pulses[j].xyz-wp;
+    float w=max(0.,1.-dot(to,to)/13.);
+    spill+=pulseColors[j]*w*w*pulses[j].w;
+   }
+  #endif
+  // 保護高飽和提示圈，按剩餘亮度限制疊光。
+  float mark=smoothstep(.22,.56,max(scene.r,max(scene.g,scene.b))-min(scene.r,min(scene.g,scene.b)));
+  result+=min(spill,vec3(.42))*(1.-mark)*max(vec3(0.),1.-result);
   vec3 over=max(result-.77,0.);
   vec3 mapped=min(result,vec3(.77))+.23*(1.-exp(-over/.23));
   scene=mix(result,mapped,max(geometry,dark));
  }
 `
-export function previewNight(T,d){
+export function previewNight(T,d,source={}){
  const {renderer:r,camera}=d,original=r.render
  const cache=new Map()
  const dust=new T.BufferGeometry(),coords=new Float32Array(6*14*3)
  dust.setAttribute('position',new T.BufferAttribute(coords,3))
  const dustMat=new T.ShaderMaterial({
-  uniforms:{phase:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  uniforms:{phase:{value:0},glimmer:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`
-   uniform float phase;
+   uniform float phase,glimmer;
    varying float intensity;
    void main(){
     float seed=position.x*19.7+position.z*5.3;
@@ -155,7 +201,7 @@ export function previewNight(T,d){
     vec4 mv=modelViewMatrix*vec4(p,1.);
     gl_Position=projectionMatrix*mv;
     gl_PointSize=clamp(83./max(.01,-mv.z),1.,9.);
-    intensity=(.5+.46*sin(phase*2.+seed))*(1.-smoothstep(11.,30.,-mv.z));
+    intensity=glimmer*(.5+.46*sin(phase*2.+seed))*(1.-smoothstep(11.,30.,-mv.z));
    }`,
   fragmentShader:`
    varying float intensity;
@@ -171,7 +217,7 @@ export function previewNight(T,d){
   for(let i=24;i<a.position.count;i+=49){
    const p=new T.Vector3().fromBufferAttribute(a.position,i)
    p.y+=a.radial.getZ(i)<.34?1.1:3.3
-   if(p.distanceToSquared(camera.position)<900)lights.push(p)
+   if(p.distanceToSquared(camera.position)<900&&(a.radial.getZ(i)<.34||submitted('A35',p.x,p.z,1.1)))lights.push(p)
   }
   lights.sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position))
   let j=0
@@ -185,13 +231,118 @@ export function previewNight(T,d){
  const last=new T.Vector3(1e5,1e5,1e5)
  const u={hutCount:{value:0},phase:dustMat.uniforms.phase,waterY:{value:-1000},eyeWorld:{value:camera.position},nightView:{value:new T.Matrix3()},avatarEye:{value:new T.Vector3()},
   wicks:{value:Array.from({length:6},()=>new T.Vector3())}}
- const near=[],tmp=new T.Vector3()
+ const vecs=(n,make)=>({value:Array.from({length:n},make)})
+ Object.assign(u,{
+  climate:{value:new T.Vector4()},hours:{value:new T.Vector3()},sunWay:{value:new T.Vector3()},
+  beacons:vecs(4,()=>new T.Vector4()),beaconCount:{value:0},
+  pulses:vecs(3,()=>new T.Vector4()),pulseColors:vecs(3,()=>new T.Vector3()),pulseCount:{value:0}
+ })
+ const smooth=T.MathUtils.smoothstep
+ const hemi=d.scene.children.find(o=>o.isHemisphereLight)
+ const snowPreview=new URLSearchParams(location.search).get('wx')==='snow'
+ const sites=source.PH?[...source.PH.sig,...source.PH.lamp,...source.PH.ped]:[]
+ // 以實際提交的實例為準，不能只依模型的登記位置點燈。
+ const batches=[]
+ let nChildren=-1
+ function lightBatches(){
+  if(nChildren===d.scene.children.length&&batches.every(m=>m.parent===d.scene))return
+  nChildren=d.scene.children.length
+  batches.length=0
+  for(const m of d.scene.children){
+   if(m.isInstancedMesh&&/^(?:SG1|LP1|A35|A21B|HU1)[nf]?_/.test(m.material.map?.name||''))batches.push(m)
+  }
+ }
+ function submitted(key,x,z,radius){
+  for(const m of batches){
+   if(!m.visible||!m.count||!m.layers.test(camera.layers)||!m.material.visible)continue
+   const tex=m.material.map
+   if(!tex?.image||!tex.name.startsWith(key))continue
+   const a=m.instanceMatrix.array
+   for(let i=12;i<m.count*16;i+=16){
+    if(Math.abs(a[i]-x)<radius&&Math.abs(a[i+2]-z)<radius)return true
+   }
+  }
+  return false
+ }
+ const nearby=[]
+ function weather(){
+  const w=window.RC_WEATHER||{},day=source.clock,L=day?.L
+  const snow=snowPreview?1:w.snow??0
+  const cloud=Math.max(smooth(w.cloud||0,.24,.68),snow,smooth(w.fog||0,.16,.62))
+  u.climate.value.set(cloud,Math.min(1,Math.max(w.wet||0,(w.rain||0)*2)),w.fog||0,snow)
+  const twilight=(L?.warm||0)*(day?.weight||0)*(1.-.87*cloud)
+  const dir=L?.sunDir
+  if(dir)u.sunWay.value.fromArray(dir).normalize()
+  u.hours.value.set(L?.dawn?0:twilight,L?.dawn?twilight:0,(dir?.[0]||0)*(1-cloud)*(1-(L?.night||0)))
+  lightBatches()
+  nearby.length=0
+  for(const s of sites){
+   const lamp=s.gl[0]
+   if(!lamp.parent||!lamp.visible||!lamp.material.visible||lamp.material.opacity<=0)continue
+   if(lamp.position.distanceToSquared(camera.position)>90*90)continue
+   const key=source.PH.lamp.includes(s)?'LP1':'SG1'
+   if(!submitted(key,lamp.position.x,lamp.position.z,1.65))continue
+   nearby.push(lamp.position)
+  }
+  nearby.sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position))
+  u.beaconCount.value=Math.min(4,nearby.length)
+  for(let j=0;j<u.beaconCount.value;j++){
+   const v=nearby[j],h=v.y-d.gridH(v.x+600,550-v.z)
+   u.beacons.value[j].set(v.x,v.y,v.z,1/(h*h+61))
+  }
+ }
+ // 只採用既有施放與受擊表演。每幀最近的三處，命中優先，不產生額外光源或陰影圖。
+ const starts=new WeakMap(),rank=new Float32Array(3)
+ function pulse(p,k,id,hit){
+  if(!p||!(k>.001))return
+  const dist=p.distanceToSquared(camera.position)
+  if(dist>625)return
+  const score=k*(hit?2:1)/(16+dist)
+  let i=0
+  while(i<3&&rank[i]>=score)i++
+  if(i===3)return
+  const points=u.pulses.value,colors=u.pulseColors.value
+  for(let j=2;j>i;j--){
+   points[j].copy(points[j-1]);colors[j].copy(colors[j-1]);rank[j]=rank[j-1]
+  }
+  rank[i]=score
+  points[i].set(p.x,p.y+(hit ? .66 : 1.05),p.z,k)
+  if(/ice|frost|chain|thunder|missile/i.test(id))colors[i].set(.21,.72,1.)
+  else if(/^tw/.test(id))colors[i].set(.85,.26,1.)
+  else if(/^gs(Sever|Wave|Lunge)/.test(id))colors[i].set(.20,.96,.76)
+  else colors[i].set(1.,.56,.18)
+  u.pulseCount.value=Math.min(3,u.pulseCount.value+1)
+ }
+ function combat(){
+  u.pulseCount.value=0
+  if(d.quality!=='extreme')return
+  rank.fill(0)
+  const c=d.CB.cast
+  if(c)pulse(d.hero?.position,.34*(1-smooth(c.t,0,.24)),c.id,false)
+  const now=performance.now()
+  const others=window.RCMP?.remotes
+  if(others)for(const r of others.values()){
+   const cast=r.show20
+   if(!cast||!r.root?.visible||!r.g?.visible)continue
+   if(!starts.has(cast))starts.set(cast,now)
+   pulse(r.g.position,.27*(1-smooth(now-starts.get(cast),0,240)),cast.id,false)
+  }
+  for(const m of d.MOBS)if(m.cb?.flash>0&&m.g?.visible&&!m.hide)
+   pulse(m.g.position,.52*smooth(m.cb.flash,0,.65),c?.id||'',true)
+ }
+ const near=[],muted=[],tmp=new T.Vector3()
  function update(obj){
   const g=obj.geometry,{lamp,shape,axis}=g.attributes
   near.length=0
   for(let i=0;i<g.instanceCount;i++){
    if(shape.getX(i)||axis.getX(i)||axis.getY(i))continue
-   tmp.fromBufferAttribute(lamp,i).applyMatrix4(camera.matrixWorldInverse)
+   tmp.fromBufferAttribute(lamp,i)
+   if(lamp.getW(i)>8&&!submitted('A35',tmp.x,tmp.z,1.1)){
+    muted.push(i,axis.getW(i))
+    axis.setW(i,0)
+    continue
+   }
+   tmp.applyMatrix4(camera.matrixWorldInverse)
    if(tmp.z<0&&Math.abs(tmp.x)<-tmp.z)near.push(i)
   }
   const dist=i=>tmp.fromBufferAttribute(lamp,i).distanceToSquared(camera.position)
@@ -211,7 +362,7 @@ export function previewNight(T,d){
    const center=b.root.position.clone().addScaledVector(f,b.hx*.824)
    center.x+=f.z*b.hz*(-.127);center.z-=f.x*b.hz*(-.127)
    center.y=b.base+b.h*h
-   sideLights.push({center,f,r:b.h*.063})
+   sideLights.push({center,f,r:b.h*.063,house:b.root})
   }
  }
  // 霍姆洲棚屋側窗。每戶只取向水的一面，不改任務燈號。
@@ -233,8 +384,8 @@ export function previewNight(T,d){
  function collectHuts(){
   shown.clear()
   if(!huts.some(h=>h.center.distanceToSquared(camera.position)<3600))return
-  for(const mesh of d.scene.children){
-   if(!mesh.isInstancedMesh||!mesh.visible||!mesh.layers.test(camera.layers))continue
+  for(const mesh of batches){
+   if(!mesh.material.visible||!mesh.visible||!mesh.layers.test(camera.layers))continue
    const tex=mesh.material.map
    if(!tex?.image||!/^HU1f?_0[.]jpg$/.test(tex.name))continue
    const a=mesh.instanceMatrix.array
@@ -245,8 +396,9 @@ export function previewNight(T,d){
  }
  function panes(g){
   const {lamp,axis,shape}=g.attributes
-  for(const {center:v,f,r,root,windowType=2} of sideLights){
+  for(const {center:v,f,r,root,house,windowType=2} of sideLights){
    if(root&&!shown.has(root))continue
+   if(house&&(!house.visible||!submitted("A21B",house.position.x,house.position.z,2)))continue
    if(v.distanceToSquared(camera.position)>80*80||tmp.subVectors(camera.position,v).dot(f)<0)continue
    const i=g.instanceCount
    if(i>=lamp.count)break
@@ -269,10 +421,13 @@ export function previewNight(T,d){
  function draw(sc,cam){
   const m=sc.children[0],b=m?.material,q=d.quality
   if(sc===d.scene&&cam===camera){
-   motes.visible=q==='extreme'&&d.sun.intensity<.85
+   const fade=smooth(.85-d.sun.intensity,0,.22)
+   dustMat.uniforms.glimmer.value=fade
+   motes.visible=q==='extreme'&&fade>0
    if(q==='ultra'||q==='extreme'){
     if(buildingCount!==window.__v6.FOOT.length)refresh()
-    if(last.distanceToSquared(camera.position)>16){
+    weather();combat()
+    if(motes.visible&&(last.distanceToSquared(camera.position)>16||!motes.parent)){
      last.copy(camera.position)
      fillDust()
     }
@@ -280,9 +435,15 @@ export function previewNight(T,d){
     u.hutCount.value=0
     for(const v of u.wicks.value)v.set(0,0,1000)
     u.phase.value=performance.now()*.001
-    if(d.heroRoot&&d.sun.intensity<.85){
-     d.heroRoot.traverseVisible(character)
+    const cover=u.climate.value.x
+    if(cover>0||d.sun.intensity<.85){
+     if(d.sun.intensity<.85)d.heroRoot?.traverseVisible(character)
+     const sun=d.sun.intensity,sky=hemi?.intensity
+     d.sun.intensity*=1-cover
+     if(hemi)hemi.intensity+=sun*.57*cover
      try{return original.apply(this,arguments)}finally{
+      d.sun.intensity=sun
+      if(hemi)hemi.intensity=sky
       for(const [mat,c] of colors)mat.color.copy(c)
       colors.clear()
      }
@@ -325,14 +486,24 @@ export function previewNight(T,d){
     .replace('rgb=warm*(a*(1.-occ))*bounce;',bounce)
     .replace('rgb*strength','rgb*strength*(S.x>0.?1.76:2.12)')
     .replace('smoothstep(.08,.15,abs(h))','smoothstep(.14,.31,abs(h))')
-    :noise+'uniform int hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
+    :noise+'uniform vec4 climate,beacons[4],pulses[3];uniform vec3 sunWay,hours,pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
    cache.set(key,out={base:b,sample})
   }
   const count=m.geometry.instanceCount
   if(street)panes(m.geometry)
   m.material=out.sample
-  try{return original.apply(this,arguments)}finally{m.material=b;if(street)m.geometry.instanceCount=count}
+  try{return original.apply(this,arguments)}finally{
+   m.material=b
+   if(street){
+    m.geometry.instanceCount=count
+    const axis=m.geometry.attributes.axis
+    for(let j=0;j<muted.length;j+=2)axis.setW(muted[j],muted[j+1])
+    if(muted.length)axis.needsUpdate=true
+    muted.length=0
+   }
+  }
  }
  r.render=draw
- return ()=>{d.scene.remove(motes);dust.dispose();dustMat.dispose();if(r.render===draw)r.render=original;for(const item of cache.values())item.sample.dispose()}
+ const dispose=()=>{d.scene.remove(motes);dust.dispose();dustMat.dispose();if(r.render===draw)r.render=original;for(const item of cache.values())item.sample.dispose()}
+ return Object.assign(dispose,{source})
 }
