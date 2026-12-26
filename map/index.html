@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="29707c5b7242">
-<meta name="rc-published" content="1798300575897">
+<meta name="rc-build" content="09f787557632">
+<meta name="rc-published" content="1798301420412">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -982,7 +982,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='4a0e063f6c0a329a'
+const TERRAIN_KEY='be5b0a4536e2c866'
 let terrainStore, terrainBytes
 // 僅用於顯示。中央差分會把崖腳低側的陡度平均掉，兩個半格還可能朝不同方向傾斜。
 // 用同一份索引所對應的兩個三角面算岩色，另存一個頂點值，快取命中也要執行。不改 AW（植被、原本的岩色）或 G（走面）。
@@ -1025,6 +1025,8 @@ function buildTerrain(){
  for(const b of bridgePlans)gradeBanks(...b);
  ROAD_OLD.clear();gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],160,218.5,19.8,10);gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],247,283,10,20.6);   // 伯恩溪口橋兩頭：路順順降到橋面
  gradeRoad(ROUTES.fall.P[0],ROUTES.fall.P[1],116,177,29.3,14.7);   // 法倫谷谷口橋南端：原本 20 公尺內陡下 15 公尺才接橋
+ // 惠斯崖瀑布下的橋西頭：原本一下橋就是二十公尺高的陡坡。整片坡先放緩，再斜著往西北修一條等坡上到台地
+ easeHill(546,19,.62,506,826,874,14);gradeRoad([548,853],[490,800],4,77,19,40.3);
  // 水門兩端各整平跨過落地線的格點。高度、法線、碰撞與快取都走同一份地形。
  for(const x of [604,700]){
   const h=gridH(x,592)
@@ -1843,6 +1845,15 @@ function smoothBanks(x0,y0,x1,y1){
 // 12-26 製作人試玩：伯恩溪口的環道走到一半突然陡下去才接橋。沿路線把兩頭修成等坡，路面橫向放平。
 // 從 a 往 b 量距離 d0→d1，路面由 h0 等坡到 h1，兩端漸接；上坡側往外削成緩坡，臨水側只補到路肩，不填進河裡。
 const ROAD_OLD=new Map();   // 改坡前的高度：樹、草、石頭照舊坡度決定要不要擺，亂數接續不變，全圖位置維持原樣
+// 朝東的山坡放緩：x0 處高 h0，往西每公尺最多升 k，到 x1 為止；y0～y1 之外 pad 公尺內漸漸接回原坡。只削不填
+function easeHill(x0,h0,k,x1,y0,y1,pad){
+ for(let j=Math.floor((y0-pad)/R);j<=(y1+pad)/R;j++)for(let i=Math.floor(x1/R);i<=x0/R;i++){
+  const x=i*R,y=j*R,n=j*NX+i,h=h0+k*(x0-x),w=SS(y0-pad,y0,y)*(1-SS(y1,y1+pad,y))
+  if(G[n]<=h||w<=0)continue
+  if(!ROAD_OLD.has(n))ROAD_OLD.set(n,G[n])
+  G[n]=L(G[n],h,w)
+ }
+}
 function gradeRoad(a,b,d0,d1,h0,h1){
  const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,E=9
  const xs=[a[0]+u*d0,a[0]+u*d1],ys=[a[1]+v*d0,a[1]+v*d1],pad=20
