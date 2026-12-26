@@ -970,7 +970,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='facb51dd43cf58fd'
+const TERRAIN_KEY='4e2cd685db089639'
 let terrainStore, terrainBytes
 // 僅用於顯示。中央差分會把崖腳低側的陡度平均掉，兩個半格還可能朝不同方向傾斜。
 // 用同一份索引所對應的兩個三角面算岩色，另存一個頂點值，快取命中也要執行。不改 AW（植被、原本的岩色）或 G（走面）。
@@ -1011,7 +1011,7 @@ function buildTerrain(){
   const X=a[0]+(b[0]-a[0])*t,Y=a[1]+(b[1]-a[1])*t,l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;XR.push([X,Y]);planBridge(X-ux*14,Y-uy*14,X+ux*14,Y+uy*14,6,L(c[2],d[2],u)+1.2)}}
  autoBridges(ROUTES.ring.P);autoBridges(ROUTES.fall.P);
  for(const b of bridgePlans)gradeBanks(...b);
- gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],160,218.5,19.8,10);gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],247,283,10,20.6);   // 伯恩溪口橋兩頭：路順順降到橋面
+ ROAD_OLD.clear();gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],160,218.5,19.8,10);gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],247,283,10,20.6);   // 伯恩溪口橋兩頭：路順順降到橋面
  // 水門兩端各整平跨過落地線的格點。高度、法線、碰撞與快取都走同一份地形。
  for(const x of [604,700]){
   const h=gridH(x,592)
@@ -1047,6 +1047,7 @@ function buildTerrain(){
  }
  // 12-19 邊界山壓低後，擺放樹、灌木、石頭仍照舊邊界山的坡度判斷，亂數接續不變，全圖植被位置維持原樣
  {const G0=new Map();for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const X=i*R,Y=j*R;if(edgeEm(X,Y)>0){H.old=true;G0.set(j*NX+i,H(X,Y));H.old=false}}
+  for(const[k,h]of ROAD_OLD)if(!G0.has(k))G0.set(k,h);
   SLV.set(SL);const g0=k=>{const v=G0.get(k);return v===undefined?G[k]:v};
   for(const k0 of G0.keys()){const j0=Math.floor(k0/NX),i0=k0-j0*NX;for(let j=Math.max(0,j0-1);j<=Math.min(NY-1,j0+1);j++)for(let i=Math.max(0,i0-1);i<=Math.min(NX-1,i0+1);i++){
    const hx=g0(j*NX+Math.min(i+1,NX-1))-g0(j*NX+Math.max(i-1,0)),hy=g0(Math.min(j+1,NY-1)*NX+i)-g0(Math.max(j-1,0)*NX+i);SLV[j*NX+i]=Math.hypot(hx,hy)/(2*R)}}}
@@ -1816,6 +1817,7 @@ function smoothBanks(x0,y0,x1,y1){
 }
 // 12-26 製作人試玩：伯恩溪口的環道走到一半突然陡下去才接橋。沿路線把兩頭修成等坡，路面橫向放平。
 // 從 a 往 b 量距離 d0→d1，路面由 h0 等坡到 h1，兩端漸接；上坡側往外削成緩坡，臨水側只補到路肩，不填進河裡。
+const ROAD_OLD=new Map();   // 改坡前的高度：樹、草、石頭照舊坡度決定要不要擺，亂數接續不變，全圖位置維持原樣
 function gradeRoad(a,b,d0,d1,h0,h1){
  const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,E=9
  const xs=[a[0]+u*d0,a[0]+u*d1],ys=[a[1]+v*d0,a[1]+v*d1],pad=20
@@ -1824,6 +1826,7 @@ function gradeRoad(a,b,d0,d1,h0,h1){
   if(d<d0-E||d>d1+E||side>17)continue
   const k=j*NX+i,h=L(h0,h1,CL((d-d0)/(d1-d0),0,1)),end=SS(d0-E,d0+E*.5,d)*(1-SS(d1-1,d1+E*.4,d))
   const w=end*(G[k]>h?1-SS(3.4,17,side):1-SS(3.2,6.4,side))
+  if(w>0&&!ROAD_OLD.has(k))ROAD_OLD.set(k,G[k])
   G[k]=L(G[k],h,w)
  }
 }
@@ -9546,6 +9549,12 @@ function walkSlide(dx,dy,dt){
 // 走路、跑步、翻滾、出招由 tryMove 擋。落下和陡坡下滑不經過 tryMove，要自己看：往下那一格會撞進實心就先停在上面，再往旁邊滑出去。
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
+// 惠斯崖瀑布旁的崖壁凹凸，掉下來偶爾會夾在岩架或石縫裡。在這片崖壁中段推了 2.5 秒還離不開半公尺，就回到掉下去之前站的地方
+const CLIFFJAM={t:0,X:0,Y:0,safe:[550,914]}
+function cliffJam(dt,push){const c=CLIFFJAM,zone=P.X>536&&P.X<608&&P.Y>884&&P.Y<910&&P.y>8&&P.y<66
+ if(!zone||P.swim||P.climb){c.t=0;if(!zone&&P.onG&&!P.swim&&!P.climb&&!CB.dead&&P.X>500&&P.X<640&&P.Y>900&&P.y>66)c.safe=[P.X,P.Y];return}
+ if(Math.hypot(P.X-c.X,P.Y-c.Y)>.5){c.X=P.X;c.Y=P.Y;c.t=0;return}
+ if(push&&(c.t+=dt)>2.5){c.t=0;teleport(...c.safe)}}
 // 瀑布那段水是直直落下的，不能游：走進去就跟崖邊一樣掉下去（12-26 製作人）
 const inFall=(X,Y)=>{if(X<535||X>600||Y<868||Y>915)return false;const s=waterAt(X,Y);if(s<-1e8)return false;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const t=waterAt(X+a,Y+b);if(t>-1e8&&Math.abs(t-s)>.9)return true}return false}
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12||inFall(X,Y)?-1e9:s}
@@ -9873,7 +9882,7 @@ function step(dt){
  wadeFx(dt,P.swim,dep2,ws2,v);
  if(P.swim){P.y=Math.max(g,L(P.y,ws2-SW_D,Math.min(1,dt*6)));P.vy=0;P.onG=true;HFREE.hold=null}
  else heroFall(dt,g)
- heroFree(dt)
+ heroFree(dt);cliffJam(dt,!!l)
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
  if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
