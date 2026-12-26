@@ -1,0 +1,28 @@
+﻿武器,招式,ID,階,耗魔實扣,冷卻秒,重放被擋,說明單擊未扣防,說明段數,換算普通,換算暴擊,實扣逐擊,總扣血,傷害比對,特效事件,音效呼叫成功數
+弓,縛影箭,bowBind,1,9,12.375,是,83,1,77,121,54,54,不符,start shot hit,5
+弓,蓄力射,bowCharge,1,12,6.6,是,95,1,88,138,61,61,不符,start shot hit,6
+弓,穿雲鷹擊,bowEagle,1,18,13.2,是,114,1,105,166,73,73,不符,start shot hit,5
+弓,後躍射擊,bowHop,1,10,5.775,是,53,1,49,77,34,34,不符,start shot hit,8
+弓,穿甲箭,bowPierce,1,12,6.6,是,65,1,66,104,46,46,不符,start shot hit,5
+弓,快射,bowQuick,1,7,3.3,是,23,2,21,33,15、15,30,不符,start shot hit shot hit,5
+弓,箭雨,bowRain,1,22,13.2,是,19,6,18,28,12、12、12、12、12、12,72,不符,start mark hit hit hit hit hit hit,19
+弓,三重箭,bowTriple,1,12,13.2,是,38,3,35,55,24、24、24,72,不符,start shot hit shot hit shot hit,5
+法杖,連鎖閃電,chainBolt,1,18,8.25,是,71,1,69,108,69,69,符合,start swing chain end,3
+法杖,霜華綻放,frostBloom,1,22,11.55,是,73,1,70,111,70,70,符合,start swing mark land end,4
+雙手劍,崩山斬,gsCrag,1,13,7.425,是,76,1,73,116,73,73,符合,start swing end,5
+雙手劍,鐵壁迎擊,gsGuard,1,10,9.075,是,63,1,71,112,71,71,符合,start guardPulse counter swing end,7
+雙手劍,貫虹突,gsLunge,1,10,6.6,是,54,1,52,82,52,52,符合,start swing end,6
+雙手劍,斷岳斬,gsSever,1,11,9.075,是,85,1,88,139,88,88,符合,start swing end,5
+雙手劍,裂天劍,gsSky,1,14,13.2,是,92,1,89,140,89,89,符合,start swing mark land end,6
+雙手劍,迴身橫掃,gsSweep,1,9,4.125,是,60,1,58,92,58,58,符合,start swing end,4
+雙手劍,破空巨刃,gsWave,1,16,11.55,是,95,1,92,145,92,92,符合,start full swing shot end,6
+法杖,冰槍,iceSpear,1,10,4.125,是,47,1,46,72,46,46,符合,start swing shot end,5
+法杖,隕火,meteor,1,23,14.85,是,74,1,72,113,72,72,符合,start swing mark land end,6
+法杖,震退波,nova,1,14,6.6,是,38,1,37,58,37,37,符合,start swing end,5
+法杖,雷擊,thunder,1,15,6.6,是,60,1,58,92,58,58,符合,start swing mark land end,4
+雙刀,背襲,twBack,1,13,11.55,是,57,1,83,130,83,83,符合,start blink swing end,5
+雙刀,交叉斬,twCross,1,7,3.3,是,25,2,24,39,24、24,48,符合,start swing swing end,6
+雙刀,流影步,twFlow,1,7,5.775,是,47,1,46,72,46,46,符合,start swing end,8
+雙刀,亂舞,twFlurry,1,13,9.075,是,13,6,13,20,13、13、13、13、13、20,85,符合,start swing swing swing swing swing swing end,10
+雙刀,裂甲,twSunder,1,7,8.25,是,70,1,67,106,67,67,符合,start swing end,5
+雙刀,旋刃,twWhirl,1,11,7.425,是,17,4,17,27,27、17、17、17,78,符合,start up swing swing swing swing down end,7
