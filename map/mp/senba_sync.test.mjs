@@ -1045,3 +1045,26 @@ test('b03cff96 舊端能收混合快照，忽略破甲定身，照常顯示冰�
   assert.equal(staffSlow.speed(b.MOBS[0]),.7)
   assert.equal(staffSlow.left(b.MOBS[0].cb),0)
 })
+
+test('隊友裂甲：兩端冰系與千羽單鶴均受益，固定爆裂不變，到期還原',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  for(const p of [a,b])p.MOBS[0].cb.armor=60
+  const crane=()=>[a,b].map(p=>p.game.sw.damage(p.MOBS[0]))
+  const ice=()=>{
+    const hp=a.MOBS[0].cb.hp
+    b.game.skillHit(b.MOBS[0],100,{kind:'missile'})
+    tick(4)
+    return hp-a.MOBS[0].cb.hp
+  }
+  const plain=crane(),base=ice()
+  a.game.skillHit(a.MOBS[0],10,{kind:'cleave',slow:{id:'twSunder',cast:1}})
+  tick(4)
+  const after=crane()
+  assert.ok(after[0]>plain[0]&&after[0]===after[1])
+  assert.ok(ice()>base)
+  assert.equal(V.burstDamage(),80)
+  tick(46)
+  assert.deepEqual(crane(),plain)
+  assert.equal(ice(),base)
+})
