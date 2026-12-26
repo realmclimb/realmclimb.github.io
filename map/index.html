@@ -7980,7 +7980,7 @@ window.__mobWorld={MOBS,toast,land:mobLand,foot:m=>m.y-gridH(m.X,m.Y),
  get statsV2(){return MOBCB.boar.armor!=null},senbaHit:v2SenbaFx,senbaBurst:v2SenbaBurst,
  strikeNumber(m,d,grade,crit){const hp=hitPoint(m,m.X-P.X,m.Y-P.Y);hp.y+=.5;dmgNum(hp,String(d),crit?'big':grade>=2?'hv':grade===0?'arm':'')},
  get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
- ang,CL,gridH,E,bodyR,hitPoint,burst,dmgNum,_hp,capMeasure,placeTel,sharedStrike,locoAnim,hideTel,
+ ang,CL,gridH,spellHeight,E,bodyR,hitPoint,burst,dmgNum,_hp,capMeasure,placeTel,sharedStrike,locoAnim,hideTel,
  freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),cry:m=>mobCry(m,true),shield:(m,x,y)=>townShield(m,false,x,y),inTown:(x,y)=>townGap(x,y)<0,
  taunt(x,y){for(const m of MOBS)if(m.net&&m.cb.st!=='dead'&&Math.hypot(m.X-x,m.Y-y)<SK.wall.r&&!townShield(m,false,x,y))m.cb.agg=true}}
 function cbHeroFx(dt){// 主角閃紅（被打）、蓄滿／反擊窗口發金光、劍上的蓄力光
@@ -8631,13 +8631,36 @@ Object.assign(HCLIP,{Throw:.5,Spellcast_Shoot:.38,Spellcast_Raise:.7,Cheer:.4});
 const SK_B=['wall','blade','fire','heal','warcry','blink','missile'];const TIER_TX=['','Ⅰ','Ⅱ','Ⅲ'];CB.buff={wall:0,warcry:0};CB.skPage=0;
 // 飛行物：飛刃（迴旋氣刃、貫穿）、火球（命中爆炸）、魔法飛彈（追蹤）
 const PROJ=[];
+// 只算畫面高度。直射火球不讀取飛彈的追蹤方向，判定仍完全使用平面座標。
+function spellHeight(q,g){
+ const m=q.aim
+ let h=g+q.lift
+ if(m?.cb&&m.cb.st!=='dead'&&m.cb.hp!==0){
+  const x=m.X-q.x,y=m.Y-q.y,r=bodyR(m)+.35
+  const side=x*q.vy-y*q.vx,ahead=x*q.vx+y*q.vy
+  if(q.kind==='missile'||(Math.abs(side)<=r&&ahead>=-r)){
+   const left=Math.max(0,Math.hypot(x,y)-r)
+   const end=(m.g?.position.y??m.y??gridH(m.X,m.Y))+(m.cb.h||.6)
+   if(left+q.d<=q.S.range+r||q.kind==='missile')
+    h=q.startH+(end-q.startH)*q.d/Math.max(.001,q.d+left)
+  }
+ }
+ // 取樣山脊前後，離開高點即可下降。
+ h=Math.max(h,g+.4)
+ for(let i=-2;i<=2;i++){
+  const d=i*.4
+  if(!i||q.d+d<=0||q.d+d>q.S.range)continue
+  h=Math.max(h,gridH(q.x+d*q.vx,q.y+d*q.vy)+.4-.5*Math.abs(d))
+ }
+ return h
+}
 function proj(kind,x,y,h,dir,S,o={}){const magic=skillFX?.magic;let sp=null,mesh=null;
  if(!magic){sp=new THREE.Sprite(new THREE.SpriteMaterial({map:flashTex,color:S.col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sp.renderOrder=7;
  sp.scale.setScalar(kind==='fire'?1.1:kind==='missile'?.55:.4);scene.add(sp);if(kind==='blade'){mesh=new THREE.Mesh(crescG,new THREE.MeshBasicMaterial({color:S.col,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));mesh.scale.setScalar(.75);mesh.renderOrder=7;scene.add(mesh)}}
- PROJ.push({kind,S,magic,fxDist:0,T:o.T||1,x,y,h,dir,t:0,d:0,sp,mesh,hit:new Set(),tgt:o.tgt||null,town:townGap(P.X,P.Y)<0,vx:Math.sin(dir),vy:Math.cos(dir),wob:o.wob||0})}
+ PROJ.push({kind,S,magic,startH:h,lift:h-gridH(x,y),aim:kind==='fire'?CB.target:o.tgt,fxDist:0,T:o.T||1,x,y,h,dir,t:0,d:0,sp,mesh,hit:new Set(),tgt:o.tgt||null,town:townGap(P.X,P.Y)<0,vx:Math.sin(dir),vy:Math.cos(dir),wob:o.wob||0})}
 function stepProj(dt){for(let i=PROJ.length-1;i>=0;i--){const q=PROJ[i],S=q.S;q.t+=dt;
  if(q.kind==='missile'&&q.tgt&&q.tgt.cb&&q.tgt.cb.st!=='dead'){const want=Math.atan2(q.tgt.X-q.x,q.tgt.Y-q.y),cur=Math.atan2(q.vx,q.vy);const nd=cur+CL(ang(want-cur),-dt*5,dt*5)+Math.sin(q.t*14+q.wob)*dt*2;q.vx=Math.sin(nd);q.vy=Math.cos(nd)}
- const s=S.speed*dt;q.x+=q.vx*s;q.y+=q.vy*s;q.d+=s;const g=gridH(q.x,q.y);q.h=Math.max(q.h,g+.4);let p;if(q.magic)q.magic.fly(q,dt);else{p=E(q.x,q.y,q.h);q.sp.position.copy(p);
+ const s=S.speed*dt;q.x+=q.vx*s;q.y+=q.vy*s;q.d+=s;const g=gridH(q.x,q.y);q.h=q.kind==='blade'?Math.max(q.h,g+.4):spellHeight(q,g);let p;if(q.magic)q.magic.fly(q,dt);else{p=E(q.x,q.y,q.h);q.sp.position.copy(p);
  if(q.mesh){q.mesh.position.copy(p);q.mesh.rotation.set(0,q.t*28,0)}
  if(Math.random()<.9)burst(p,q.kind==='fire'?2:1,S.col,1,q.kind==='fire'?.35:.22,.3);if(q.kind==='fire'&&Math.random()<.5)dust(p.clone(),1,.25,.7,.5,0x553322,.4,.35);}
  let done=q.d>=S.range;
