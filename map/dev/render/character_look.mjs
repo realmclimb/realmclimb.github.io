@@ -72,7 +72,7 @@ function finish(sh, kind, light, bounds) {
   if (!sh.fragmentShader.includes(at) || sh.vertexShader.includes('rcBounds')) return
   const body =
     kind === 'hair'
-      ? sh.fragmentShader.includes('varying vec3 vHT') && sh.fragmentShader.includes('float dtl=')
+      ? /* 39：有高模細節的頭髮不加邊光（製作人退過明顯的邊緣光） */ !sh.fragmentShader.includes('varying vec3 vHU') && sh.fragmentShader.includes('varying vec3 vHT') && sh.fragmentShader.includes('float dtl=')
         ? hair
         : ''
       : kind === 'fur'

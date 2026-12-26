@@ -57,5 +57,18 @@
   },
   "m/WL1n.json": {
     "0": "low/WL1n_0_ae6d2de0ef62.jpg"
+  },
+  "m/ferry_hat.json": {
+    "0": "low/ferry_hat_1_cbfcf468759b.jpg",
+    "1": "low/ferry_hat_0_2481209c8705.jpg"
+  },
+  "m/mail_bag.json": {
+    "0": "low/mail_bag_1_bfd34a47852c.jpg",
+    "1": "low/mail_bag_0_c20eb5d932ef.jpg"
+  },
+  "m/tide_lamp.json": {
+    "0": "low/tide_lamp_2_a3f3509e9266.jpg",
+    "1": "low/tide_lamp_1_fb41fdcfded0.jpg",
+    "2": "low/tide_lamp_0_057305dd527e.jpg"
   }
 }
