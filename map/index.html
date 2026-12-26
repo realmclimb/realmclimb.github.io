@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="16053883958d">
-<meta name="rc-published" content="1798303486585">
+<meta name="rc-build" content="cb6bcc818e30">
+<meta name="rc-published" content="1798304188209">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -426,7 +426,7 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
  <img class="bg" id="lbgL" alt="">
  <div class="shade"></div>
  <div id="ttl"><div class="en">REALMCLIMB</div><h2>登界</h2><div class="sub">第一層　艾柏原野</div>
-  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS"></small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.19.1</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
+  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS"></small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.19.2</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
  <div id="rcNotes" role="dialog" aria-modal="true" aria-labelledby="rcNotesH" hidden><div class="box"><header><h3 id="rcNotesH">更新資訊</h3><button id="rcNotesX" type="button" aria-label="關閉">✕</button></header><div id="rcNotesBody" tabindex="0">讀取中…</div></div></div>
  <div id="credit">標題音樂：登界主題曲（Suno）</div>
  <div id="lbar"><div class="nm">艾柏原野</div><div id="lstats"></div><button id="lskip" hidden type="button">先進遊戲，其餘背景補完</button><div class="tr"><i id="lprog"></i></div>
@@ -2309,7 +2309,7 @@ function rootPose(e,ring,sx,sy,sz,sink,k,cap){
   const x=V[i*3],y=V[i*3+1],z=V[i*3+2],d=x*ux+z*uz,q=d*C+y*S-d
   base=Math.min(base,soleGround(x0+x+ux*q,z0+z+uz*q)-(y*C-d*S)-.03)
  }
- e.h=base+sink;e.lx=ux*S/C;e.lz=uz*S/C
+ e.h=base+sink-(e.deep||0);e.lx=ux*S/C;e.lz=uz*S/C
  const hs=Math.sin(t/2),hc=Math.cos(t/2),ys=Math.sin(e.r/2),yc=Math.cos(e.r/2),ax=uz*hs,az=-ux*hs
  e.q=[ax*yc-az*ys,hc*ys,az*yc+ax*ys,hc*yc]
 }
@@ -2426,7 +2426,7 @@ function plantTree(e){
  }
  // 惠斯崖瀑布下橋西頭的上坡路：頂端的杉樹正好在路中間，不種；坡放緩後根尖露出來的枯樹往下埋
  if(Math.hypot(e.x-493.6,e.y-804.8)<.3)return
- if(e.t==='dead'&&Math.hypot(e.x-518.5,e.y-840)<.3)e={...e,h:e.h-.8}
+ if(e.t==='dead'&&Math.hypot(e.x-518.5,e.y-840)<.3)e={...e,deep:.8}
  // 近模下段水平半徑加上非等比縮放與最多八度的傾斜。
  const r=e.s*((e.t==='dead'?.351:e.t==='oak'||e.t==='birch'?.187:.201)*1.08+.28*.14)
  if(structures.hits(e.x,e.y,r))return
