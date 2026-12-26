@@ -3,34 +3,37 @@ import {sheet020} from './fx_plane020.mjs'
 
 const vertexShader=`
 varying vec2 st;
-varying float width;
 void main(){
-  // 筆頭收窄處先按筆幅插值，避免亮芯沿三角形對角線折成鋸齒。
-  width=min(1.,uv.x*5.)*(1.-.68*uv.x*uv.x);
-  st=vec2(uv.x,uv.y*width);
+  st=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
 }`
 const fragmentShader=inkGLSL+`
 varying vec2 st;
-varying float width;
 uniform float row,fade;
 void main(){
-  float across=st.y/max(.0001,width);
-  vec4 brush=inkLong(vec2(.13+.87*st.x,across),row);
-  vec4 c=inkTone(brush,vec3(1.,.84,.48),vec3(.78,.41,1.),vec3(.30,.09,.43));
-  // 尾段保留乾筆的纖維，疏開墨色。
-  float tail=smoothstep(.31,.91,st.x);
-  float grain=across+.018*sin(15.*st.x+row);
-  float hair=sin(51.*grain)+.5*sin(83.*grain+row);
-  float dry=smoothstep(-.55,.1,hair+1.7-2.45*tail);
-  c.a*=fade*(1.-tail*.31)*dry*(1.-smoothstep(.85,1.,st.x));
-  gl_FragColor=c;
+  float u=st.x,v=st.y;
+  vec4 brush=inkLong(vec2(.16+.72*u,v),row);
+  float fiber=v+.022*sin(11.*u+row)+.009*sin(23.*u);
+  float d=abs(fiber-.5);
+  float core=1.-smoothstep(.035,.155,d);
+  float tail=smoothstep(.38,.94,u);
+  float dry=smoothstep(-.45,.22,sin(fiber*48.)+.55*sin(fiber*93.+row)+1.65-2.1*tail);
+  // 圖集只控制毛邊與飛白，前段的墨脊一路連到刀尖。
+  float body=max(1.-smoothstep(.19,.39,d),brush.a*.88);
+  float rake=sin(65.*fiber+row)+.56*sin(104.*fiber+4.*u);
+  float cap=1.-smoothstep(.09,.24,d-sqrt(u)*1.36);
+  float edge=smoothstep(.09,.36,d);
+  float alpha=body*cap*mix(1.,dry,tail)*(1.-smoothstep(.82,1.,u));
+  alpha*=mix(1.,smoothstep(-1.,.38,rake+.45*brush.a),edge*.88);
+  vec3 dye=mix(vec3(.39,.16,.59),vec3(.76,.49,.98),body);
+  vec3 color=mix(dye,vec3(1.,.87,.94),.67*core+.24*brush.r+.09*rake);
+  gl_FragColor=vec4(color,fade*.88*alpha*(1.-smoothstep(.39,.5,d)));
 }`
 
-// 取動作時間，攻速與命中停頓只影響播放速度。每把刀獨立留約三分之一圈。
-const life=.063, cap=24, sub=4
-function trail(T,scene,hand){
-  const geometry=sheet020(T,1,1,1,(cap-1)*sub)
+// 按刀尖實際繞行角度保留四分之一圈。命中停頓不縮短筆畫，反轉時從折返處重起。
+const arc=Math.PI/2, steps=32, cap=64
+function trail(T,scene,hand,camera){
+  const geometry=sheet020(T,1,1,1,steps)
   const {position,uv}=geometry.attributes
   position.setUsage(T.DynamicDrawUsage)
   uv.setUsage(T.DynamicDrawUsage)
@@ -41,50 +44,49 @@ function trail(T,scene,hand){
   const mesh=new T.Mesh(geometry,material)
   mesh.name='TW_WHIRL';mesh.renderOrder=7;mesh.frustumCulled=false
   scene.add(mesh)
-  const V=()=>new T.Vector3(), tip=V(),axis=V(),edge=V()
-  const path=Array.from({length:cap},()=>({tip:V(),axis:V(),t:0}))
-  let count=0
-  function clear(){count=0;mesh.visible=false}
+  const path=Array.from({length:cap},()=>({a:0,r:0,y:0}))
+  const normal=new T.Vector3(),view=new T.Vector3(),tangent=new T.Vector3()
+  let count=0,dir=0,last=0
+  function clear(){count=dir=0;mesh.visible=false}
   clear()
-  function sample(t,blade,k){
-    if(count && (t<path[0].t || t-path[0].t>life || path[0].tip.distanceToSquared(blade.tip)>16))clear()
-    if(!count || t-path[0].t>.0005){
-      const head=path.pop()
-      path.unshift(head)
-      head.t=t
-      count=Math.min(cap,count+1)
-    }
-    path[0].tip.copy(blade.tip)
-    path[0].axis.subVectors(blade.root,blade.tip).normalize()
-    while(count>2 && path[count-2].t<t-life)count--
-    if(count<2){mesh.visible=false;return}
-    let n=0
-    for(let i=0;i<count-1;i++){
-      const a=path[Math.max(0,i-1)],b=path[i],c=path[i+1],d=path[Math.min(count-1,i+2)]
-      for(let j=0;j<=sub;j++){
-        if(i && !j)continue
-        const u=j/sub,v=1-u,age=(t-b.t+u*(b.t-c.t))/life
-        if(age>1)break
-        // Catmull-Rom 穿過每一格刀尖；刃根只決定筆幅，不另外推算旋轉角。
-        const ab=a.t===c.t?0:(b.t-c.t)/(a.t-c.t)
-        const cd=b.t===d.t?0:(b.t-c.t)/(b.t-d.t)
-        tip.copy(b.tip).lerp(c.tip,u*u*(3-2*u))
-          .addScaledVector(c.tip,ab*u*v*v).addScaledVector(a.tip,-ab*u*v*v)
-          .addScaledVector(d.tip,-cd*u*u*v).addScaledVector(b.tip,cd*u*u*v)
-        axis.copy(b.axis).lerp(c.axis,u)
-        axis.y+=hand?-.48:.48
-        // 筆頭兩邊在當格刀尖交會，避免圖集留白讓筆尖離刃。
-        axis.normalize().multiplyScalar(.34*Math.min(1,age*5)*(1-.68*age*age))
-        tip.addScaledVector(axis,-.24)
-        position.setXYZ(n,tip.x,tip.y,tip.z);uv.setXY(n++,age,0)
-        edge.copy(tip).add(axis)
-        position.setXYZ(n,edge.x,edge.y,edge.z);uv.setXY(n++,age,1)
-      }
+  function sample(t,blade,k,center){
+    const tip=blade.tip,x=tip.x-(center?.x??0),z=tip.z-(center?.z??0)
+    const angle=Math.atan2(x,z),radius=Math.hypot(x,z)
+    if(t<last||t-last>.12)clear()
+    last=t
+    const delta=angle-path[0].a,turn=Math.atan2(Math.sin(delta),Math.cos(delta))
+    if(count&&Math.abs(turn)>.0001){
+      if(dir*turn<0)count=1
+      dir=Math.sign(turn)
+      const a=path[0].a+turn
+      path.unshift(path.pop())
+      path[0].a=a
+      count=Math.min(count+1,cap)
+    }else if(!count){path[0].a=angle;count=1}
+    path[0].r=radius;path[0].y=tip.y
+    if(count<2)return
+    const extent=Math.min(arc,Math.abs(path[0].a-path[count-1].a))
+    const eye=camera?.()?.position
+    let j=1
+    for(let i=0;i<=steps;i++){
+      const u=i/steps,a=path[0].a-dir*extent*u
+      while(j<count-1&&dir*(a-path[j].a)<0)j++
+      const b=path[j-1],c=path[j],v=(a-b.a)/(c.a-b.a)
+      const r=b.r+(c.r-b.r)*v,y=b.y+(c.y-b.y)*v
+      const sn=Math.sin(a),cs=Math.cos(a)
+      const px=i?(center?.x??0)+sn*r:tip.x,pz=i?(center?.z??0)+cs*r:tip.z
+      tangent.set(cs,0,-sn)
+      if(eye)view.set(eye.x-px,eye.y-y,eye.z-pz).normalize()
+      else view.set(0,1,0)
+      normal.crossVectors(tangent,view).normalize().multiplyScalar(.14*(1-.82*u))
+      position.setXYZ(2*i,px-normal.x,y-normal.y,pz-normal.z)
+      position.setXYZ(2*i+1,px+normal.x,y+normal.y,pz+normal.z)
+      uv.setXY(2*i,u,0);uv.setXY(2*i+1,u,1)
     }
     fade.value=k
-    geometry.setDrawRange(0,(n/2-1)*6)
+    geometry.setDrawRange(0,steps*6)
     position.needsUpdate=uv.needsUpdate=true
-    mesh.visible=n>2
+    mesh.visible=true
   }
   return {sample,clear,dispose(){scene.remove(mesh);geometry.dispose();material.dispose()}}
 }
@@ -102,7 +104,7 @@ export function withWhirl(base,T,scene,opt){
       if(opt.tier<3||base.gone||typeof document==='undefined')return false
       if(name==='start'){
         clear()
-        pair??=[trail(T,scene,0),trail(T,scene,1)]
+        pair??=[trail(T,scene,0,opt.camera),trail(T,scene,1,opt.camera)]
         cast=c
       }
       if(name==='end'&&cast===c)clear()
@@ -112,12 +114,20 @@ export function withWhirl(base,T,scene,opt){
       base.update(dt,blades,...args)
       if(!cast)return
       const t=cast.t/cast.time.k,[up,down]=cast.S.air
-      if(t<=up||t>=down||!blades?.[0]||!blades[1]){
+      if(t>=down||!blades?.[0]||!blades[1]){
         pair.forEach(p=>p.clear())
         return
       }
+      // 起轉前保留上一格刀尖，離地第一格就能落筆。
+      if(t<=up){
+        for(let i=0;i<2;i++){
+          pair[i].clear()
+          pair[i].sample(t,blades[i],0,args[0])
+        }
+        return
+      }
       const k=Math.min(1,(t-up)/.055,(down-t)/.075)
-      for(let i=0;i<2;i++)pair[i].sample(t,blades[i],k)
+      for(let i=0;i<2;i++)pair[i].sample(t,blades[i],k,args[0])
     },
     interrupt(){clear();base.interrupt()},
     reset(){clear();base.reset()},
