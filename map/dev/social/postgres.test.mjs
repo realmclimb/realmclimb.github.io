@@ -50,7 +50,7 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
    return (await conn.query('select public.social($1) as r',[p])).rows[0].r
   }finally{await conn.query('reset role')}
  }
- await (await import('./loopback.mjs')).loopback({q,run,client,a,b,d})
+ await (await import('./loopback.mjs')).loopback({q,run,client,a,b,d,g})
  await q('truncate public.social_profiles cascade')
  const act=(id,op,data)=>run(id,payload(op,data))
  const state=id=>act(id,'state')

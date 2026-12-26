@@ -7,7 +7,7 @@ import {resolve,extname,basename} from 'node:path'
 import assert from 'node:assert/strict'
 const {chromium}=createRequire(import.meta.url)('playwright-core')
 const mime={'.js':'application/javascript','.mjs':'application/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.wasm':'application/wasm'}
-export async function games({a,b,d,run,client,token,url}){
+export async function games({a,b,d,g,run,client,token,url,drill}){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',
  args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
  const servers=[],root=resolve('map')
@@ -15,11 +15,24 @@ export async function games({a,b,d,run,client,token,url}){
  async function open(uid,ref,name){
   const base=ref?resolve(root,'dev/out/localpg',ref,'map'):root
   assert.ok(existsSync(base+'/index.html'))
-  const signed=await token(uid)
+  const identity=drill?{is_anonymous:uid===g,app_metadata:{provider:uid===g?'anonymous':'google'}}:{}
+  const signed=await token(uid,identity)
+  const save={}
   const server=createServer(async(req,res)=>{
    const path=decodeURIComponent(req.url.split('?')[0])
    if(path.startsWith('/rest/')){
     let data=null
+    if(drill&&path.startsWith('/rest/v1/rpc/player_')&&req.headers.authorization==='Bearer '+signed){
+     let body=''
+     for await(const part of req)body+=part
+     const args=JSON.parse(body)
+     if(path.endsWith('player_get'))data=Object.keys(save).length?save:null
+     if(path.endsWith('player_save_v')){
+      Object.assign(save,args.p_patch)
+      data={ok:true,pos:true}
+     }
+     if(path.endsWith('player_set')||path.endsWith('player_update'))Object.assign(save,args.p_data||args.p_patch)
+    }
     if(path==='/rest/v1/rpc/social'&&req.headers.authorization==='Bearer '+signed){
      let args=''
      for await(const part of req)args+=part
@@ -52,19 +65,20 @@ export async function games({a,b,d,run,client,token,url}){
     return r.fulfill({path:root+'/vendor/three-0.128.0/'+f,contentType:'application/javascript'})
    return r.fulfill({body:''})
   })
-  await page.addInitScript(({id,signed,name})=>{
+  await page.addInitScript(({id,signed,name,identity})=>{
    window.RC_QA=true;window.RC_SK020='all'
    localStorage.rc_name=name
-   localStorage.setItem('fake-sb-session',JSON.stringify({user:{id},access_token:signed}))
-  },{id:uid,signed,name})
+   localStorage.setItem('fake-sb-session',JSON.stringify({user:{id,...identity},access_token:signed}))
+  },{id:uid,signed,name,identity})
   await page.goto(origin+'/map/index.html?go&q=low&mp=1&relay='+url+'&sbfake='+origin+'&nopos',{waitUntil:'domcontentloaded',timeout:120000})
   await page.waitForFunction(()=>window.__dbg?.renderer,null,{timeout:120000})
   await page.evaluate(()=>{__dbg.renderer.render=()=>{}})
   await page.waitForFunction(()=>window.RC_PARTY?.online&&window.__dbg?.heroActs?.Idle,null,{timeout:150000})
   console.log(name,ref||'new','ready',await page.evaluate(()=>window.RC_FRIEND?.state().enabled))
-  return page
+  return drill?{page,save,name}:page
  }
  try{
+  if(drill)return await drill(open)
   const [x,y,z]=await Promise.all([open(a,null,'A'),open(b,null,'B'),open(d,null,'C')])
   await y.waitForFunction(()=>RC_PARTY.nearby().length>=2&&RC_FRIEND.state().enabled)
   const code=await y.evaluate(()=>RC_FRIEND.state().code)

@@ -11,10 +11,10 @@ const {WebSocketServer}=createRequire(new URL('../../../relay/package.json',impo
 const local='https://local.invalid'
 const key=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])
 const jwk=await crypto.subtle.exportKey('jwk',key.publicKey)
-async function token(sub){
+async function token(sub,profile={}){
  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
  const header=enc({alg:'ES256',kid:'test'})
- const claims=enc({sub,aud:'authenticated',exp:Math.floor(Date.now()/1000)+900,iss:local+'/auth/v1'})
+ const claims=enc({sub,...profile,aud:'authenticated',exp:Math.floor(Date.now()/1000)+900,iss:local+'/auth/v1'})
  const data=header+'.'+claims
  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,Buffer.from(data))
  return data+'.'+Buffer.from(sig).toString('base64url')
@@ -24,12 +24,19 @@ const hook=registerHooks({resolve(id,ctx,next){
  return next(id,ctx)
 }})
 const {Room}=await import('../../../relay/src/index.js')
+let OldRoom
+if(process.env.RC_CUTOVER){
+ const {execFileSync}=await import('node:child_process')
+ const src=execFileSync('git',['show','d1b47209:relay/src/index.js'],{encoding:'utf8'})
+  .replace("'./auth.js'",JSON.stringify(new URL('../../../relay/src/auth.js',import.meta.url).href))
+ OldRoom=(await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'))).Room
+}
 hook.deregister()
 const wait=async fn=>{
  for(let i=0;i<100;i++){if(fn())return;await sleep(40)}
  assert.fail('timeout '+fn)
 }
-export async function loopback({q,run,client,a,b,d}){
+export async function loopback({q,run,client,a,b,d,g}){
  const original=global.fetch
  global.WebSocketRequestResponsePair=class{}
  global.fetch=async(url,options)=>{
@@ -41,10 +48,22 @@ export async function loopback({q,run,client,a,b,d}){
  const server=new WebSocketServer({host:'127.0.0.1',port:0})
  await once(server,'listening')
  const env={SUPABASE_URL:local,SOCIAL_SERVICE_KEY:'local',SOCIAL_ENABLED:'1',AUTH_MODE:'required'}
- const relay=new Room({getWebSockets:()=>[...server.clients],setWebSocketAutoResponse(){}},env)
+ const ctx={getWebSockets:()=>[...server.clients],setWebSocketAutoResponse(){}}
+ let relay=new Room(ctx,env)
+ const codes=[]
+ const change=mode=>{
+  const old=relay
+  relay=mode==='off'?new OldRoom(ctx,{AUTH_MODE:'off'}):new Room(ctx,env)
+  if(mode==='cold')for(const ws of server.clients){
+   ws.previous=old
+   ws.close(1012,'restart')
+  }
+ }
  server.on('connection',ws=>{
-  ws.on('message',raw=>relay.webSocketMessage(ws,String(raw)))
-  ws.on('close',()=>relay.gone(ws,1000))
+  ws.serializeAttachment=data=>{ws.attachment=structuredClone(data)}
+  ws.deserializeAttachment=()=>structuredClone(ws.attachment)
+  ws.on('message',raw=>(ws.previous||relay).webSocketMessage(ws,String(raw)))
+  ws.on('close',code=>{codes.push(code);(ws.previous||relay).gone(ws,code)})
  })
  const pages=[]
  async function open(uid,peerId){
@@ -69,6 +88,13 @@ export async function loopback({q,run,client,a,b,d}){
   return page
  }
  try{
+  if(OldRoom){
+   const {cutover}=await import('./cutover.mjs')
+   await (await import('./games.mjs')).games({a,b,d,g,run,client,token,url:'ws://127.0.0.1:'+server.address().port,
+    drill:open=>cutover({open,a,b,g,change,codes,members:()=>relay.members()})})
+   await wait(()=>!relay.members().length)
+   await q('truncate public.social_profiles cascade')
+  }
   if(process.env.RC_GAMES){
    await (await import('./games.mjs')).games({a,b,d,run,client,token,url:'ws://127.0.0.1:'+server.address().port})
    await wait(()=>!relay.members().length)
