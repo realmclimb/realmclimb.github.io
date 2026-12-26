@@ -103,3 +103,38 @@ test('演出接點只取同人同次同段，取消、晚到或重送不補播',
   m.sync(r,4,'hit1',p)
   assert.deepEqual(log,['bow/shot'])
 })
+
+import {accents} from './skill_sound020.mjs'
+import {createAudio} from './audio.mjs'
+test('23 個附加層逐事件派發，原聲保留，旁聽同段只播一次',async t=>{
+  const keys=Object.keys(accents)
+  assert.equal(keys.length,23)
+  globalThis.rcSkillFiles=Object.fromEntries(keys.map(k=>[k,'1234567890']))
+  t.after(()=>{delete globalThis.rcSkillFiles})
+  const now=1000
+  t.mock.method(Date,'now',()=>now)
+  t.mock.method(globalThis,'setInterval',()=>0)
+  const audio=createAudio({ctx:()=>null})
+  for(const [key,[id,event,vol,part]] of Object.entries(accents)){
+    const sent=[],heard=[],local=[]
+    const send=(...a)=>sent.push(a)
+    const cue=skillAudio((...a)=>local.push(a),send)
+    const c={id,cast:7,blocks:1,i:0,hit:{cast:7}}
+    if(id==='thousand_cranes')audio.letter(7,send)
+    else {
+      if(part!=null)cue(event,c,part+1===6?4:part+1)
+      cue(event,c,part??0)
+      if(event==='contact')cue(event,c,0)
+      assert.equal(local.filter(a=>a[0]===key).length,1,key)
+      assert.ok(local.some(a=>!keys.includes(a[0])),key)
+    }
+    const rows=sent.filter(a=>a[1]===key)
+    assert.equal(rows.length,1,key)
+    const [cast,name,gain,rate,beat]=rows[0]
+    const p={id:'p',X:40,Y:0},me={X:0,Y:0},mix=skillMix((...a)=>heard.push(a))
+    for(let i=0;i<2;i++)mix.read(p,[[1,cast,now,name,gain,rate]],false,40,now,{1:beat})
+    if(beat)mix.sync({peer:p.id,x:40,y:0},cast,beat,me)
+    mix.pump([p],me,now+220)
+    assert.deepEqual(heard,[[key,vol*.5**1.6,1]],key)
+  }
+})

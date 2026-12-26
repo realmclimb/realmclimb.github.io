@@ -265,7 +265,7 @@ function v2SenbaCast(c,pose){
  if(!CRANE)CRANE=SV2.letterFlock(THREE,scene,SV2.V2.senba,SEN_VIEW);
  const u=c.t/c.S.cast;
  if(heroActs.SENBA_OPEN)hHold('SENBA_OPEN',u*.5);else pose(c.S.fb,c.S.at);
- if(!c.done&&c.t>=c.S.at){c.done=true;SEN=SV2.senbaStart();window.__mobSync?.visual?.(c.id,SEN.seq,0,SV2.letterStart());rca('talent')||sfx('perfect',.5)}
+ if(!c.done&&c.t>=c.S.at){c.done=true;SEN=SV2.senbaStart();window.__mobSync?.visual?.(c.id,SEN.seq,0,SV2.letterStart());rca('talent')||sfx('perfect',.5);RCA?.letter?.(SEN.seq,(...a)=>window.__mobSync?.sound?.(...a))}
 }
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
 function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead'||townBlock(m))return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
