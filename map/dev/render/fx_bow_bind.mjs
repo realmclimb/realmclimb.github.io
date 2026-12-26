@@ -148,6 +148,80 @@ export function bindInk(T,scene,height,tier){
       streak(p,polar(p,a,l,l*.72*Math.sin(j*5)),.067,k,4,0,blue)
     }
   }
+  // 直接在原蒙皮的三角面上畫束帶。共用骨架、權重和綁定矩陣，
+  // polygonOffset 只處理深度衝突，不把頂點往外推。
+  const coats=new Map()
+  function coat(skin,a,b,gain){
+    if(gain<=0)return
+    let layer=coats.get(skin)
+    if(!layer){
+      const material=new T.ShaderMaterial({
+        uniforms:{left:{value:new T.Vector3()},right:{value:new T.Vector3()},gain:{value:0}},
+        skinning:true,transparent:true,depthWrite:false,polygonOffset:true,
+        polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+        vertexShader:`
+          #include <skinning_pars_vertex>
+          varying vec3 world;
+          void main(){
+            #include <skinbase_vertex>
+            #include <begin_vertex>
+            #include <skinning_vertex>
+            world=(modelMatrix*vec4(transformed,1.)).xyz;
+            #include <project_vertex>
+          }`,
+        fragmentShader:`
+          varying vec3 world;
+          uniform vec3 left,right;
+          uniform float gain;
+          void main(){
+            vec3 across=normalize(right-left);
+            vec3 f=normalize(cross(across,vec3(0.,1.,0.)));
+            vec3 rel=world-.5*(left+right);
+            float y=dot(rel,cross(f,across));
+            float u=abs(dot(rel,f)+.09*y);
+            if(y<-.045||u>.084)discard;
+            vec3 ink=mix(vec3(.038,.016,.10),vec3(.36,.14,.64),smoothstep(.043,.071,u));
+            ink+=vec3(.15,.06,.27)*(1.-smoothstep(.004,.012,u));
+            gl_FragColor=vec4(ink,gain*(1.-smoothstep(.07,.084,u))*smoothstep(-.045,.005,y));
+          }`
+      })
+      layer=new T.SkinnedMesh(skin.geometry,material)
+      layer.name='BO_BIND_COAT'
+      layer.bind(skin.skeleton,skin.bindMatrix)
+      layer.frustumCulled=false
+      layer.renderOrder=7
+      skin.add(layer)
+      coats.set(skin,layer)
+    }
+    layer.visible=true
+    const u=layer.material.uniforms
+    u.left.value.set(a[0]-600,a[1],550-a[2])
+    u.right.value.set(b[0]-600,b[1],550-b[2])
+    u.gain.value=gain
+  }
+  function sweepCoats(){
+    for(const [skin,layer] of coats)if(!layer.visible){
+      skin.remove(layer)
+      layer.material.dispose()
+      coats.delete(skin)
+    }
+  }
+  // r128 的 skinWeight 為正規化整數。沿用角色落腳檢查的蒙皮取樣。
+  function shoulder(skin,index){
+    const {position,skinIndex,skinWeight}=skin.geometry.attributes
+    const {bones,boneInverses}=skin.skeleton
+    const v=new T.Vector3().fromBufferAttribute(position,index).applyMatrix4(skin.bindMatrix)
+    const weights=[]
+    let sum=0
+    for(let j=index*4;j<index*4+4;j++){
+      const k=skinIndex.array[j],w=skinWeight.array[j]
+      if(!w)continue
+      sum+=w
+      weights.push({bone:bones[k],p:v.clone().applyMatrix4(boneInverses[k]),w})
+    }
+    for(const b of weights)b.w/=sum
+    return {weights}
+  }
   // 骨點在場景座標，弓技批次使用地圖座標。只在命中時取一次骨骼參照。
   function harness(e,m,base,dir,t){
     const g=m?.g
@@ -185,8 +259,19 @@ export function bindInk(T,scene,height,tier){
     }
     // 從箭向兩側分流，走體外，沿兩肩交叉扣上背脊。
     const pin=e.pin,side=.574+.22*loose
+    const skin=m?.rig?.skin
+    let points
+    if(m?.sp==='boar'&&skin?.geometry.attributes.position.count===12476){
+      // 這一版野豬的左右肩，分別在 spine_03 和 spine2 之間。
+      const samples=e.shoulders??=[shoulder(skin,3496),shoulder(skin,2045)]
+      points=samples.map(sample=>{
+        const p=m.rig.vertex(sample,new T.Vector3())
+        return [600+p.x,p.y,550-p.z]
+      })
+      coat(skin,points[0],points[1],knot)
+    }
     for(const sign of [-1,1]){
-      const end=at(back,side*sign,.012,0)
+      const end=points?points[sign>0?1:0]:at(back,side*sign,.012,0)
       const forward=(pin[0]-base[0])*Math.sin(yaw)+(pin[2]-base[2])*Math.cos(yaw)
       const elbow=at(base,sign*(.97+.35*loose),.30,forward>=0?1.52:-1.35)
       band(u=>{
@@ -197,12 +282,9 @@ export function bindInk(T,scene,height,tier){
         const a=(Math.PI/2)*u*sat((pull-.35)/.65)
         return at(back,side*sign*Math.cos(a),.012+(.526+.15*loose)*Math.sin(a),.105*sign*Math.sin(2*a))
       }
-      band(wrap,.099)
-      // 斜紮的雙環與發亮結心，位在肩外，不遮臉。
-      const rune=u=>{
-        const a=tau*u
-        return at(end,.035*sign,.15*Math.sin(2*a)+.09*Math.cos(a),.19*Math.cos(a))
-      }
+      if(!points)band(wrap,.099)
+      const mark=at(end,.014*sign,0,0)
+      const rune=u=>at(mark,0,.104*Math.sin(tau*u),.104*Math.cos(tau*u))
       shed(end,sign)
       for(const front of [true,false]){
         const key=(front?'front':'rear'),suffix=sign>0?'L':'R'
@@ -219,8 +301,13 @@ export function bindInk(T,scene,height,tier){
         glow(edge,.21,knot*.46)
         shed(cuff,sign*(front?2:3))
       }
-      light(rune,knot)
-      glow(end,.33,knot*.53);spark(end,.22,knot)
+      curve(rune,.012,knot,7,blue,false,32,true)
+      glow(mark,.18,knot*.6)
+      for(const d of [-1,1]){
+        streak(mark,at(mark,0,.174*d,0),.035,knot,4,0,blue)
+        streak(mark,at(mark,0,0,.135*d),.028,knot,4,0,blue)
+      }
+      glow(mark,.055,knot,white)
     }
   }
   function impact(e){
@@ -267,8 +354,8 @@ export function bindInk(T,scene,height,tier){
     return true
   }
   return {draw,fly,impact,
-    begin(){n=0;mesh.visible=false},
-    finish(){g.setDrawRange(0,n/56*6);mesh.visible=n>0;if(n){data.updateRange.count=n;data.needsUpdate=true}},
-    dispose(){scene.remove(mesh);g.dispose();mat.dispose()}
+    begin(){n=0;mesh.visible=false;for(const layer of coats.values())layer.visible=false},
+    finish(){sweepCoats();g.setDrawRange(0,n/56*6);mesh.visible=n>0;if(n){data.updateRange.count=n;data.needsUpdate=true}},
+    dispose(){for(const layer of coats.values())layer.visible=false;sweepCoats();scene.remove(mesh);g.dispose();mat.dispose()}
   }
 }
