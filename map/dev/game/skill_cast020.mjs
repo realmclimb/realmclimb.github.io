@@ -10,7 +10,7 @@ import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 import {layers} from './skill_layers020.mjs'
 export {loadLayers} from './skill_layers020.mjs'
 function addLayer(fx,T,scene,opts,id){
-  const wrap=id==='twFlurry'?layers.withFlurry:id==='gsWave'?layers.withWave:id==='gsLunge'?layers.withLunge:null
+  const wrap=id==='twWhirl'?layers.withWhirl:id==='twSunder'?layers.withSunder:id==='twFlurry'?layers.withFlurry:id==='gsWave'?layers.withWave:id==='gsLunge'?layers.withLunge:null
   return wrap && !fx.supports(id) ? wrap(fx,T,scene,opts) : fx
 }
 function createSkill020(T,scene,opts){
@@ -71,7 +71,10 @@ export function attachGuard(data,clip){
   else attachClip(data,clip,'GS_GUARD')
   readyGuard()
 }
-export const READY = { gsSever:{clip:'GS_SEVER',gear:['trial-sword'],root:.18,tip:1.4,fade:.05}, ...bows, iceSpear:staff('ST_ICE'), twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = {
+  twWhirl:{clip:'TW_WHIRL',gear:['trial-right','trial-left'],root:.15,tip:.571951,bend:.073873,fade:.035},
+  twSunder:{clip:'TW_SUNDER',gear:['trial-right','trial-left'],root:.15,tip:.572,bend:.07387,fade:.04},
+  gsSever:{clip:'GS_SEVER',gear:['trial-sword'],root:.18,tip:1.4,fade:.05}, ...bows, iceSpear:staff('ST_ICE'), twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   guardPulse: [['armor',1,.73],['slam',.6,.94]],
@@ -153,11 +156,13 @@ export function createCaster(host, data) {
     warm=''
   }
   const point=()=>[P.X,host.hero().position.y,P.Y]
+  // 本機與遠端共用同一隻怪的倒數，施放者收刀不會移除仍有效的記號。
+  let armor
   function contact(m, grade, id, rear=false) {
     if(rear && live?.id==='twBack'){fx.backHit(live,m);grade|=4}
     if(flying && bows[flying.id]){
       const {hit,batch}=flying, i=flying.id==='bowRain'?flying.i-1:hit.i
-      shotFX.get(flying)?.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
+      shotFX.get(flying)?.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:staffSlow.elite(m),...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
       if(batch?.rows && m.net && batch.rows.length<16){
         const {time,S}=batch.c
         const when=time.at+(S.delay||0)+(flying.d||0)/(S.shape.speed||1)+(i||0)*time.gap
@@ -342,12 +347,30 @@ export function createCaster(host, data) {
     const Q = CB.cast, c = Q.r20
     if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
     R.stepCast(c, dt, W); if(c.id==='gsSky')Q.t=c.t; advanceShots(0); Q.t = c.t; if (!c.over) host.hold(Q.S.clip,bows[c.id]?bowTime(c):Math.max(c.entry||0,R.clipTime(c)),c.fade||READY[c.id].fade)
+    if(c.id==='twWhirl'){
+      // 動作檔原地轉四圈，升降走既有的角色高度（連線封包也帶 CB.hop）。
+      const [up,down]=c.S.air, u=(R.clipTime(c)-up)/(down-up)
+      CB.hop=R.flying(c) ? 3.6*u*(1-u) : 0
+    }
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }
   // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
+    if(host.grade()>=3&&layers.sunderMarks&&typeof document!=='undefined'){
+      for(const m of host.mobs?.()??host.enemies()){
+        if(!m?.cb?.skillFx?.on.sunder)continue
+        const left=staffSlow.left(m.cb)
+        if(left>0){
+          armor??=layers.sunderMarks(T,host.scene,host.camera,host.stamp)
+          armor.hit(m,left,0)
+        }
+      }
+    }
+    if(armor&&(host.grade()<3||!armor.update(0,staffSlow.left))){armor.dispose();armor=null}
+    if(grade!==host.grade()){fx.clearSunder?.();fx.clearWhirl?.()}
+    if(live?.id==='twWhirl' && (CB.cast?.r20!==live || owner!==host.root()))CB.hop=0
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
     if(rig){
       const c=currentBow
@@ -379,6 +402,8 @@ export function createCaster(host, data) {
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
+    if(live?.id==='twSunder' && (!gear[0]?.parent || !gear[1]?.parent))fx.clearSunder?.()
+    if(live?.id==='twWhirl' && (!gear[0]?.parent || !gear[1]?.parent))fx.clearWhirl?.()
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
@@ -396,7 +421,7 @@ export function createCaster(host, data) {
     }
     return true
   }
-  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
+  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
@@ -585,6 +610,8 @@ export function receiver(host, data, now = () => performance.now()) {
       },
       draw(dt) {
         if (!started || cut) return
+        if(id==='twSunder' && pool.tier!==host.grade())fx.clearSunder?.()
+        if(id==='twWhirl' && pool.tier!==host.grade())fx.clearWhirl?.()
         const held = []
         for (let i = 0; i < blades.length; i++) {
           const o = r.root.getObjectByName(G.gear[i])

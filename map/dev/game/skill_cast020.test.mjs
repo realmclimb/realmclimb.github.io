@@ -12,6 +12,8 @@ const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachCleave(data,JSON.parse(readFileSync(new URL('../../c/gs_cleave.json',import.meta.url))))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/gs_sky.json',import.meta.url))),'GS_SKY')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_whirl.json',import.meta.url))),'TW_WHIRL')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_sunder.json',import.meta.url))),'TW_SUNDER')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.meta.url))),'TW_BACK')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
@@ -80,6 +82,18 @@ test('交叉斬：第一刀右手、第二刀左手，命中格刀都掃過正�
 })
 // 正式掛點上的刀尖（角色座標）：握點、握向、刀身彎度都照武器資料。看手的朝向會差好幾度
 const tipOf = (id, sex, i, f) => { const g = tracks[R.NEW[id].wp + sex], q = g.grip[i], h = f[(g.hand[i] === 'L' ? 'Left' : 'Right') + 'Hand']; return new T.Vector3((i ? -1 : 1) * (READY[id].bend || 0), 0, READY[id].tip).applyQuaternion(new T.Quaternion().fromArray(q, 3).normalize()).add(new T.Vector3().fromArray(q)).applyQuaternion(h.q).add(h.p) }
+test('裂甲：雙刀在命中格刺入，接著向兩側撕開',()=>{
+  for(const sex of 'mf'){
+    const {frames}=play('TW_SUNDER',sex)
+    const tip=(i,f)=>tipOf('twSunder',sex,i,frames[f])
+    const hit=Math.round(R.NEW.twSunder.at*60)
+    for(const i of [0,1]){
+      assert.ok(tip(i,hit).z>1 && tip(i,hit).z>tip(i,hit-4).z)
+      assert.ok((i?1:-1)*tip(i,hit+6).x>.85)
+    }
+    assert.ok(Math.abs(tip(0,hit).x-tip(1,hit).x)<.3)
+  }
+})
 test('交叉斬：兩把刀的刀尖過正前方的時刻，和各自的命中差不到半格', () => {
   for (const sex of 'mf') { const { frames } = play('TW_CROSS', sex); timesOf('twCross').hits.forEach((t, i) => { const x = frames.map((f) => tipOf('twCross', sex, i, f)).map((p) => [(i ? -1 : 1) * p.x, p.z]), n = Math.round(t * 60), k = [n - 1, n, n + 1].find((k) => x[k][0] < 0 && x[k + 1][0] >= 0 && x[k][1] > 0); assert.ok(k !== undefined, `${sex} 第 ${i} 刀`); const at = k - x[k][0] / (x[k + 1][0] - x[k][0]); assert.ok(Math.abs(at - t * 60) < 0.5, `${sex} 第 ${i} 刀第 ${at.toFixed(2)} 格，命中在 ${(t * 60).toFixed(2)}`) }) }
 })
@@ -113,7 +127,7 @@ function world(hand = 'gs', extra = {}) {
 }
 const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }
 test('施放：扣魔、進冷卻，命中時刻與傷害照資料表，收招交還操作', () => {
-  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['twFlurry', 'tw'], ['gsSweep', 'gs']]) {
+  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['twFlurry', 'tw'], ['twSunder','tw'], ['twWhirl','tw'], ['gsSweep', 'gs']]) {
     const w = world(hand), S = R.NEW[id]; assert.equal(w.C.cast(id), true); assert.equal(w.CB.mp, 100 - S.mp); assert.equal(w.CB.skCd[id], S.cd); run(w, 1.2)
     const hits = w.log.filter((x) => x[0] === 'hit'); assert.deepEqual(hits.map((x) => x[3]), timesOf(id).hits.map((_, i) => i)); hits.forEach((h, i) => { assert.ok(h[1] - timesOf(id).hits[i] >= -1e-3 && h[1] - timesOf(id).hits[i] <= 1 / 60 + 1e-3); assert.equal(h[2], +(S.x * R.UNIT).toFixed(2)) })
     assert.equal(w.CB.cast, null); assert.equal(w.log.at(-1)[0], 'done')
@@ -1334,7 +1348,7 @@ test('鐵壁迎擊特效接點｜格擋不重複、遠端早到、解除與反�
 
 test('鐵壁迎擊｜正式受擊入口，兩獸同格、重送、背後與窗口截止',async()=>{
   const {attachGuard}=await import('./skill_cast020.mjs')
-  const body=file=>readFileSync(new URL(file,import.meta.url),'utf8').match(/function hurtHero\(raw,m,heavy\)[\s\S]*?return res\}/)[0]
+  const body=file=>readFileSync(new URL(file,import.meta.url),'utf8').match(/function hurtHero\(raw,m,heavy,move\)[\s\S]*?return res\}/)[0]
   const src=body('../combat/combat.js')
   assert.equal(src,body('../../index.html'))
   const make=Function('window','CB','P','hero','THREE',`
@@ -1399,4 +1413,120 @@ test('遠端快射第二箭才入鏡，未搭過第一箭也能卸載', async()=
   assert.equal(scene.children.length,0)
   assert.ok(disposed>0)
   assert.equal(rig.live,false)
+})
+
+test('裂甲：命中刷新五秒，延遲回報不延長，死亡、換代與模型替換清掉記號', async()=>{
+  const {sunderMarks}=await import('../render/fx_tw_sunder.mjs')
+  const scene=new T.Scene(),m={g:new T.Group(),net:{gen:1},cb:{hp:10}}
+  const marks=sunderMarks({...T,TextureLoader:class {load(){return new T.Texture()}}},scene)
+  const dur=R.NEW.twSunder.sunder.dur
+  marks.hit(m,dur,0)
+  assert.equal(marks.update(4.9),1)
+  marks.hit(m,dur,0)
+  assert.equal(marks.update(4),1)
+  marks.hit(m,dur,4.5)
+  assert.equal(marks.update(1),0)
+  for(const change of [()=>m.net.gen++,()=>m.g=new T.Group(),()=>m.cb.hp=0]){
+    marks.hit(m,dur,0)
+    assert.equal(marks.update(0),1)
+    change()
+    assert.equal(marks.update(0),0)
+    assert.equal(scene.children[0].visible,false)
+  }
+  marks.dispose()
+  assert.equal(scene.children.length,0)
+})
+
+test('旋刃：五檔沿用同一套四擊時間，升降依動作時間，中斷歸零',()=>{
+  for(const grade of [0,1,2,3,4]){
+    const w=world('tw',{grade:()=>grade})
+    assert.ok(w.C.cast('twWhirl'))
+    run(w,.15)
+    assert.ok(Math.abs(w.CB.hop)<1e-6)
+    run(w,.35)
+    assert.ok(Math.abs(w.CB.hop-.9)<1e-6)
+    run(w,.35)
+    assert.equal(w.CB.hop,0)
+    assert.deepEqual(w.log.filter(x=>x[0]==='hit').map(x=>x[3]),[0,1,2,3])
+    const other=world('tw',{grade:()=>grade})
+    assert.ok(other.C.cast('twWhirl'))
+    run(other,.4)
+    other.CB.cast=null
+    other.C.late()
+    assert.equal(other.CB.hop,0)
+  }
+})
+
+test('旋刃：兩筆各從刀尖起筆，低中高無筆刷，收招、換檔及中斷都能清除',async()=>{
+  const {withWhirl}=await import('../render/fx_tw_whirl.mjs')
+  const engine={...T,TextureLoader:class {load(){return new T.Texture()}}}
+  const base={update(){},interrupt(){},dispose(){},reset(){},live:false}
+  const old=globalThis.document
+  globalThis.document={}
+  try{
+    for(const tier of [0,1,2,3,4]){
+      const scene=new T.Scene(),fx=withWhirl(base,engine,scene,{tier})
+      const blades=[1,-1].map(()=>({root:new T.Vector3(),tip:new T.Vector3()}))
+      for(const hz of [30,60,144])for(const speed of [1,1.35]){
+        const c={id:'twWhirl',t:0,S:R.NEW.twWhirl,time:{k:1/speed}}
+        fx.cue('start',c)
+        for(let i=1;i<hz*.8/speed;i++){
+          c.t=i/hz
+          const a=c.t*speed*36
+          blades.forEach((b,j)=>b.tip.set(Math.cos(a+j*3),1,Math.sin(a+j*3)))
+          fx.update(1/hz,blades)
+          if(tier<3){assert.equal(scene.children.length,0);continue}
+          if(c.t*speed<.22)continue
+          assert.equal(scene.children.length,2)
+          scene.children.forEach(({visible,geometry:g},j)=>{
+            assert.ok(visible && g.drawRange.count<=g.index.count)
+            for(const k of [0,1])assert.ok(new T.Vector3().fromBufferAttribute(g.attributes.position,k).distanceTo(blades[j].tip)<1e-6)
+          })
+        }
+        if(hz===30)fx.interrupt()
+        else if(hz===60)fx.cue('end',c)
+        else fx.clearWhirl()
+        assert.ok(!fx.live&&!scene.children.some(o=>o.visible))
+      }
+      fx.dispose()
+      assert.equal(scene.children.length,0)
+    }
+  }finally{
+    if(old===undefined)delete globalThis.document
+    else globalThis.document=old
+  }
+})
+
+test('旋刃在空中只避開地面攻擊',()=>{
+  const w=world('tw')
+  assert.ok(w.C.cast('twWhirl'))
+  assert.equal(w.C.evades({}),false)
+  run(w,.4)
+  assert.equal(w.C.evades({shape:'arc'}),true)
+  assert.equal(w.C.evades({shape:'leap'}),false)
+  assert.equal(w.C.evades({air:true}),false)
+  run(w,1)
+  assert.equal(w.C.evades({}),false)
+})
+
+test('破盾倒數讀戰鬥狀態，停格、提早回家、死亡都不留下獨立計時',async t=>{
+  const {staffSlow}=await import('./staff_slow.mjs')
+  const {sunderMarks}=await import('../render/fx_tw_sunder.mjs')
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const scene=new T.Scene(),m={g:new T.Group(),cb:{st:'chase',hp:100,armor:25}}
+  const marks=sunderMarks({...T,TextureLoader:class {load(){return new T.Texture()}}},scene)
+  for(const cast of [1,2,3]){
+    staffSlow.hit(m,'twSunder','solo',cast)
+    marks.hit(m,staffSlow.left(m.cb),0)
+    assert.equal(marks.update(20,staffSlow.left),1)
+    now+=4999
+    assert.equal(marks.update(0,staffSlow.left),1)
+    if(cast===1)now++
+    if(cast===2)staffSlow.clear(m.cb)
+    if(cast===3)m.cb.st='dead'
+    assert.equal(marks.update(0,staffSlow.left),0)
+    assert.equal(scene.children[0].visible,false)
+  }
+  marks.dispose()
 })

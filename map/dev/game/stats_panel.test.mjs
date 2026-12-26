@@ -39,9 +39,9 @@ const between = (a, b) => { const i = from(a); return SRC.slice(i, SRC.indexOf(b
 const CODE = [
   line('const at='), between('const M1H={', '\nconst GUARD'), 'const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;', line('const RUN_ST='),
   ...['const v2Def=', 'const v2CritK=', 'const v2CritP=', 'const v2Stun=', 'const v2Hurt=', 'const v2Dodge=', 'const chNum=', 'const chInt=', 'const CH_V2='].map(line),
-  line('const actCost='),
+  line('const actCost='), line('const canAct='),
   between('const CH_D=', '\n//'),
-  ...['startAttack', 'tryDodge', 'runStamina', 'growStats', 'growLvDeal', 'growLvHurt', 'hitMob', 'skillHit', 'hurtHero', 'chChange', 'chPreview', 'chKey', 'chMain'].map(fn),
+  ...['v2TargetArmor', 'startAttack', 'tryDodge', 'runStamina', 'growStats', 'growLvDeal', 'growLvHurt', 'hitMob', 'skillHit', 'hurtHero', 'chChange', 'chPreview', 'chKey', 'chMain'].map(fn),
 ].join('\n')
 
 // 畫面、音效物件：取什麼、呼叫什麼都回自己（沒列在 env 的名稱會直接報錯，不會悄悄略過）
@@ -72,11 +72,11 @@ function page({ lv, st }, gear = gearOf(GEARS.沒有裝備), wear = NONE, sk = [
   const eff = Object.fromEntries(Object.keys(GROW.st).map(k => [k, GROW.st[k] + wear[k]]))
   const D = V.derive(eff, lv, GROW.st)
   const X = anything()
-  const CB = { st: 1e6, hp: 1e6, mp: 0, stats: { hits: 0, broken: 0, blocked: 0 }, counter: 0, hs: 0, shake: 0, engagedT: 0, stDelay: 0, dodgeI: 0, iframe: 0, buff: null, cast: null, kx: 0, ky: 0, move: 0, lock: null }
+  const CB = { stun:0, st: 1e6, hp: 1e6, mp: 0, stats: { hits: 0, broken: 0, blocked: 0 }, counter: 0, hs: 0, shake: 0, engagedT: 0, stDelay: 0, dodgeI: 0, iframe: 0, buff: null, cast: null, kx: 0, ky: 0, move: 0, lock: null }
   const env = {
     GEAR: gear, GROW, D, CB, SV2: V, SEN: null, wearBonus: wear, P: { X: 0, Y: 0, y: 0, head: 0 }, SK: { cleave: { name: '重斬', cd: 6, dmg: 54 }, blade: { name: '飛刃', cd: 6, dmg: 27 }, fire: { name: '火球術', cd: 6, dmg: 40 }, quake: { name: '震地踏', cd: 9, dmg: 46 } },
     THREE: X, hero: X, camera: X, window: {}, skillFX: null, contactFX: null, _hp: X, AI: { big: .2 }, FEEL: X, GUARD: { arc: 1 }, HOT: {}, DRINK: { u: 0 }, heroActs: {}, HCLIP: {},
-    dmgNum: (p, t) => nums.push(t), mobDef: () => 1, tiered: S => S, tierOf: () => 0, canAct: () => true, moveDir: () => CB.move, lockOk: v => !!v, aimAt: () => 0, pickTarget: () => null, tgSurf: () => 1, bodyR: () => .5,
+    dmgNum: (p, t) => nums.push(t), mobDef: () => 1, tiered: S => S, tierOf: () => 0, moveDir: () => CB.move, lockOk: v => !!v, aimAt: () => 0, pickTarget: () => null, tgSurf: () => 1, bodyR: () => .5,
     ang: a => a, CL: (v, a, b) => Math.min(b, Math.max(a, v)), hitPoint: () => X, v2Poise: () => true, FX: X,
     ...Object.fromEntries(['headPos', 'startSkillFX', 'sfx', 'hHold', 'hPlay', 'cancelBlade', 'toast', 'markPlate', 'impact', 'burst', 'flash', 'ringFx', 'mobDie', 'mobStagger', 'camKick', 'drinkStop', 'enchVisual', 'heroOuch', 'vignette', 'showMove', 'cbLog'].map(k => [k, () => X])),
     RCA: null, E: () => X, dust: () => {}, townBlock: () => false,   // 城牆擋不擋另有 leash.test.mjs
@@ -218,4 +218,42 @@ test('出招與閃避的體力照原本的乘法順序扣：連續閃避次數�
   let differs = 0
   for (let i = 100; i < 160; i++) for (const c of [16, 20, 24, 30]) if (c * (i / 100) * .9 !== c * (i / 100 * .9)) differs++
   assert.ok(differs > 0)
+})
+
+test('正式 skillHit：破甲、單擊穿防、角色穿防相乘，格擋蓄傷不乘裝備，魔法同享破甲',async t=>{
+  const {staffSlow}=await import('./staff_slow.mjs')
+  const R=await import('./skill_rules.mjs')
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.__cast20})
+  const p=page({lv:10,st:{str:40,int:40,acc:25}},gearOf(GEARS['赤銅滿階＋鹿角飾＋披肩']))
+  const {D,gear}=p
+  assert.ok(gear.dmg>1&&D.v2.armorPen>0)
+  for(const id of ['gsGuard','gsSever','bowPierce','iceSpear']){
+    const S=R.NEW[id],kind=S.kind==='magic'?'missile':S.kind==='ranged'?'blade':'cleave'
+    for(const tier of [1,2,3])for(const debuff of [false,true])for(const crit of [false,true]){
+      const m=p.mob(),c=m.cb
+      c.armor=80
+      if(debuff)staffSlow.hit(m,'twSunder','ally',1)
+      const raw=S.x*R.UNIT*R.tierK(tier)
+      const guardAdd=S.guard?.cap[tier]||0
+      const armor=(debuff?40:80)*(1-(S.ignore||0))
+      const expected=(raw*V.skillPower(kind,D,p.eff.end)*gear.dmg+guardAdd)*V.dealRatio({armor},D.v2,S.kind)
+      const hp=c.hp
+      p.rnd(.999,()=>p.skillHit(m,raw,{kind,critSure:crit,guardAdd,ignore:S.ignore}))
+      assert.equal(hp-c.hp,Math.round(expected*(crit?D.v2.critDmg:1)),id+' '+tier)
+      assert.equal(c.armor,80)
+    }
+  }
+})
+
+test('只有可取消的招式才准翻滾，體力不足不能吞掉後段',async()=>{
+  const {NEW}=await import('./skill_rules.mjs')
+  for(const [id,st,ok] of [['twFlurry',100,true],['twFlurry',0,false],['twWhirl',100,false]]){
+    const p=page({lv:10,st:{}})
+    const cast={id,r20:{S:NEW[id]}}
+    Object.assign(p.CB,{cast,st,move:0})
+    p.tryDodge()
+    assert.equal(p.CB.cast,ok?null:cast)
+    assert.equal(p.CB.dodge?.kind,ok?'roll':undefined)
+  }
 })

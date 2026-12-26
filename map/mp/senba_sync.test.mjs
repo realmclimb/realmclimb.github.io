@@ -63,6 +63,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
     }
     const log = []
     const ctx = {
+      __cast20:globalThis.__cast20,
       Math: Object.assign(Object.create(Math), { random: () => .99 }),
       AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
       impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, hopCheck: nop, noteWhiff: nop, outOfBush: nop, goodMove: (m, k) => k, bodyFix: nop, CAPS: {},
@@ -941,4 +942,129 @@ test('冰槍經正式 skillHit 入帳，原主控立即離開仍帶減速，舊�
   const m=b.MOBS[0], row=staffSlow.pack(m)
   m.net.respawn();staffSlow.adopt(m,row)
   assert.equal(staffSlow.speed(m),1)
+})
+
+function enableStatus(t){
+  globalThis.RC_SK020=true
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.RC_SK020;delete globalThis.__cast20})
+}
+test('裂甲：兩端正式命中共用減防，後續物理段逐次重算，交接不重開五秒',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  for(const p of [a,b])p.MOBS[0].cb.armor=25
+  const m=a.MOBS[0],other=b.MOBS[0]
+  function hit(p,spell){
+    const hp=m.cb.hp
+    p.game.skillHit(p.MOBS[0],100,{kind:'blade',slow:spell&&{id:spell,cast:1}})
+    tick(3)
+    return hp-m.cb.hp
+  }
+  const before=hit(b)
+  assert.equal(hit(b,'twSunder'),before)
+  const after=hit(b)
+  assert.ok(after>before)
+  assert.equal(hit(a),after)
+  assert.equal(hit(a,'twSunder'),after)
+  assert.equal(staffSlow.armor(other.cb),12.5)
+  const row=staffSlow.pack(m)
+  assert.ok(row[3].length>=2)
+  const left=staffSlow.left(other.cb)
+  a.hide(true);tick(6)
+  assert.equal(b.sync.host,'b')
+  staffSlow.adopt(other,row)
+  assert.ok(staffSlow.left(other.cb)<left-.6)
+  tick(42)
+  assert.equal(staffSlow.armor(other.cb),25)
+  assert.equal(staffSlow.left(other.cb),0)
+})
+test('縛影箭：主控確認、傳遞、同代清除不復活，冰系舊格式可單獨讀',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[1000]])
+  const m=a.MOBS[0],q=b.MOBS[0]
+  b.game.skillHit(q,10,{kind:'blade',slow:{id:'bowBind',cast:1}})
+  assert.equal(staffSlow.speed(q),1)
+  tick(3)
+  for(const o of [m,q])assert.equal(staffSlow.speed(o),0)
+  staffSlow.hit(m,'iceSpear','a',7)
+  const row=staffSlow.pack(m),old=staffSlow.legacy(row)
+  assert.deepEqual(old[2].map(r=>r[0]),['iceSpear'])
+  const other={net:{gen:m.net.gen},cb:{}}
+  staffSlow.adopt(other,old)
+  assert.equal(staffSlow.speed(other),.7)
+  staffSlow.adopt(q,row)
+  const saved=q.cb.skillFx
+  for(const bad of [[null],[[3,1,1]],[[{},2,2]]])staffSlow.adopt(q,[row[0],99,row[2],bad,row[4]])
+  assert.equal(q.cb.skillFx,saved)
+  staffSlow.clear(q.cb);staffSlow.adopt(q,row)
+  staffSlow.hit(q,'iceSpear','a',7)
+  assert.equal(staffSlow.speed(q),1)
+  tick(20)
+  assert.equal(staffSlow.speed(m),.7)
+})
+test('定身不鎖轉向、攻擊與冷卻，移動及攻擊位移都停，結束接續原減速',t=>{
+  enableStatus(t)
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const step=Function('cbMob','mobFree',block('function mobPaceStep(', '// 12-14 Codex #4')+';return mobPaceStep')(
+    m=>{m.cb.slowX=m.X;m.cb.slowY=m.Y;m.X+=1;m.Y-=2;m.head++;m.cb.cd--;if(m.cb.st==='strike')m.hits++;return true},()=>true)
+  for(const [sp,boss,dur] of [['boar',false,2],['lynx',false,1],['marsh',true,1],['other',true,2]]){
+    const m={sp,boss,X:0,Y:0,head:0,hits:0,cb:{cd:8}}
+    now=0
+    staffSlow.hit(m,'bowBind','a',1)
+    staffSlow.hit(m,'frostBloom','b',1)
+    for(const st of ['roam','chase','wind','strike']){
+      m.cb.st=st;step(m,.1)
+    }
+    assert.deepEqual([m.X,m.Y,m.head,m.hits,m.cb.cd],[0,0,4,1,4])
+    now=dur*1000-1
+    staffSlow.hit(m,'bowBind','a',1)
+    assert.equal(staffSlow.speed(m),0)
+    now++
+    assert.equal(staffSlow.speed(m),boss&&sp==='other'?1:.5)
+  }
+})
+
+test('b03cff96 舊端能收混合快照，忽略破甲定身，照常顯示冰槍減速與血量',async t=>{
+  enableStatus(t)
+  const opts={cwd:new URL('.',import.meta.url),encoding:'utf8'}
+  const src='b03cff96469527fc4008176682c56312ad55be99:map/'
+  if(spawnSync('git',['--no-lazy-fetch','cat-file','-e',src+'mp/mobsync.mjs'],opts).status!==0)return t.skip('缺 b03cff96')
+  const load=file=>execFileSync('git',['show',src+file],opts)
+  const url=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64')
+  const ice=url(load('dev/game/staff_slow.mjs').replace('./skill_rules.mjs',new URL('../dev/game/skill_rules.mjs',import.meta.url).href))
+  const code=load('mp/mobsync.mjs').replaceAll(/from '(\.\/[^']+)'/g,(_,path)=>"from '"+new URL(path,import.meta.url).href+"'")
+    .replace('globalThis.__cast20?.slow','staffSlow')
+  const {createMobSync:old}=await import(url("import {staffSlow} from '"+ice+"'\n"+code))
+  const {a,b,tick,hp}=pair(t,[[500]],[true,true],old)
+  for(const id of ['twSunder','bowBind','iceSpear'])a.MOBS[0].net.hit(10,1,0,0,1,0,false,0,1,0,0,15,id)
+  a.MOBS[0].cb.hp-=30
+  tick(4)
+  assert.deepEqual(hp(),[[470],[470]])
+  assert.equal(staffSlow.speed(a.MOBS[0]),0)
+  assert.equal(staffSlow.speed(b.MOBS[0]),.7)
+  assert.equal(staffSlow.left(b.MOBS[0].cb),0)
+})
+
+test('隊友裂甲：兩端冰系與千羽單鶴均受益，固定爆裂不變，到期還原',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  for(const p of [a,b])p.MOBS[0].cb.armor=60
+  const crane=()=>[a,b].map(p=>p.game.sw.damage(p.MOBS[0]))
+  const ice=()=>{
+    const hp=a.MOBS[0].cb.hp
+    b.game.skillHit(b.MOBS[0],100,{kind:'missile'})
+    tick(4)
+    return hp-a.MOBS[0].cb.hp
+  }
+  const plain=crane(),base=ice()
+  a.game.skillHit(a.MOBS[0],10,{kind:'cleave',slow:{id:'twSunder',cast:1}})
+  tick(4)
+  const after=crane()
+  assert.ok(after[0]>plain[0]&&after[0]===after[1])
+  assert.ok(ice()>base)
+  assert.equal(V.burstDamage(),80)
+  tick(46)
+  assert.deepEqual(crane(),plain)
+  assert.equal(ice(),base)
 })

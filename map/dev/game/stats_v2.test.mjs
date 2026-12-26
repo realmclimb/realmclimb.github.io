@@ -269,7 +269,7 @@ test('戰鬥掛鉤：掛鉤區以外每個 SV2 用法都先檢查 SV2，原式�
     'CB.dodgeI=G.iframe+v2Dodge();',
     'dmg*v2Hurt(m)*(1-GEAR.dr)',
     'growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1',
-    'growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1',
+    '(dmg*mk*GEAR.dmg+(o.guardAdd||0))*growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id,o.ignore),boost=counter?PERFECT.mul:1',
     'Math.round(power*(crit?v2CritK():1)*boost*war)',
     'crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1))',
     'crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1))',
