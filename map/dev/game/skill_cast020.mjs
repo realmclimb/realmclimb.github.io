@@ -140,7 +140,7 @@ export function createCaster(host, data) {
   const sound = audio ? undefined : (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
   let localOptions
-  const make = (create) => create(T, host.scene, localOptions={ wardInvalid:()=>host.hand()!=='gs'||CB.hp<=0||CB.dead, height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  const make = (create) => create(T, host.scene, localOptions={ wardInvalid:()=>host.hand()!=='gs'||CB.hp<=0||CB.dead, wardSolid:host.wardSolid, height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
@@ -453,7 +453,7 @@ export function receiver(host, data, now = () => performance.now()) {
     if(pool && pool.root===r.root && pool.mix===r.mix && pool.tier===tier)return pool
     pool?.dispose()
     // 新進視野就收到施放時，只掛本招的額外特效。基底和法杖批次仍由每個角色各自持有。
-    const opts={height:host.height,camera:host.camera,light:host.light,night:host.night,body:()=>r.root,tier,who:r.peer}
+    const opts={wardSolid:host.wardSolid,height:host.height,camera:host.camera,light:host.light,night:host.night,body:()=>r.root,tier,who:r.peer}
     let fx=withStaff(original(T,host.scene,opts),T,host.scene,opts)
     function ensure(id){
       return fx=addLayer(fx,T,host.scene,opts,id)

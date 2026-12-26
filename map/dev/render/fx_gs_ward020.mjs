@@ -367,7 +367,33 @@ export function createWard(T,scene,opt){
     }
     last=n
   }
-  function paint(B,s){
+  // 三片展開（含展開過衝）後的半寬 1.24，最前 1.55，兩翼內緣 .62。
+  // 從近往外取樣整個掃掠區，不能只驗盾面，否則會跨過薄圍欄。
+  let fit=null,room=null
+  function clearance(s,sin,cos,depth){
+    const {x,y,z}=s.p
+    if(room && room.x===x && room.z===z && room.y===y && room.yaw===s.yaw && room.depth>=depth)return room
+    const slices=[]
+    for(let i=-10;i<=10;i++){
+      const side=i*.126
+      let top=0,limit=Infinity
+      const rises=[]
+      for(let j=3;j<=Math.ceil(depth*10);j++){
+        const d=j*.1,X=x+sin*d+cos*side,Z=z+cos*d-sin*side
+        const rise=(opt.height?.(X,Z)??y)-y
+        if(rise>.65 || opt.wardSolid(X,y+Math.max(.22,rise+.06),Z) ||
+           opt.wardSolid(X,y+.63,Z)||opt.wardSolid(X,y+1.08,Z)||
+           opt.wardSolid(X,y+1.55,Z)||opt.wardSolid(X,y+1.98,Z)){
+          limit=d-.11;break
+        }
+        top=Math.max(top,rise)
+        rises[j]=top
+      }
+      slices.push({side:Math.abs(side),limit,rises})
+    }
+    return room={x,y,z,yaw:s.yaw,depth,slices}
+  }
+  function paint(B,s,dt=0){
     const t=s.age,c=s.c,now=t<0?c.t:c.time.at+t
     if(t>=(last ? .8 : .32))return false
     const broken=last>0&&t>=0
@@ -386,6 +412,29 @@ export function createWard(T,scene,opt){
       const inner=1.16-.54*sat((side-.22)/.76)
       pivot.position.z=.12+Math.max(push,reach-(counter?inner:.62))
       pivot.position.y=Math.max(-.04,Math.min(.08,(s.root?.y??s.p.y+1)-s.p.y-.98))
+      if(opt.wardSolid){
+        const {slices}=clearance(s,sin,cos,Math.max(1.8,pivot.position.z+1.56))
+        // 縮小時也要避開本格的劍。回到空地時限速長回，不能先放大再試碰撞。
+        const ceiling=fit===null?1:Math.min(1,fit+Math.max(0,dt)*3.6)
+        const front=k=>Math.max(.55-.62*k,.12+Math.max(push*k,reach-(counter?inner:.62)*k))
+        let k=1,lift=0
+        for(;k>=.5;k-=.025){
+          const end=front(k)+1.56*k
+          let blocked=false
+          lift=0
+          for(const row of slices){
+            if(row.side>1.25*k+.065)continue
+            if(row.limit<end){blocked=true;break}
+            lift=Math.max(lift,row.rises[Math.ceil(end*10)]??0)
+          }
+          if(!blocked)break
+        }
+        fit=k<.5?0:Math.min(k,ceiling)
+        pivot.visible=fit>0
+        pivot.scale.setScalar(1.95*fit)
+        pivot.position.z=pivot.visible?front(fit):.12
+        pivot.position.y=Math.max(pivot.position.y,lift>0?lift+.01:-.04,.98*(1-fit)-.04)
+      }
     }else if(broken){
       // 高幀率下可能多取到反砍前劍身已前伸的姿勢。碎塊不可退回盾牆原點。
       pivot.position.z=Math.max(pivot.position.z,.51+1.66*t)
@@ -399,6 +448,11 @@ export function createWard(T,scene,opt){
         m.position.x*=1+.32*scatter
         m.position.y=Math.max(.055,m.position.y+(m.position.y-.52)*.46*scatter)
         m.scale.multiplyScalar(1-.37*scatter-.24*sat((t-.12)/.55))
+        if(room){
+          const x=m.position.x*pivot.scale.x,d=pivot.position.z+m.position.z*pivot.scale.z
+          const row=room.slices[Math.round(x/.126)+10]
+          if(row && row.limit<d+.24)m.visible=false
+        }
       }
     }else if(fade>0)sample(wall,close?kit.close:kit.open,close?close*.1:now)
     u.phase.value=now*1.17;u.hit.value=Math.min(4,last);u.broken.value=+broken
@@ -415,7 +469,8 @@ export function createWard(T,scene,opt){
       if(!q){m.visible=false;continue}
       const v=sat((now-q.t)/.24),k=(1-v*v)*fade
       layer(m,now,k,v)
-      m.position.set(q.x,q.y,1.34-.29*q.x*q.x+pivot.position.z)
+      const size=pivot.visible?(fit??1):.4
+      m.position.set(q.x*size,pivot.visible?q.y*size+pivot.position.y:q.y,(1.34-.29*q.x*q.x)*size+pivot.position.z)
       m.scale.setScalar(.38+.84*Math.sqrt(v))
       m.rotation.z=i*1.61+.31*v
       peak=Math.max(peak,k)
@@ -427,6 +482,8 @@ export function createWard(T,scene,opt){
   }
   function hide(){
     last=notified=marks.length=0
+    room=fit=null
+    pivot.visible=true;pivot.scale.setScalar(1.95)
     pivot.position.set(0,0,0)
     group.visible=false
   }
