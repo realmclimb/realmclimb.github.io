@@ -5,14 +5,14 @@ import {NOISE,groundV,rayV} from './fx_gs_sky020.mjs'
 const sat=x=>Math.min(1,Math.max(0,x)),ease=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)}
 let kit,wait
 export const senbaKit=T=>{
-  if(!wait)wait=fetch(new URL('./senba_model.bin?v=1',import.meta.url)).then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(buf=>{
+  if(!wait)wait=fetch(new URL('./senba_model.bin?v=5a382b70a9',import.meta.url)).then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(buf=>{
     const n=new DataView(buf).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n))),at=4+n,cut=(A,[o,k])=>new A(buf.slice(at+o,at+o+k*A.BYTES_PER_ELEMENT)),sets={}
     for(const [name,q] of Object.entries(head.sets)){
       const p=cut(Int16Array,q.p),d=new Float32Array(q.n*q.frames*4);for(let i=0,j=0;i<p.length;i+=3,j+=4){d[j]=p[i]/32767*q.s+q.c[0];d[j+1]=p[i+1]/32767*q.s+q.c[1];d[j+2]=p[i+2]/32767*q.s+q.c[2];d[j+3]=1}
       const tex=new T.DataTexture(d,q.n,q.frames,T.RGBAFormat,T.FloatType);tex.minFilter=tex.magFilter=T.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true
       sets[name]={tex,n:q.n,frames:q.frames,clips:q.clips,uv:cut(Uint16Array,q.u),index:cut(Uint16Array,q.i)}
     }
-    const map=new T.TextureLoader().load(new URL('./senba_paper.webp?v=1',import.meta.url).href);map.flipY=false;map.anisotropy=8
+    const map=new T.TextureLoader().load(new URL('./senba_paper.webp?v=244c61bf46',import.meta.url).href);map.flipY=false;map.anisotropy=8
     kit={sets,map}
   }).catch(e=>{console.warn('千羽模型沒載到，改用舊畫法',e)})
   return kit

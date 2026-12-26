@@ -109,10 +109,11 @@ test('鎖腳把承重點移回上坡時，補回那一段的高度差',async()=>
 
 test('倒柱只踩劇情外形，軟碰撞不接落腳，模型仍檢查身體外圈',()=>{
  const list=[],box={x:80,y:80,c:1,s:0,hl:1,hw:1,top:.5}
- const code=part('function blocked(','function walkNear(')+
+ const code=part('function solidHit(','function walkNear(')+
    part('function stuckPen(','function deckCeiling(')+
    ';({blocked,stuckPen,heroFloor,landingFloor})'
  const {blocked,stuckPen,heroFloor,landingFloor}=runInNewContext(code,{
+   edgeEm:()=>0,pinHit:()=>0,inRock:()=>false,MCOFF:[],onStair:()=>false,
    WALKERS:[],P:{vy:0},CELL:8,COLS:new Map([[10010,list]]),PR:.35,STEP:.6,
    gridH:()=>0,walkTop:()=>0,__act2:{floor:()=>.2},
    mcolBlocks:()=>false,bodyRing:()=>[[.3,0]],ringHit:(_c,_x,_y,_z,dx)=>dx===.3

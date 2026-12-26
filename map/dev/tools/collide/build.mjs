@@ -17,8 +17,10 @@ export const SITES = {
   CLF: { box: [262, 820, 520, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
   CLG: { box: [512, 820, 770, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true, tol: .13 }, plug: 1 },
 }
-// 谷口崖腳換過形狀（12-24），只重做這一塊；keep 範圍裡 VAL 的舊盒子一起清掉
-SITES.VALF = { box: [824, 962, 878, 1025], keep: [836, 973, 866, 1014], key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), opt: { slab: true, tol: .13 }, plug: 1 }
+// 只重做一塊：keep 範圍裡崖壁各表（VAL、CL 開頭）的舊盒子一起清掉。VALF 是谷口到葛雷高地的山路（12-26 順成緩坡、換過岩塊），CLR 是惠斯崖攀繩點（12-26 補滿、繩後壓平）
+SITES.CLR = { box: [422, 880, 488, 936], keep: [434, 894, 476, 922], key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), opt: { slab: true, tol: .13 }, plug: 1 }
+const CLIFFS = /^(VAL|CL[A-G])$/
+SITES.VALF = { box: [756, 922, 888, 1032], keep: [768, 934, 872, 1020], key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), opt: { slab: true, tol: .13 }, plug: 1 }
 const inKeep = (S, q) => q.x > S.keep[0] && q.x < S.keep[2] && q.y > S.keep[1] && q.y < S.keep[3]
 // 岩殼後面的空洞，放在崖面盒子之後做；四塊分開量才不會吃光記憶體
 for (const [n, b] of Object.entries({ CLA: [262, 820, 520, 975], CLB: [520, 820, 765, 975], CLC: [765, 900, 940, 1099], CLD: [940, 900, 1092, 1099] })) SITES[n] = { box: b, key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), hollow: 1, ray: n < 'CLC' }   // 界門谷兩側都是岩壁，看下坡方向會把對面的牆當成殼，封住山徑
@@ -41,7 +43,7 @@ export const inside = (nodes, [x0, y0, x1, y1], skip = () => false) => { const o
 // 產生一件：回傳碰撞盒，並已放進 w 的碰撞格
 export async function make(w, name, all) {
   const S = SITES[name], B = S.box
-  without(w, c => c.site === name || S.keep && /^(VAL|CLC)$/.test(c.site) && inKeep(S, c))
+  without(w, c => c.site === name || S.keep && CLIFFS.test(c.site) && inKeep(S, c))
   if (S.keep) { const a = inside(all, B), seeds = []; for (let i = 0; i < a.length; i += 4) seeds.push([a[i], a[i + 1], a[i + 2], a[i + 3] & 1]); all = reach(w, { seeds, box: B }) }
   if (S.hollow) {
     const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup), list = [], a = inside(all, B), seeds = []
@@ -94,7 +96,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   for (const n of names) { const t = Date.now(), r = await make(w, n, all); made[n] = pack(r.list); console.log(n, r.soup.n + ' 面', r.list.length + ' 盒', ((Date.now() - t) / 1000).toFixed(0) + ' 秒') }
   if (!process.argv.includes('--dry')) {
     const f = path.join(MAP, 'index.html'), html = readFileSync(f, 'utf8'), T = Object.assign(readTable(html), made)
-    if (made.VALF) { const S = SITES.VALF, o = T.VAL; T.VAL = []; for (let i = 0; i < o.length; i += 7) if (!inKeep(S, { x: o[i] / 100, y: o[i + 1] / 100 })) T.VAL.push(...o.slice(i, i + 7)) }
+    for (const n of names) if (SITES[n].keep) for (const k in T) if (CLIFFS.test(k)) { const o = T[k]; T[k] = []; for (let i = 0; i < o.length; i += 7) if (!inKeep(SITES[n], { x: o[i] / 100, y: o[i + 1] / 100 })) T[k].push(...o.slice(i, i + 7)) }
     writeFileSync(f, html.split('\n').map(l => l.startsWith(HEAD) ? HEAD + JSON.stringify(T) + ';' : l).join('\n'))
   }
   process.exit()

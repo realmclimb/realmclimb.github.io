@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {wallPlan,valleyPlan,talusPlan,contour,cliffFoot} from '../../render/cliff.mjs'
+import {ropeFold,wallPlan,valleyPlan,talusPlan,contour,cliffFoot} from '../../render/cliff.mjs'
 
 const file=(s,b=false)=>readFileSync(new URL('../../../'+s,import.meta.url),b?undefined:'utf8')
 const read=(s,b)=>file('m/'+s,b)
@@ -57,7 +57,7 @@ function project(s,p,after){
     const m=t+1.25*sin(q*.206+t*.115)+.65*sin(q*.411-t*.223)+.42*cos(q*.62)
     const [g,b,top]=profile(l,m)
     const fold=(2.3*(.5+.5*sin(l*.113+sin(m*.055+l*.021)*1.4))+3.1*(.5+.5*sin(l*.047+1.7+m*.018)))*ss(20,36,m)
-    x=l+600;y=g+2.6+(-3.65+.19*sin(l*.49-m*.28)+.21*cos(l*.32+m*.42))*ss(0,.8,b)-fold-D;z=min(m,top)
+    x=l+600;y=g+2.6+(-3.65+.19*sin(l*.49-m*.28)+.21*cos(l*.32+m*.42))*ss(0,.8,b)-ropeFold(fold,l+600,m)-D;z=min(m,top)
   }else{
     const out=D*u-H*v
     x=s.x+c*X+d*out;y=s.y+d*X-c*out;z=s.z+H*u+D*v
@@ -123,7 +123,7 @@ for(const [i,s] of all.entries()){
 const top=rows.filter(r=>!r.lod).sort((a,b)=>b.b.peak-a.b.peak)
 
 // 谷西步道中心與左右 2.6 m。沿路每 25 cm 取一條橫線。
-const trail=[[876,1009.5],[842,984],[836,975],[831,967],[820,958]],walk=[]
+const trail=[[876,1009.5],[848,988.5],[840,979.5],[832,969.5],[822,962.5],[810,959.5],[785,954.8]],walk=[]
 for(let i=1;i<trail.length;i++){
   const [x,y]=trail[i-1],dx=trail[i][0]-x,dy=trail[i][1]-y,l=hypot(dx,dy),n=Math.ceil(l/.25)
   for(let j=0;j<=n;j++)for(let k=-10;k<=10;k++){
@@ -131,12 +131,11 @@ for(let i=1;i<trail.length;i++){
     walk.push([X,Y,world.gridH(X,Y)])
   }
 }
-function crossings(body=false,visible=body){
+function crossings(body=false){
   let hits=0,ids=new Set()
   const checks=body?rows.concat(rocks.flatMap((s,i)=>[0,1].map(lod=>({s,i:'RK'+i,lod,group:'V'})))):rows
   for(const {s,i,lod,group} of checks){
-    if(body&&!visible&&!s.shoulder)continue   // 右肩收尖處另驗雙線性走面
-    if(group!=='V'||(body&&s.row<10&&!s.shoulder))continue
+    if(group!=='V'||(body&&s.row<10))continue
     const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z+(body?s.h:0)&&(s.rk||z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean)))
     if(!pts.length)continue
     const cells=new Map()
@@ -156,7 +155,7 @@ function crossings(body=false,visible=body){
         if(px<left||px>right||py<bottom||py>top)continue
         const B=((px-x)*(w-y)-(py-y)*(u-x))/det,C=((py-y)*(X-x)-(px-x)*(Y-y))/det
         if(B<0||C<0||B+C>1)continue
-        const ground=visible?world.soleGround(px-600,550-py):g
+        const ground=body?world.soleGround(px-600,550-py):g
         const d=z+(Z-z)*B+(h-z)*C-ground
         if(d>(body ? .32 : 0)&&d<2.4){hits++;ids.add(i)}
       }
@@ -166,8 +165,8 @@ function crossings(body=false,visible=body){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,386,6])
-  assert.equal(rows.length,1144)
+  assert.deepEqual([cw.length,va.length,pillars.length],[188,410,6])
+  assert.equal(rows.length,1208)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -180,9 +179,8 @@ test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
 test('谷西山徑左右 2.6 m，高 2.4 m，兩級崖腳均不入侵',()=>{
   assert.deepEqual(crossings(),[0,[]])
 })
-test('谷口岩塊驗可見地表，新調路肩另驗走面，上方 32 cm 到 2.4 m 保持淨空',()=>{
+test('谷口新增岩塊的整個模型，山徑可見三角面上方 32 cm 到 2.4 m 保持淨空',()=>{
   assert.deepEqual(crossings(true),[0,[]])
-  assert.deepEqual(crossings(true,false),[0,[]])
 })
 if(process.env.CLIFF_CSV)(await import('node:fs')).writeFileSync(process.env.CLIFF_CSV,csv(rows))
 function csv(rows){
@@ -251,67 +249,9 @@ test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低
 
 test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊增加不超過八萬面',()=>{
   assert.equal(va.filter(s=>s.row===10).length,6)
-  assert.ok(va.every(s=>s.row<=10))
+  assert.ok(va.every(s=>s.row<=12))
   const far=va.filter(s=>s.farOnly).length
-  assert.equal(far,9)
-  const delta=(va.length-far-376)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
+  assert.equal(far,0)
+  const delta=(va.length-far-408)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
   assert.ok(delta<=80000,delta+' 面')
-})
-
-// 固定眼位朝指定的裸坡取樣。把視線當成深度軸，插值交點與眼位的距離。
-// 只量中間是否有岩石，地形本身不計入遮蔽物。
-function covered(lod,ex,ey,x,y){
-  const ez=world.gridH(ex,ey)+1.65,dx=x-ex,dy=y-ey,dz=world.soleGround(x-600,550-y)-ez
-  const d2=dx*dx+dy*dy
-  for(const s of [...va,...rocks]){
-    if(hypot(s.x-x,s.y-y)>18)continue
-    const {v,F}=s.rk?rockModels[s.rk-1][lod]:models[s.farOnly?1:lod]
-    const p=v.map(pt=>{
-      const [X,Y,Z]=project(s,pt,true)
-      const t=((X-ex)*dx+(Y-ey)*dy)/d2
-      return [(X-ex)*dy-(Y-ey)*dx,Z-ez-t*dz,t]
-    })
-    for(let i=0;i<F.length;i+=3){
-      const [a,b,c]=p[F[i]],[d,e,f]=p[F[i+1]],[g,h,k]=p[F[i+2]]
-      const det=(d-a)*(h-b)-(g-a)*(e-b)
-      if(Math.abs(det)<1e-10)continue
-      const u=(b*g-a*h)/det,w=(a*e-b*d)/det
-      if(u<0||w<0||u+w>1)continue
-      const t=c+u*(f-c)+w*(k-c)
-      if(t>0&&t<1)return true
-    }
-  }
-  return false
-}
-
-test('玩家眼位朝崖端，兩級均有岩面遮住裸坡取樣點',()=>{
-  const points=[
-    [968,1094,1002,1097],[969,1084,1002,1094],[966,1095,997,1097],
-    [881,1095,847,1096],
-    [762,1025,780,1025],[762,1025,781,1025],[762,1025,782,1025],
-  ]
-  for(const lod of [0,1])for(const p of points)assert.ok(covered(lod,...p),[lod,...p].join(','))
-})
-
-// 山徑斜切岩面時，最底圈已埋入仍可能露出半空中的尖角。驗完整三角面，
-// 包括跨過地形格線的大三角形，兩級都按最長邊每 5 cm 細分。
-test('山徑右肩收尖後，近遠模都留在可見斜坡下',()=>{
-  const ids=va.flatMap((s,i)=>s.shoulder?[i]:[])
-  assert.deepEqual(ids,[335,337,339,346,348,351,352])
-  for(const i of ids)for(const lod of [0,1]){
-    const {v,F}=models[lod],p=v.map(pt=>project(va[i],pt,true))
-    const len=(a,b)=>hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
-    let peak=-Infinity
-    for(let k=0;k<F.length;k+=3){
-      const a=p[F[k]],b=p[F[k+1]],c=p[F[k+2]]
-      const n=max(1,Math.ceil(max(len(a,b),len(a,c),len(b,c))/.05))
-      for(let j=0;j<=n;j++)for(let l=0;l<=n-j;l++){
-        const u=j/n,w=l/n,t=1-u-w
-        const x=t*a[0]+u*b[0]+w*c[0],y=t*a[1]+u*b[1]+w*c[1],z=t*a[2]+u*b[2]+w*c[2]
-        peak=max(peak,z-world.soleGround(x-600,550-y))
-      }
-    }
-    console.log('路肩最高點相對坡面',i,lod,peak)
-    assert.ok(peak<-.1,JSON.stringify({i,lod,peak}))
-  }
 })

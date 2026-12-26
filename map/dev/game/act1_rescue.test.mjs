@@ -343,7 +343,7 @@ test('躺平的斷木踩得上去：從哪個方向走都不卡、不陷進木�
   const src = cut('function heroFloor(', '\n// ') + '\n' + cut('function tryMove(', '\n// ')
   const no = () => false, G0 = ground(SITE.x, SITE.y)
   const game = (c) => {
-    const P = Object.assign(c.P, { swim: false, onG: true, vy: 0 }), low = (x, y, a, b) => b, env = { P, window: {}, globalThis: { __rescue: c.R }, COLS: new Map(), CELL: 8, PR: 0.35, STEP: 0.6, BODY: 1.55, CLEAR: 1.7, MAXRISE: 1, SW_D: 1.078, gridH: ground, walkTop: ground, waterAt: () => -9, landingFloor: (x, y, f, g) => g, treeBlocked: no, blocked: no, deckCeiling: () => 1e9, stuckPen: () => 0, mobBlockHero: no }
+    const P = Object.assign(c.P, { swim: false, onG: true, vy: 0 }), low = (x, y, a, b) => b, env = { P, window: {}, globalThis: { __rescue: c.R }, COLS: new Map(), CELL: 8, PR: 0.35, STEP: 0.6, BODY: 1.55, CLEAR: 1.7, MAXRISE: 1, SW_D: 1.078, gridH: ground, walkTop: ground, waterAt: () => -9, landingFloor: (x, y, f, g) => g, solidHit: no, treeBlocked: no, blocked: no, deckCeiling: () => 1e9, stuckPen: () => 0, mobBlockHero: no }
     void low
     const f = Function(...Object.keys(env), src + ';return{heroFloor,tryMove}')(...Object.values(env))
     return { ...f, P, go(a, b) { if (!f.tryMove(P.X + a, P.Y + b)) return false; P.y = f.heroFloor(P.X, P.Y, P.y + 0.05); return true } }

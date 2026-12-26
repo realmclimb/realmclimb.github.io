@@ -1,6 +1,6 @@
 // 碰撞量測的共用底：載入正式擺放程式，收集玩家看得到的實體三角面（地圖座標），查「角色腳上某段高度內，最近的三角面有多遠」。
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
 import { loadWorld } from '../../test/audit/world.mjs'
 
@@ -12,10 +12,10 @@ export const MODELS = process.env.MODELS || path.join(MAP, 'm')
 export async function open({ map = MAP, models = MODELS } = {}) {
   process.on('unhandledRejection', () => {})   // 離線不載入的模組
   const w = await loadWorld({ map, models })
-  w.lib = await import(path.join(map, 'dev/render/cliff.mjs'))
+  w.lib = await import(pathToFileURL(path.join(map, 'dev/render/cliff.mjs')).href)
   w.models = models
   w.plans = await w.cliffPlans(w.lib)
-  const base = await import(path.join(map, 'dev/render/bridge_base.mjs'))
+  const base = await import(pathToFileURL(path.join(map, 'dev/render/bridge_base.mjs')).href)
   w.base = { ...base, bump: base.relief(new Uint8Array(readFileSync(path.join(map, 'dev/render/bridge_stone.bin'))), 256, 130) }
   w.bridgeBars(base)
   return w
@@ -154,7 +154,8 @@ async function cliffs(w, mesh) {
       const ground = -300 - (f[0] * 256 + f[1]) * (255 / 512)
       let inset = mix(2.6, -1.05 + .19 * Math.sin(qx * .49 - qy * .28) + .21 * Math.cos(qx * .32 + qy * .42), ss(0, .8, f[2]))
       const rise = ss(20, 36, qy), wa = qx * .113 + Math.sin(qy * .055 + qx * .021) * 1.4, wb = qx * .047 + 1.7 + qy * .018
-      inset -= (2.3 * (.5 + .5 * Math.sin(wa)) + 3.1 * (.5 + .5 * Math.sin(wb))) * rise
+      const fold = (2.3 * (.5 + .5 * Math.sin(wa)) + 3.1 * (.5 + .5 * Math.sin(wb))) * rise
+      inset -= w.lib.ropeFold ? w.lib.ropeFold(fold, qx + 600, qy) : fold
       p.z += ground - inset - (550 - s.y)
       foot(s, p, M, lx, ly)
     })
@@ -225,9 +226,10 @@ export class Near {
 // 擋住角色的是哪些碰撞（和 blocked 同一套條件，另外回報是誰）
 export function blockers(w, X, Y, y) {
   const out = [], PR = w.PR, list = w.COLS.get(Math.floor(X / w.CELL) * 1000 + Math.floor(Y / w.CELL)) || []
+  if (w.pinHit?.(X, Y, y) > 0) out.push({ site: '細點', x: X, y: Y, top: 99, circle: 1, r: 0 })
   for (const c of list) {
     if (c.tree) { if (w.treeHit(c, X, Y, y)) out.push(c); continue }
-    if (c.mesh) { if ([[0, 0], ...w.MCOFF].some(([a, b]) => w.mcolBlocks(c, X + a, Y + b, y))) out.push(c); continue }
+    if (c.mesh) { if ([[0, 0], ...(c.pins ? [] : w.MCOFF)].some(([a, b]) => w.mcolBlocks(c, X + a, Y + b, y))) out.push(c); continue }
     if (y >= c.top - .3 || c.bot !== undefined && y + 1.7 < c.bot) continue
     const dx = X - c.x, dy = Y - c.y
     if (c.circle ? Math.hypot(dx, dy) < c.r + PR : Math.abs(dx * c.c + dy * c.s) < c.hl + PR && Math.abs(-dx * c.s + dy * c.c) < c.hw + PR) out.push(c)

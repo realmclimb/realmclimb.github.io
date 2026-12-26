@@ -3,7 +3,7 @@
 let atlas
 export const inkAtlas=T=>{
   if(!atlas){
-    atlas=new T.TextureLoader().load(new URL('./ink020.webp?v=2',import.meta.url).href)
+    atlas=new T.TextureLoader().load(new URL('./ink020.webp?v=5110ec7054',import.meta.url).href)
     atlas.anisotropy=8; atlas.generateMipmaps=true; atlas.premultiplyAlpha=false
   }
   return atlas

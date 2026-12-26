@@ -6,7 +6,7 @@ export const SKY={ring:4.45,long:4.1,back:.75,stand:.50,rise:1.35,end:2.05}
 let kit,wait
 // 模型只下載一次，所有施法者共用；還沒到就先畫舊版
 export const skyKit=T=>{
-  if(!wait)wait=fetch(new URL('./sky020.bin?v=1',import.meta.url)).then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(buf=>{
+  if(!wait)wait=fetch(new URL('./sky020.bin?v=6608969888',import.meta.url)).then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(buf=>{
     const n=new DataView(buf).getUint32(0,true), head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n))), at=4+n
     const cut=(A,[o,k])=>new A(buf.slice(at+o,at+o+k*A.BYTES_PER_ELEMENT)), geo={}
     for(const [name,q] of Object.entries(head.sets)){
@@ -15,7 +15,7 @@ export const skyKit=T=>{
       g.setAttribute('uv',new T.BufferAttribute(cut(Uint16Array,q.u),2,true));g.setAttribute('kind',new T.BufferAttribute(cut(Uint8Array,q.m),1));g.setAttribute('sid',new T.BufferAttribute(cut(Uint8Array,q.s),1))
       g.setIndex(new T.BufferAttribute(cut(Uint16Array,q.i),1));g.userData.scale=q.scale
     }
-    const map=new T.TextureLoader().load(new URL('./sky020.webp?v=1',import.meta.url).href);map.flipY=false;map.encoding=T.sRGBEncoding;map.anisotropy=8
+    const map=new T.TextureLoader().load(new URL('./sky020.webp?v=be38038e3c',import.meta.url).href);map.flipY=false;map.encoding=T.sRGBEncoding;map.anisotropy=8
     kit={geo,map,head,motion:cut(Int16Array,head.motion)}
   }).catch(e=>{console.warn('裂天劍模型沒載到，改用舊畫法',e)})
   return kit

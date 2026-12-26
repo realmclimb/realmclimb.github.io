@@ -108,12 +108,12 @@ function section(start, end) {
 const picker = new Function('THREE', 'camera', 'waterAt', [
   'const waterMat={userData:{}},gridH=()=>0,waters=[],TIDE={low:1,high:4};let tide="low";',
   'const syncMailBoat=null,towerLamps=()=>{},QST=null,document={querySelectorAll:()=>[]};',
-  'const motion=null,jam={},heroContact=null,P={},CL=x=>x,walkTop=()=>0,blocked=()=>false;',
+  'const motion=null,jam={},heroContact=null,heroReset=()=>{},heroLand=()=>{},P={},CL=x=>x,walkTop=()=>0,blocked=()=>false;',
   section('const waterLook=', 'const waterBase='),
   section('function setTide(t,quiet)', '\n\n'),
   'let drops=0;function swapDrop(){drops++}',
-  'const CB={},afterAction=()=>{};',
-  section('function teleport(X,Y,', '\n\n'),
+  'const FALLRIDE={},CB={},afterAction=()=>{};',
+  section('function teleport(X,Y,', '\n'),
   'return {pick:waterMat.userData.level,setTide,teleport,drops:()=>drops}',
 ].join('\n'))
 
