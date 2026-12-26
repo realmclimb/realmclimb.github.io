@@ -9330,6 +9330,7 @@ function cliffCable(rp){
  }
  return {line,length,move,fit}
 }
+const nearStake=(x,y)=>ROPES.some(r=>[r.a,r.b].some(q=>Math.hypot(x-q[0],y-q[1])<1.5));   // 綁繩的木樁很細，攀繩時不為它縮鏡頭
 function useRope(){if(!ropeNear||P.climb)return;const rp=ropeNear.rp,up=ropeNear.end==='a';const s=up?rp.a:rp.b,e=up?rp.b:rp.a;
  JMP=null;   /* 攀繩時 step() 走另一條分支，清不到跳躍狀態，在這裡清（Codex PR#34） */P.climb={cable:rp.cable,fromX:P.X,fromY:P.Y,distance:Math.hypot(P.X-s[0],P.Y-s[1]),sx:s[0],sy:s[1],sh:gridH(...s),ex:e[0],ey:e[1],eh:gridH(...e),t:0,up};P.climb.dur=Math.abs(P.climb.eh-P.climb.sh)/(up?4:6)+.6;heroReset();toast(up?'攀繩上崖中…':'沿繩下崖中…')}
 const MAXRISE=1.0;// 坡度上限 45°
@@ -9952,7 +9953,8 @@ function step(dt){
  }else{
  for(let k=0;k<6;k++){const cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=tz+dist*sp;if(cz>gridH(CL(cx,0,1200),CL(cy,0,1100))+.6||dist<2)break;dist*=.8}
   // 12-11 鏡頭碰撞：從頭部往鏡頭方向每 0.2 m 查一次碰撞資料（建築格子、道具），碰到就把鏡頭拉到牆前 0.45 m；拉近立刻、放遠每秒 4 m 慢慢回，不會一閃一閃
-  if(cam.dist<80||CB.dead){const ux=-Math.sin(vyaw)*cp,uy=-Math.cos(vyaw)*cp;let hit=dist;for(let q=.6;q<dist;q+=.2){if(solidAt(tx+ux*q,ty+uy*q,tz+sp*q,1)||P.climb&&P.y<Math.max(P.climb.sh,P.climb.eh)-2.5&&window.__dbg?.cliffs?.inside?.(tx+ux*q,ty+uy*q,tz+sp*q)){hit=Math.max(1,q-.45);break}}camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
+  if(P.climb&&dist<camEff)dist=Math.max(dist,camEff-14*dt);   // 攀繩時地面讓鏡頭靠近也用滑的（下面會抬到地面上，不會鑽地）
+  if(cam.dist<80||CB.dead){const ux=-Math.sin(vyaw)*cp,uy=-Math.cos(vyaw)*cp;let hit=dist;for(let q=.6;q<dist;q+=.2){if(solidAt(tx+ux*q,ty+uy*q,tz+sp*q,1)&&!(P.climb&&nearStake(tx+ux*q,ty+uy*q))||P.climb&&P.y<Math.max(P.climb.sh,P.climb.eh)-2.5&&window.__dbg?.cliffs?.inside?.(tx+ux*q,ty+uy*q,tz+sp*q)){hit=Math.max(1,q-.45);break}}camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
  let cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=Math.max(tz+dist*sp,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6,waterAt(cx,cy)+.38);   // 鏡頭也不能沉到水面下：從水底看，水面是透明的，會像站在乾地上
  camera.position.copy(E(cx,cy,cz));camera.lookAt(E(tx,ty,tz));sky.position.copy(camera.position)}
  talkCam(dt);
