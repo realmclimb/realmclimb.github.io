@@ -31,6 +31,7 @@ export const accents = {
   gs_sever:         ['gsSever','swing',.66],
   gs_sky:           ['gsSky','land',.66],
   gs_wave:          ['gsWave','shot',.66],
+  gs_wave_b:        ['gsWave','shot',.66],   // 和 gs_wave 輪流，跟著施放號換
   gs_guard_block:   ['gsGuard','block',.52],
   gs_guard_counter: ['gsGuard','swing',.66],
   tw_flurry_end:    ['twFlurry','swing',.66,5],
@@ -52,7 +53,8 @@ export const accents = {
   st_thunder:       ['thunder','land',.52],
   st_nova:          ['nova','swing',.58]
 }
-const extra = new Map(Object.entries(accents).map(([key,[id,event,vol,part]]) =>
+const turns = {gs_wave:'gs_wave_b'}
+const extra = new Map(Object.entries(accents).filter(([key])=>!Object.values(turns).includes(key)).map(([key,[id,event,vol,part]]) =>
   [id+'/'+event,{key,vol,part}]))
 export function skillAudio(play,send){
   let firstChain
@@ -93,8 +95,11 @@ export function skillAudio(play,send){
     const serial=c.cast??c.hit?.cast
     emit(key,name==='contact'?.66:name==='block'?.52:soft?.58:.82,1,serial,beat)
     const layer=extra.get(id+'/'+name)
-    if(layer && globalThis.rcSkillFiles?.[layer.key] && (layer.part==null || layer.part===d))
-      emit(layer.key,layer.vol,1,serial,beat)
+    if(layer && (layer.part==null || layer.part===d)){
+      const files=globalThis.rcSkillFiles,other=turns[layer.key]
+      const file=serial%2 && files?.[other]?other:layer.key
+      if(files?.[file])emit(file,layer.vol,1,serial,beat)
+    }
     return true
   }
 }

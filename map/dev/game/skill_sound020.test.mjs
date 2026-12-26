@@ -106,9 +106,9 @@ test('演出接點只取同人同次同段，取消、晚到或重送不補播',
 
 import {accents} from './skill_sound020.mjs'
 import {createAudio} from './audio.mjs'
-test('23 個附加層逐事件派發，原聲保留，旁聽同段只播一次',async t=>{
+test('24 個附加層逐事件派發，原聲保留，旁聽同段只播一次',async t=>{
   const keys=Object.keys(accents)
-  assert.equal(keys.length,23)
+  assert.equal(keys.length,24)
   globalThis.rcSkillFiles=Object.fromEntries(keys.map(k=>[k,'1234567890']))
   t.after(()=>{delete globalThis.rcSkillFiles})
   const now=1000
@@ -119,7 +119,7 @@ test('23 個附加層逐事件派發，原聲保留，旁聽同段只播一次',
     const sent=[],heard=[],local=[]
     const send=(...a)=>sent.push(a)
     const cue=skillAudio((...a)=>local.push(a),send)
-    const c={id,cast:7,blocks:1,i:0,hit:{cast:7}}
+    const cast0=key==='gs_wave'?8:7,c={id,cast:cast0,blocks:1,i:0,hit:{cast:cast0}}
     if(id==='thousand_cranes')audio.letter(7,send)
     else {
       if(part!=null)cue(event,c,part+1===6?4:part+1)
@@ -137,4 +137,12 @@ test('23 個附加層逐事件派發，原聲保留，旁聽同段只播一次',
     mix.pump([p],me,now+220)
     assert.deepEqual(heard,[[key,vol*.5**1.6,1]],key)
   }
+})
+test('破空巨刃兩段錄音照施放號輪流，缺第二段就只播第一段',()=>{
+  const run=cast=>{const log=[];skillAudio(k=>log.push(k))('shot',{id:'gsWave',cast},{});return log.pop()}
+  globalThis.rcSkillFiles={gs_wave:'0000000000',gs_wave_b:'0000000001'}
+  assert.deepEqual([2,3,4,5].map(run),['gs_wave','gs_wave_b','gs_wave','gs_wave_b'])
+  globalThis.rcSkillFiles={gs_wave:'0000000000'}
+  assert.equal(run(3),'gs_wave')
+  delete globalThis.rcSkillFiles
 })
