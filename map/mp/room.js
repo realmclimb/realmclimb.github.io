@@ -91,6 +91,9 @@ export function createRoom(opts = {}) {
       pose = opts.ambientId();
       if (event === 'f' || pose !== lastAmbient) (payload.d ||= {}).ambientId = pose;
     }
+    // 送出時才取時間。首份快照、移動與心跳共用這裡，校時不能喚醒排程或改變序號。
+    if ((event === 'p' || event === 'f') && self.presence.b72 && opts.soundClock?.())
+      (payload.d ||= {}).soundClock20 = now();
     const msg = JSON.stringify(payload); if (!transport.send(event, payload)) return false;
     lastAmbient = pose; stats.sent++; stats.billed += 1 + recipients; stats.sentBytes += msg.length; tickWin(1, 0);
     if (event === 'p') stats.sentP++; else if (event === 'f') stats.sentF++; else if (event === 'q') stats.sentQ++; else stats.sentB++;
@@ -142,6 +145,10 @@ export function createRoom(opts = {}) {
   }
   function onMsg(event, payload) {
     if (destroyed || !payload || typeof payload !== 'object') return; const p = payload.p; if (typeof p !== 'string' || p === peerId) return;
+    if(event==='rc.friend.1'){
+      if(p==='@social')opts.onSocial?.(payload)
+      return
+    }
     stats.recv++; stats.recvBytes += 0; tickWin(0, 1);
     if (event === 'q') { stats.recvQ++; if ((payload.to === '*' || payload.to === peerId) && now() - lastSnapSent > 300) { if (payload.to === '*') jitterSnap(); else sendSnap(); } return; }
     if (event === 'b') { if (others.delete(p)) { cache = null; notifyPeers(); schedule(); } return; }
@@ -225,6 +232,7 @@ export function createRoom(opts = {}) {
     connected: () => connected,
     onConnection(cb, errCb) { if (typeof cb === 'function') connCbs.push(cb); if (typeof errCb === 'function') errCbs.push(errCb); return () => { const i = connCbs.indexOf(cb); if (i >= 0) connCbs.splice(i, 1); }; },
     onPeers(cb, errCb) { if (typeof cb === 'function') peerCbs.push(cb); if (typeof errCb === 'function') errCbs.push(errCb); return () => { const i = peerCbs.indexOf(cb); if (i >= 0) peerCbs.splice(i, 1); }; },
+    social: d=>connected&&transport?.name==='ws'&&transport.send('rc.friend.1',{...d,to:'@social'}),
     destroy, stats, peerId, transport: '', __onMsg: onMsg
   };
   const errCbs = [];

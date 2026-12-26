@@ -21,6 +21,18 @@
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
 import { nameService } from './name_service.mjs';
+import { friends } from './friends.mjs';
+const socialClient=friends({
+  invite(peer){return remotes.has(peer)?window.RC_PARTY.invite(peer):{ok:false}},
+  cancel(handle,peer){
+    if(!peer)return
+    PT.incoming.delete(peer)
+    PT.inv=PT.inv.filter(v=>v.to!==peer)
+    PT.answers=PT.answers.filter(v=>v.to!==peer)
+    ptSend();room?.presence({pans:PT.answers.slice()});ptEmit('change')
+  }
+})
+window.RC_FRIEND=socialClient.api
 import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { receivePose } from '../dev/animation/hero_life.mjs';
 import { followMotion } from './follow_motion.mjs';
@@ -188,16 +200,23 @@ function keepPosLocal() {
 const rpcErr = async (r, j) => { let D = null; try { D = await import('../../js/sb/db.js'); } catch (e) {} return D ? D.mapError((j && j.error) || j || { message: 'error' }, r && r.status) : Object.assign(new Error('error'), { code: 'error' }); };
 /* 憑證作廢之後不再往雲端送：沒有登入身分，送了也不會收 */
 const signedIn = () => { if (away === 'gone') throw Object.assign(new Error('登入已失效'), { code: 'signed_out' }); };
+function currentPatch(patch) {
+  if (window.RC_GENERATION !== 20) throw Error('存檔世代不同，請重新整理。');
+  return { ...patch, generation: 20 };
+}
 const remote = {
   async get() { signedIn(); window.RC_ACCOUNT?.cool?.(); const g = await SV.doc.get(); return g && g.exists ? g.data() : null; },
   /* 沒有存檔列（not_found）才建立：建立前再讀一次確認還是沒有（舊版可能剛好建好角色），盡量不整列覆蓋（伺服器裝了 player_save_v 後由它原子建列，不走這裡） */
-  async update(patch) { try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
+  async update(patch) { patch = currentPatch(patch); try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
   /* 伺服器裝了 save_version.sql 的 player_save_v 才會成功；沒有 → schema_missing，save.js 之後改用讀取比對 */
   async saveV(patch, sv, base, dev) {
     signedIn();
     window.RC_ACCOUNT?.cool?.();   /* 憑證過期又換不到新的時，登入元件一分鐘內只回舊答案；這裡每次都真的問 */
-    const res = await withTimeout(SV.client.rpc('player_save_v', { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: dev }), 7500, 'player_save_v');
-    if (res && res.error) throw await rpcErr(res, res);
+    const res = await withTimeout(SV.client.rpc('player_save_v', { p_patch: currentPatch(patch), p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: dev }), 7500, 'player_save_v');
+    if (res && res.error) {
+      if (res.error.message?.includes('請重新整理')) ask('存檔世代不同', '請關閉舊分頁並重新整理。', '重新載入');
+      throw await rpcErr(res, res);
+    }
     const d = res && res.data; if (d && d.ok === false) return { conflict: { sv: +d.sv, dev: d.dev, t: +d.t || 0 } };
     if (d && d.stale && sv) return { stale: +d.sv, pos: d.pos !== false };
     return { ok: true, pos: !(d && d.pos === false) };   /* pos:false＝伺服器判定這次的位置較舊、沒寫入 */
@@ -205,7 +224,7 @@ const remote = {
   /* 離頁 keepalive：還不確定伺服器有沒有 player_save_v 時也先用它（useV）；HTTP 成功但伺服器判定過期（stale）或拒絕，都不算寫入成功 */
   keepalive(patch, sv, base, useV) {
     if (!SV.tok || !SV.base || away === 'gone') return null;
-    const body = JSON.stringify(useV ? { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: DEV } : { p_patch: patch }); if (body.length > 60000) return null;
+    const body = JSON.stringify(useV ? { p_patch: currentPatch(patch), p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: DEV } : { p_patch: currentPatch(patch) }); if (body.length > 60000) return null;
     try { return fetch(SV.base + '/rest/v1/rpc/' + (useV ? 'player_save_v' : 'player_update'), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: SV.key || '', Authorization: 'Bearer ' + SV.tok }, body }).then(async r => { if (!r.ok) return false; if (useV) { const j = await r.json().catch(() => null); return !!(j && j.ok === true && !j.stale && !(patch[PKEY] && j.pos === false)); } return true; }, () => false); } catch (e) { return null; }   /* 位置被伺服器判定較舊（pos:false）也不算送出 */
   },
 };
@@ -329,7 +348,7 @@ async function cloudInit() {
   if ((own && own !== me.id) || (OWNER0 && OWNER0 !== me.id)) { saver.pause('uid'); svHud('conflict'); ask('登入身分已變更', '目前登入的帳號和這份進度不同，已暫停雲端存檔。重新載入就會讀取目前帳號的進度。', '重新載入'); return; }
   SV.uid = me.id; SV.db = D.createDb(); SV.doc = SV.db.doc('players/' + SV.uid);
   try { const { SB } = await import('../../js/sb/config.js'); SV.base = String(SB.url || '').replace(/\/+$/, ''); SV.key = C.sbKey(); } catch (e) {}
-  try { const c = await C.getClient(); if (c.restBase) SV.base = c.restBase; /* 假後端 */ SV.client = c; await refreshTok();
+  try { const c = await C.getClient(); if (c.restBase) SV.base = c.restBase; /* 假後端 */ SV.client = c; await refreshTok(); socialClient.start(c,SV.uid).catch(()=>socialClient.reset());
     if (!SV.wired) SV.wired = true, c.auth.onAuthStateChange((ev, s) => { if (s?.user?.id === SV.uid && s.access_token) SV.tok = s.access_token;
       /* 登出由 account.mjs 判斷（可能只是服務故障）。換成另一個帳號（uid 不同）：這份本機進度屬於原帳號，停止寫入（綁定 Google 帳號 linkIdentity 的 uid 不變，不會走到這裡） */
       if (((ev === 'SIGNED_OUT' && !window.RC_ACCOUNT) || (s?.user && SV.uid && s.user.id !== SV.uid)) && !saver.S.paused) { saver.pause('uid'); svHud('conflict'); ask('登入身分已變更', '目前登入的帳號和這份進度不同，已暫停雲端存檔。重新載入就會讀取目前帳號的進度。', '重新載入'); } }); } catch (e) {}
@@ -498,13 +517,15 @@ async function netInit() {
   if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => G.serverClock.relay(t, at)); } catch (e) {}
   if (NET.left) return;
   room = R.createRoom({
-    WebSocket: WS,
+    WebSocket: WS, onSocial: socialClient.receive,
     ambientId: () => H?.ambientPacket || 0,
+    soundClock: () => !!(window.RC_SK020 && window.__cast20?.mix),
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
   window.__mpRoom = room; NET.started = true;
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
+  socialClient.attach(room);
   room.onConnection(syncConnection);
   room.onPeers(onPeers);
   idSync(true);

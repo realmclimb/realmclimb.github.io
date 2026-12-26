@@ -143,7 +143,7 @@ try:
                 bsend({'s': [x + dist, y, round(h0, 2), -1.57, 'Idle', 0, 1, 0, 0]})
                 A.wait_for_function("""([peer,d]) => Math.abs(RC_PARTY.distance(peer)-d)<.01 &&
                   (document.querySelector('#rcPartyFrame small')?.textContent || '') ===
-                  (d>40 ? '較遠・約 41 m' : '')""", arg=[bp, dist], polling=150, timeout=15000)
+                  (d>40 ? '較遠・41 公尺' : d+' 公尺')""", arg=[bp, dist], polling=150, timeout=15000)
                 print('隊伍框距離', dist, flush=True)
                 if dist == 41: shot('1_far.png')
         if width: A.tap('#rcPartyOpen')
