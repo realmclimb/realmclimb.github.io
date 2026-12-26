@@ -227,8 +227,10 @@ export function mobMotion(T, r, model, species, trial = false) {
     // 預備時四蹄踩住蓄力，出手才放開；身體姿勢仍提早 0.16 秒壓低
     const go = charge ? ease((t - M.wind) / 0.16) * ease((end + 0.18 - t) / 0.18) : moving
     const stride = M ? ((M.dash || 0) * (charge ? go : drive)) / (charge ? 2 : 3) : turn.active ? 0 : backing ? dist / Math.max(advance, 1e-6) : speed / hz
-    const dx = root.position.x,
-      dz = root.position.z,
+    // 盾前的退讓僅存在於繪製階段，掌心的世界錨點要連同退讓量一起算。
+    const ward = !boar && r.wardStep
+    const dx = root.position.x + (ward ? ward.x / ratio : 0),
+      dz = root.position.z + (ward ? ward.z / ratio : 0),
       h = root.rotation.y,
       cs = Math.cos(h),
       sn = Math.sin(h)
@@ -492,6 +494,21 @@ export function mobMotion(T, r, model, species, trial = false) {
         lock = turn.foot(st, i, target, lock, dx, dz, cs, sn)
         if (held && !lock && !turn.active && !M && moving) st.hop = 1
       }
+      // 對角交替後踏。揮擊掌和騰空姿勢沿用攻擊動畫，停下時完成尚未落地的一步。
+      if (ward && !flight && (swipe || jump || !M) && !(swipe && i === 1 && swipeW)) {
+        const drift = (st.anchor.x - dx) * sn + (st.anchor.z - dz) * cs - center
+        if (!st.retreat && st.locked && Math.abs(drift) * ratio > (i === 0 || i === 3 ? .13 : .32)) {
+          st.retreat = .2
+          st.reach = -Math.sign(drift) * .28 / ratio
+        }
+        if (st.retreat > 0) {
+          const a = 1 - st.retreat / .2
+          target.y += .17 / ratio * Math.sin(Math.PI * a) ** 2
+          target.z = center + st.reach
+          lock = false
+          st.retreat = Math.max(0, st.retreat - dt)
+        } else if (!M || !swipe || !i) lock = true
+      } else st.retreat = 0
       if (ha && (turn.active || spin)) terrain.widen(target, side)
       // 換招、起跑時承重腳突然放開，錨點和新的擺腿起點可差到半公尺。差距在 0.16 秒內走完，不讓腳瞬移。
       if (lock) st.ease = 0
