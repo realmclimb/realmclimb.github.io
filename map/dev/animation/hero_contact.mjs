@@ -1,5 +1,6 @@
 export { balanceArms } from './hero_arms.mjs'
 export { offhand } from './hero_offhand.mjs'
+export { swordArm } from './sword_arm.mjs'
 export { bakeStride, smoothRest } from './hero_stride.mjs'
 // 僅處理創角 Meshy 的顯示模型。每次換身體重新建立，舊模型卸下前先 reset。
 const gait = (name) => name === 'MH_WALK' || name === 'MH_RUN'
