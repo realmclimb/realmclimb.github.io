@@ -92,9 +92,9 @@ try:
               const T=__dbg.gfx.THREE,h=__dbg.hero,b=[1e4,1e4,-1e4,-1e4],p=new T.Vector3(),cam=__dbg.camera;h.updateMatrixWorld(true);cam.updateMatrixWorld();
               h.traverse(o=>{if(!o.isMesh||!o.visible||!o.geometry.attributes.position)return;const P=o.geometry.attributes.position,n=Math.max(1,P.count>>12);for(let i=0;i<P.count;i+=n){p.fromBufferAttribute(P,i);if(o.isSkinnedMesh)o.boneTransform(i,p);p.applyMatrix4(o.matrixWorld).project(cam);const x=(p.x+1)/2*innerWidth,y=(1-p.y)/2*innerHeight;if(y<innerHeight){b[0]=Math.min(b[0],x);b[2]=Math.max(b[2],x)}b[1]=Math.min(b[1],y);b[3]=Math.max(b[3],y)}});
               const W=ccPanel.getBoundingClientRect().left;return {left:b[0]/W,top:b[1]/innerHeight,right:1-b[2]/W,bottom:1-b[3]/innerHeight}}}''')
-            for w, h in [(1366, 768), (1024, 768), (1920, 1080)] if 'frame' in part else []:
+            for w, h in [x for x in [(1366, 768), (1024, 768), (1920, 1080)] if str(x[0]) in os.getenv('SIZES', '1366 1024 1920')] if 'frame' in part else []:
                 p.set_viewport_size(dict(width=w, height=h)); p.wait_for_timeout(500); worst = {}
-                for sex in 'fm':
+                for sex in os.getenv('SEX', 'fm'):   # 記憶體不夠時分兩次跑：SEX=f、SEX=m
                     for hair in ev(f"D.list('hair','{sex}').map(e=>e[0])"):
                         for ht, hd in ((0, 0), (50, 50)) if w == 1366 else ((0, 0),):
                             ev("async([s,h,a,b])=>{await D.set({...D.BASE(s),hair:h,height:a,head:b})}", [sex, hair, ht, hd])

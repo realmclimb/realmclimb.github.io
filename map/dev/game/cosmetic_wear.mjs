@@ -207,7 +207,7 @@ function tipHat(T,root,hat,hair,sex,style,straw) {
   const margin=!straw && brim>.45 ? .085 : .04
   // 正式斗笠是尖的：下半用帽緣半徑、上半用中圈半徑
   const rings=straw ? [[-rise/2,-rise*.03,brim],[-rise*.03,rise/2,brim*.68]] : [[-rise/2,rise/2,brim]]
-  const poses=[],a=new T.Vector3(),b=new T.Vector3(),staff=straw && sex==='m' && clearStaff(T,root,hat)
+  const poses=[],a=new T.Vector3(),b=new T.Vector3()
   function pose(angle,az) {
     const q=new T.Quaternion().setFromAxisAngle(new T.Vector3(-Math.cos(az),0,Math.sin(az)),angle)
     const y=hatHeight(hair,sex,style,angle,az,straw)-rise/2
@@ -241,7 +241,6 @@ function tipHat(T,root,hat,hair,sex,style,straw) {
     return Math.hypot(a.x+t*b.x,a.z+t*b.z)-radius-margin
   }
   hat.updateMatrix=function() {
-    if (staff) staff()
     const line=blade()
     let pose=poses[0],most=-Infinity
     if (line) for (const p of poses) {
@@ -257,33 +256,6 @@ function tipHat(T,root,hat,hair,sex,style,straw) {
 
 // 背著的法杖會從帽簷穿過去：戴正式斗笠時，法杖以握把處為軸往右外側多斜 18 度，剛好從帽簷外面過。
 // 右手離杖越近收得越多，拿到手上就完全照原本的姿勢，不影響出招。
-function clearStaff(T,root,hat) { // 女角的法杖本來就離帽簷 4 公分以上，不用斜
-  const spine=root.getObjectByName('mixamorigSpine2'),hand=root.getObjectByName('mixamorigRightHand')
-  if (!spine || !hand) return
-  const axis=new T.Vector3(),from=new T.Vector3(),to=new T.Vector3(),grip=new T.Vector3(),inverse=new T.Matrix4(),turn=new T.Matrix4()
-  const line=new T.Line3()
-  function lean() {
-    T.Object3D.prototype.updateMatrix.call(this)
-    if (!hat.parent) return
-    // 法杖自己的座標：杖身沿 z，尾端 -.57、杖頭 .81（公尺）
-    line.start.set(0,0,-.57).applyMatrix4(this.matrix)
-    line.end.set(0,0,.81).applyMatrix4(this.matrix)
-    inverse.copy(spine.matrixWorld).invert()
-    grip.setFromMatrixPosition(hand.matrixWorld).applyMatrix4(inverse)
-    const gap=line.closestPointToPoint(grip,true,to).distanceTo(grip)
-    const angle=.32*T.MathUtils.smoothstep(gap,.07,.17)
-    if (!angle) return
-    axis.set(0,0,1).transformDirection(root.matrixWorld).transformDirection(inverse)
-    from.setFromMatrixPosition(this.matrix)
-    to.copy(from).applyMatrix4(turn.makeRotationAxis(axis,angle))
-    turn.setPosition(from.sub(to))
-    this.matrix.premultiply(turn)
-  }
-  return ()=>{ // 換武器會重建法杖，所以每格看一次
-    for (const o of spine.children) if (o.name==='trial-staff' && o.updateMatrix!==lean) o.updateMatrix=lean
-  }
-}
-
 // 潮燈：左側褲腰有塊皮片，短銅鉤從皮片撐出來，皮帶扣掛在鉤上、皮帶直直垂到燈環，燈身貼著大腿外側。
 // 出招、翻滾、走跑時手臂和刀會掃過前側，整組沿著腰滑到左後腰，停下來再滑回來；碰到大腿、手臂或刀時燈身再自己擺開。
 const lampSize=.044
