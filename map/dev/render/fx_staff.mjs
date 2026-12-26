@@ -1,3 +1,4 @@
+import {bodyPoint} from './staff_height.mjs'
 import {layers,spells} from '../game/skill_layers020.mjs'
 import {frostDuration} from '../game/staff_slow.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
@@ -161,7 +162,7 @@ export function withStaff(base,T,scene,opt){
     for(let j=i+1;j<effects.length;j++)effects[j-1]=effects[j]
     effects.pop()
     if(!list || list.length>=2)return
-    s.c=s.path=s.target=null;s.first=s.lit=s.ink=s.over=s.impact=false;s.boom=0;s.laid=null
+    s.c=s.path=s.target=s.members=null;s.first=s.lit=s.ink=s.over=s.impact=false;s.boom=0;s.laid=null
     if(s.feet)s.feet.length=0
     list.push(s)
   }
@@ -199,10 +200,9 @@ export function withStaff(base,T,scene,opt){
         s.delay=Math.max(0,s.age)
         const points=s.points??=[]
         s.path=s.chain??=[]
-        for(let i=0;i<d.length;i++){
-          const x=d[i].X-600,z=550-d[i].Y
-          s.path[i]=(points[i]??=new T.Vector3()).set(x,(opt.height?.(x,z)??p.y)+.94,z)
-        }
+        s.members=d.map(m=>({m,gen:m.net?.gen}))
+        for(let i=0;i<d.length;i++)
+          s.path[i]=bodyPoint(points[i]??=new T.Vector3(),d[i],opt.height,p.y)
         s.path.length=d.length
       }
       if(name==='shot')s.q=d
@@ -258,6 +258,12 @@ export function withStaff(base,T,scene,opt){
           if(s.c.id==='gsGuard'&&blades?.[0]?.root)(s.root??=p.clone()).copy(blades[0].root)
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
+        if(s.members){
+          for(let j=0;j<s.members.length;j++){
+            const {m,gen}=s.members[j]
+            if(m.net?.gen===gen && m.cb?.st!=='dead')bodyPoint(s.path[j],m,opt.height,s.p.y)
+          }
+        }
         if((s.ward&&opt.wardInvalid?.())||!s.paint(brush,s,dt))remove(i)
         s.first=false
       }

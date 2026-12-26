@@ -1,6 +1,7 @@
+import {crest} from './staff_height.mjs'
 import { bolt } from './fx_st_thunder.mjs'
 
-// 每跳取同一筆命中紀錄。路徑在出手時固定，飄移只影響弧光，不改命中。
+// 每跳取同一筆命中紀錄。順序在出手時固定，飄移只影響弧光，不改命中。
 export function chainBolt(B,s){
   const {age:t,tip,c}=s,{V,tier,light,flash,polar,streak}=B
   const purple=0x5204d9,gold=0xffb928
@@ -24,11 +25,13 @@ export function chainBolt(B,s){
     const b=s.path[i],w=.098*(1-i*.16),k=Math.max(0,1-(x/.32)**1.45)
     if(k>0){
       const seed=13*i+5*x,mid=V().lerpVectors(a,b,.47)
-      mid.y+=.48+.19*Math.sin(seed)
+      mid.y+=Math.max(.48+.19*Math.sin(seed),crest(a,b,B.ground,.47))
       // 主幹與偏離主幹後再合流的金色細電
       const n=9+tier*3
       const elbow=V().lerpVectors(a,b,.60)
-      elbow.y+=(i%2?-.28:.28)+.09*Math.sin(seed)
+      const bend=(i%2?-.28:.28)+.09*Math.sin(seed)
+      const ridge=crest(a,b,B.ground,.60)
+      elbow.y+=ridge>0?Math.max(bend,ridge):bend
       // 先鋪深紫外緣，折點處由兩條向內的亮芯交接。
       for(let side=0;side<2;side++){
         const end=side?b:a

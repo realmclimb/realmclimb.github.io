@@ -361,7 +361,7 @@ export function createCaster(host, data) {
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   // 正式客戶端先更新骨架，再在 cbUpdate 內推進飛箭。取姿勢仍在 late，
   // 飛箭筆觸則等當格 stepShot 和命中收據完成，一格只畫一次。
-  let drawAfterShots=false, bowPose=null
+  let drawAfterShots=false, bowPose=null, iceDt=null
   function drawBow(){
     rig.fx.update(gdt,bowPose)
     rig.drain(gdt)
@@ -417,7 +417,10 @@ export function createCaster(host, data) {
     if(live?.id==='twSunder' && (!gear[0]?.parent || !gear[1]?.parent))fx.clearSunder?.()
     if(live?.id==='twWhirl' && (!gear[0]?.parent || !gear[1]?.parent))fx.clearWhirl?.()
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
-    playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
+    playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); // 與弓箭相同，正式客戶端的飛行格要等 stepShot 結算後才繪製。
+    if(beforeShots && W.shots.some(q=>q.id==='iceSpear'))iceDt=gdt
+    else fx.update(gdt, blades, host.hero().position, host.hero().rotation.y)
+    gdt=0
   }
   // 接在 hurtHero 成功擋下時。呼叫端傳入減傷後傷害及同一擊的識別碼。
   function guardHit(dmg,fromAngle,event){
@@ -438,7 +441,9 @@ export function createCaster(host, data) {
   return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:move=>!!live&&R.evades(live,move??{}), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late(beforeShots=false) { late(beforeShots); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
-    tick(dt) { gdt = dt; advanceShots(dt); if(drawAfterShots)drawBow() }, get live() { return live } }
+    tick(dt) { gdt = dt; advanceShots(dt); if(drawAfterShots)drawBow()
+      if(iceDt!==null){fx.update(iceDt,blades,host.hero().position,host.hero().rotation.y);iceDt=null}
+    }, get live() { return live } }
 }
 
 // 遠端只取動作時間與刀光，不呼叫規則的 stepCast。位置、面向、武器沿用角色插值。
