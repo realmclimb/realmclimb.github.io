@@ -4723,7 +4723,7 @@ function skFrame(){
 skw.classList.add('v20');
 if(!document.getElementById('skw20css')){
  const css=document.createElement('link');css.id='skw20css';css.rel='stylesheet';
- css.href=rcVersioned('./dev/game/skill_window.css?v=6def79ca80');document.head.append(css)
+ css.href=rcVersioned('./dev/game/skill_window.css?v=fa48a67560');document.head.append(css)
 }
 const SKW2=!window.RC_SK020&&new URLSearchParams(location.search).get('skw')==='v2';
 const SKW2_META={

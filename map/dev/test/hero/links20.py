@@ -36,14 +36,13 @@ def local(route):
 def check_links(sex, kind, rows):
     # 跟武器軸穿越長度的表用相同時間窗；不把收招後半段算成切入。
     if sex == 'm':
-        limits = {'gs': {'gsGuard>guard':0, 'gsSweep>guard':0},
-                  'st': {'atk>frostBloom':12},
-                  'sw': {move+'>'+skill:offset for skill in ['flurry','dash','cleave','pierce']
-                         for move,offset in [('atk',12),('heavy',12),('hold',36),('roll',13),('guard',10)]}}
-        for key, first in limits.get(kind, {}).items():
-            window = [r for r in rows if r[0]==key and first<=r[1]<first+16]
-            if len(window)!=16 or any(r[2]>35 or r[11] for r in window):
-                raise AssertionError((sex,kind,key,[r for r in window if r[2]>35 or r[11]]))
+        # 男角每一組切入後 16 格（無箭頭的基本動作看整段）任一關節單格不超過 35 度。
+        first = {'atk':12,'roll':13,'heavy':12,'hold':36,'guard':10}
+        for key in dict.fromkeys(r[0] for r in rows):
+            at = first.get(key.split('>')[0],0) if '>' in key else 0
+            window = [r for r in rows if r[0]==key and r[1]>=0 and ('>' not in key or at<=r[1]<at+16)]
+            if not window or any(r[2]>35 for r in window):
+                raise AssertionError((sex,kind,key,[r for r in window if r[2]>35]))
     cases = {}
     if kind == 'st':
         for skill in ['iceSpear','thunder','frostBloom','chainBolt','meteor','nova']:

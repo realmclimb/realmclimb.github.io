@@ -586,6 +586,9 @@ const limitSky=wristLimit(T,19.3)
           for (let j=0; j<8; j++) goalArm[j].copy(arms[j].quaternion)
           const sample = fraction => {
             for (let j=0; j<8; j++) arms[j].quaternion.slerpQuaternions(recorded[j],goalArm[j],fraction)
+            // 兩個合法腕角中間仍可能越界，內插後照原上限再收一次。
+            const cap = /^GS_/.test(told) ? limitSky : wrist
+            cap(arms[3].quaternion,1); cap(arms[7].quaternion,-1)
             if (join === 1) closeGrip(false)
           }
           for (let i=0; i<6; i++) {

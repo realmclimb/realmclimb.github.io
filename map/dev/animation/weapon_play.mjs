@@ -72,7 +72,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const pair = !!ranges.pivot
   const twin = !pair && !touch && gear.length > 1
   const LEG = twin ? 1 : 0.4 // 雙刀握得低，路線先看腿
-  const backWrist=twin?wristLimit(T,18.85):null
+  const backWrist=twin?wristLimit(T,18.85):null, staffWrist=clip.both?wristLimit(T,24):null
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
@@ -641,6 +641,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (clip.sex === 'm') {
       // 法杖左手是最後才扣上杖身的，扣的那一格也要守住同一個上限，差的下一格補上。
       if (clip.both && !fresh && p === 1) {
+        if (staffLink && age <= .18) staffWrist(arms[3].quaternion, 1)
         const most = dt * 60 * .59
         let worst = 0
         for (let j = 0; j < 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
