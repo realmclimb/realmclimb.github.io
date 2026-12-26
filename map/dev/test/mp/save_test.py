@@ -72,7 +72,7 @@ try:
         b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
         print('==== 輕量頁情境', '（伺服器有 player_save_v）' if VRPC else '（伺服器沒有版本檢查 RPC＝目前正式環境）', flush=True)
         X = b.new_context(viewport={'width': 640, 'height': 360})
-        X.add_init_script("if(!localStorage.getItem('rc_name'))localStorage.setItem('rc_name','測試甲');if(!localStorage.getItem('rc_cid'))localStorage.setItem('rc_cid','cA1')")
+        X.add_init_script("if(!localStorage.getItem('v020/rc_name'))localStorage.setItem('v020/rc_name','測試甲');if(!localStorage.getItem('v020/rc_cid'))localStorage.setItem('v020/rc_cid','cA1')")
         p = light(X, port, 'X1'); s = st(p); uid = s['uid']
         check(s['hud'].endswith('已同步') and p.locator('#mpHud .sv').is_visible() and
               p.locator('#mpHud .sv').inner_text() == '已同步' and not p.locator('#mpHud .rt').is_visible(), f'開頁後右上顯示「已同步」：{s["hud"]}')
@@ -203,7 +203,7 @@ try:
             print('==== 完整地圖情境', flush=True)
             files = smoke.scripts()
             G = b.new_context(viewport={'width': 960, 'height': 540})
-            G.add_init_script("if(!localStorage.getItem('rc_name'))localStorage.setItem('rc_name','阿蘭測試');")
+            G.add_init_script("if(!localStorage.getItem('v020/rc_name'))localStorage.setItem('v020/rc_name','阿蘭測試');")
             def full(tag, qs=''):
                 pg = G.new_page(); hook(pg, tag); route(pg, files)
                 pg.goto(f'http://127.0.0.1:{port}/map/index.html?go&q=low&mp=1&relay=ws://127.0.0.1:{PORT}/room/realmclimb-08&sbfake=http://127.0.0.1:{PORT}' + qs, wait_until='domcontentloaded')
@@ -254,8 +254,8 @@ try:
             A.wait_for_function("()=>RCMP.saver.state==='synced'", polling=200, timeout=20000)
             A.evaluate("()=>{const R=window.__dbg.renderer;if(typeof R.__r0==='function')R.render=R.__r0}")
             A.evaluate("()=>{const d=window.__dbg;d.cam.dist=6;for(const id of ['info','tools','help'])document.getElementById(id)&&(document.getElementById(id).style.visibility='hidden')}"); time.sleep(1.5)
-            A.screenshot(path=str(OUT / 'game_hud.png'))
-            A.screenshot(path=str(OUT / 'game_hud_corner.png'), clip={'x': 560, 'y': 0, 'width': 400, 'height': 60})
+            A.screenshot(timeout=120000, path=str(OUT / 'game_hud.png'))
+            A.screenshot(timeout=120000, path=str(OUT / 'game_hud_corner.png'), clip={'x': 560, 'y': 0, 'width': 400, 'height': 60})
             A.evaluate("()=>{__dbg.renderer.render=()=>{}}")
             owner = light(G, port, 'G接手')
             wait(A, "()=>!RCMP.writable")

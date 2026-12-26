@@ -79,7 +79,7 @@ function scan(p, doc, game) {
     .replace(/\/\*[^]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '')
   if (p.endsWith('.html')) s = s.replace(/<script type="importmap">[^]*?<\/script>/g, '')
-  for (const [source, x] of s.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?|importScripts\(\s*)['"]([^'"]+)['"]/g)) {
+  for (const [source, x] of s.matchAll(/\b(?:(?<![\x22\x27])from\s*|import\s*(?:\(\s*)?|importScripts\(\s*)['"]([^'"]+)['"]/g)) {
     if (p === '/js/sb/client.js' && x === '../../test/fake-supabase/client.js') {
       local.add('/test/fake-supabase/client.js')
       continue
@@ -134,7 +134,9 @@ function scan(p, doc, game) {
         : relative
           ? p
           : doc
-    const dep = check(p, x, base)
+    // primeEntry 的第二個參數由函式統一加上 m/。
+    const prime = p === home && /primeEntry\([^;]*$/.test(s.slice(Math.max(0,m.index-550),m.index)) && !x.includes('/')
+    const dep = check(p, prime ? 'm/'+x : x, base)
     if (dep && /\.(?:m?js|css)$/.test(dep)) scan(dep, doc, game)
   }
 }

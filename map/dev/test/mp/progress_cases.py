@@ -5,14 +5,14 @@ import json
 def progress_cases(browser, port, light, st, wait, cloud_of, check):
     x, y = browser.new_context(), browser.new_context()
     try:
-        x.add_init_script("""if(!localStorage.rc_cid) Object.assign(localStorage,{
+        x.add_init_script("""if(!localStorage['v020/rc_cid']) for(const [k,v] of Object.entries({
           rc_cid:'active',rc_name:'甲',rc_hotbar_old:'舊角色',rc_seen_old:'舊地圖',
           rc_inv_old:'舊背包',rc_quest_act1_old:'舊任務',rc_party:'不應同步',
           rc_inv_active:'{"v":1,"gold":1000,"inv":{}}',
           rc_grow:'{"lv":2,"st":{},"sk":[],"orb":1}',
           rc_qual:'mid',rc_tut:'{"version":1,"ready":["risk"],"done":["move"]}',
           rc_quest_act1_active:'{"version":1,"quest":"01","step":0,"flags":{},"count":0,"completed":[]}'
-        })""")
+        })) localStorage.setItem(k==="rc_qual"?k:"v020/"+k,v)""")
         a = light(x, port, '角色甲')
         uid = st(a)['uid']
         remote = lambda: cloud_of(uid)['map1']['ls']

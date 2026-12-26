@@ -47,6 +47,12 @@ def revise(rel, replacements, expected=1):
 def tagged(url,path):
     return (r'('+re.escape(url+'?v=')+r')[\w.-]+',path)
 
+revise('dev/render/fx_gs_cleave_ink.mjs',[tagged('./sever_emerald.webp','dev/render/sever_emerald.webp')])
+revise('dev/render/fx_gs_ward020.mjs',[tagged('./ward020.bin','dev/render/ward020.bin')])
+revise('dev/render/fx_senba.mjs',[tagged('./senba_ink.webp','dev/render/senba_ink.webp')])
+revise('dev/render/fx_senba020.mjs',[tagged('./senba_model.bin','dev/render/senba_model.bin'),tagged('./senba_paper.webp','dev/render/senba_paper.webp')])
+revise('dev/render/fx_gs_sky020.mjs',[tagged('./sky020.webp','dev/render/sky020.webp'),tagged('./sky020.bin','dev/render/sky020.bin')])
+revise('dev/render/fx_ink020.mjs',[tagged('./ink020.webp','dev/render/ink020.webp')])
 revise('dev/render/abut_worker.js',[tagged('../../cc/meshopt_decoder.js','cc/meshopt_decoder.js')])
 revise('dev/render/abut_stream.mjs',[tagged('./abut_worker.js','dev/render/abut_worker.js')])
 revise('dev/render/basis/worker.js',[
@@ -69,6 +75,8 @@ revise('index.html',[skills])
 revise('dev/game/skill_window.css',[skills])
 revise('dev/game/skill_window.css',[tagged('ui/skills020.jpg','ui/skills020.jpg')],expected=2)
 revise('dev/game/skill_window.mjs',[tagged('./skill_window.css','dev/game/skill_window.css')])
+# 實心資料（細點、岩面）
+revise('index.html',[tagged('./dev/game/solid.bin','dev/game/solid.bin')])
 # 組隊與好友：樣式引用兩張小圖，共用件再引用樣式。
 revise('dev/game/social.css',[tagged('ui/weapons5.webp','ui/weapons5.webp'),tagged('ui/orb_ring_s.webp','ui/orb_ring_s.webp')])
 revise('dev/game/social_kit.mjs',[tagged('./social.css','dev/game/social.css')])
@@ -233,5 +241,7 @@ s2 = stamped(s2)
 # 戰鬥區塊的來源檔也要同步（注入後兩邊才一致）
 CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = stamped(re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb))
 if '--check' in sys.argv:
+    import subprocess
+    subprocess.run([sys.executable, str(MAP / 'dev/build/release.py'), str(MAP), '--check'], check=True)
     ok = s2 == s and cb2 == cb; print('最新' if ok else '需要重新蓋章'); sys.exit(0 if ok else 1)
 IDX.write_text(s2, encoding='utf-8'); CB.write_text(cb2, encoding='utf-8'); print('模組', len(imap), '個已蓋版本章')

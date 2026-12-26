@@ -11,7 +11,7 @@ const body=[
 ].join('\n')
 const run=new Function('parseLevel',body+`
 const console={log(){}},plans=new Map(),headers=new Map(),MREG={},P={X:0,Y:0},gate=f=>f(),modelText=()=> '{}',toPhong=x=>x,setTimeout=f=>f()
-let mBytes=0;const LAZY={},modelLevels=[],PROPXY=[],FOOT=[],detail=null,scene={add(){}},applyModelLevels=()=>{},E=()=>{},gridH=()=>-10
+const modelPins=()=>{};let mBytes=0;const LAZY={},modelLevels=[],PROPXY=[],FOOT=[],detail=null,scene={add(){}},applyModelLevels=()=>{},E=()=>{},gridH=()=>-10
 class Group{
  constructor(){this.children=[];this.position={set(){},copy(){}};this.scale={set(){}};this.rotation={};this.levels=[]}
  add(o){this.children.push(o)}

@@ -66,7 +66,7 @@ test('計算河床及沙岸時，候選河涵蓋每個格點的完整影響範�
   const source=section('const SS=(a,b,x)', 'const E=(X,Y,h=')+
     section('const CLIFF=[','const REG=[')+section('const RIV=[','const LAMPS=')+
     section('const STELE=[','// ===================== 網格')
-  const full=section('function H(X,Y)','function gridGuess(')
+  const full=section('function H(X,Y)','const PASS=')
     .replace('function H(', 'function original(')
     .replace('banksAt(X,Y)','RIV')
     .replace('if(Y>600&&Y<905)','')

@@ -106,6 +106,10 @@ class Backend:
             if uid == other and snap:
                 assert snap.get('cid') != 'local' and 'rc_inv_local' not in snap['ls']
             return reply(dict(ok=True))
+        if u.path.endswith('/rpc/social'):
+            # 此情境未安裝選配的好友表，只應出現登入時的狀態查詢。
+            assert req.post_data_json['p']['op'] == 'state'
+            return reply(dict(code='PGRST202', message='social unavailable'), 404)
         if u.path.endswith('/rpc/player_get'):
             if uid == guest:
                 return reply({})
@@ -221,7 +225,7 @@ def play(b, mode):
             assert p.locator('#googleLogout').is_visible()
             # 存不到雲端＋備份空間不足：要再確認一次，取消就完全維持原狀
             p.evaluate("""()=>{window.realSave=RCMP.save;RCMP.save=async()=>false;const put=Storage.prototype.setItem;window.realPut=put;
-              Storage.prototype.setItem=function(k,v){if(String(k).startsWith('realm.map.local.'))throw new DOMException('full','QuotaExceededError');return put.call(this,k,v)}}""")
+              Storage.prototype.setItem=function(k,v){if(String(k).startsWith('v020/realm.map.local.'))throw new DOMException('full','QuotaExceededError');return put.call(this,k,v)}}""")
             p.click('#googleLogout')
             p.click('#accountChoice [value=switch]')
             p.wait_for_function("accountChoice.open && accountChoice.querySelector('p').textContent.includes('沒有空間備份')")

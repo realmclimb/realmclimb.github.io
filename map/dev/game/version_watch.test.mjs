@@ -11,8 +11,8 @@ import { createVersionWatch, EVERY, CONFIRM } from './version_watch.mjs'
 const A = 'a'.repeat(12), B = 'b'.repeat(12), C = 'c'.repeat(12)
 function setup(answer) {
   const s = { t: 0, reads: 0, busy: false, shown: false, pops: 0, offline: false, answer }
-  s.w = createVersionWatch({ build: A, now: () => s.t, busy: () => s.busy, offline: () => s.offline, show: on => { s.shown = on; if (on) s.pops++ },
-    read: async () => { s.reads++; if (s.offline) return null; if (s.answer instanceof Error) throw s.answer; return s.answer } })
+  s.w = createVersionWatch({ build: A, published: 1, now: () => s.t, busy: () => s.busy, offline: () => s.offline, show: on => { s.shown = on; if (on) s.pops++ },
+    read: async () => { s.reads++; if (s.offline) return null; if (s.answer instanceof Error) throw s.answer; return s.answer && {published:s.answer.build===A?1:s.answer.build===C?3:2,...s.answer} } })
   s.run = async ms => { for (const end = s.t + ms; s.t < end; s.t += 2000) await s.w.step() }
   return s
 }
@@ -61,7 +61,8 @@ test('離線時按更新：不存檔、不重載（重載會變成打不開的�
 })
 test('主程式沒有另一套更新提醒', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
-  assert.doesNotMatch(html, /staleTip|遊戲剛更新完成/); assert.match(html, /dispatchEvent\(new CustomEvent\('rc:stale'\)\)/)
+  assert.equal(html.match(/m\.mountVersionWatch\(\)/g).length,1)
+  assert.match(html,/then\(m=>m.mountVersionWatch\(\),\(\)=>\{[^}]*staleTip/); assert.match(html, /dispatchEvent\(new CustomEvent\('rc:stale'\)\)/)
 })
 function setupGo(save) {
   const s = { busy: false, reloads: 0, notes: [], shown: true, saves: 0 }
@@ -138,7 +139,7 @@ test('正式建置產生版本碼：頁面與 version.json 一致，內容沒變
     assert.equal(run(), 0); const first = id(); assert.match(first, /^[0-9a-f]{12}$/)
     const html = readFileSync(join(dir, 'index.html'), 'utf8')
     assert.ok(html.includes('name="rc-build" content="' + first + '"'))
-    assert.equal(createHash('sha256').update(html.replace(/(<meta name="rc-build" content=")[^"]*/, '$1')).digest('hex').slice(0, 12), first)
+    assert.equal(createHash('sha256').update(html.replace(/(<meta name="rc-published" content=")\d+/, '$10').replace(/(<meta name="rc-build" content=")[^"]*/, '$1')).digest('hex').slice(0, 12), first)
     run(); assert.equal(id(), first); assert.equal(run('--check'), 0)
     writeFileSync(join(dir, 'index.html'), html.replace('登界', '登界 '))
     assert.equal(run('--check'), 1); run(); assert.notEqual(id(), first)

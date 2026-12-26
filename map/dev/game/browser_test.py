@@ -314,10 +314,10 @@ with ThreadingHTTPServer(
     )
     p = b.new_page(viewport={"width": 1366, "height": 768})
     # 新訪客預設空列。用已習得三招的存檔測試 1、7、8 與改鍵後的施放。
-    p.add_init_script("""if (!localStorage.rc_cid) {
-      localStorage.rc_cid = 'keys'
-      localStorage.rc_grow = JSON.stringify({lv:8, st:{}, sk:['cleave','judge','reap']})
-      localStorage.rc_hotbar_keys = JSON.stringify(['cleave',null,null,null,null,null,'judge','reap']
+    p.add_init_script("""if (!localStorage['v020/rc_cid']) {
+      localStorage['v020/rc_cid'] = 'keys'
+      localStorage['v020/rc_grow'] = JSON.stringify({lv:8, st:{}, sk:['cleave','judge','reap']})
+      localStorage['v020/rc_hotbar_keys'] = JSON.stringify(['cleave',null,null,null,null,null,'judge','reap']
         .map(id => id && {t:'sk',id}))
     }""")
     errors = []

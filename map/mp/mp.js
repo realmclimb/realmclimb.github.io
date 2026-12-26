@@ -190,7 +190,8 @@ const CORE = /^rc_(?:cid|name|look|grow)$/;
 const collectLS = () => { try { return collect(localStorage, k => { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } }); } catch (e) { return {}; } };
 function curPos() {
   /* 12-15 Astra #94 審查 P1：創角中主角站在出生點，不是任何角色的位置：存檔照用本機記著的（舊角色）位置 */
-  if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P; return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
+  if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P, r = P.rest; if (r) return { X: r.X, Y: r.Y, y: Math.round(r.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 };   /* 被瀑布沖落的途中：記潭裡的落點 */
+    return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
   try { const p = JSON.parse(ls.get(POS_KEY) || 'null'); if (p && Number.isFinite(p.X)) return p; } catch (e) {}
   return null;
 }
@@ -481,9 +482,10 @@ window.__save = { now: r => saver.request(r || 'force'), get state() { return sa
 function placeAt(p) {
   H.teleport(p.X, p.Y);
   const P = H.P;
-  if (Number.isFinite(p.y) && Math.abs(P.X - p.X) < 1e-3 && Math.abs(P.Y - p.Y) < 1e-3) {
-    const y = H.walkTop(p.X, p.Y, p.y + .3);
-    if (Math.abs(y - p.y) < 1 && !(H.blocked && H.blocked(p.X, p.Y, y))) { P.y = y; P.vy = 0; P.onG = true; }
+  /* 落地和走路用同一套腳底範圍（heroLand），進場第一格才不會再升降；挪開超過兩公尺或不是那一層，就照 teleport 的結果 */
+  if (Number.isFinite(p.y) && H.heroLand && Math.abs(P.X - p.X) < 1e-3 && Math.abs(P.Y - p.Y) < 1e-3) {
+    H.heroLand(p.y + .3);
+    if (Math.abs(P.y - p.y) >= 1 || Math.hypot(P.X - p.X, P.Y - p.Y) > 2) H.teleport(p.X, p.Y);
   }
   if (Number.isFinite(p.f)) P.head = p.f;
 }
@@ -1052,19 +1054,52 @@ function scrub(r, rt) {
 function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tm[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
 const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
+let pathAt = -1, pathMs = 0, pathWait = [];
+const PATH_MAX = 1, PATHS = new Map();   /* 一格最多花這麼多毫秒開算讓路。算過的路段共用：很多人走同一段只算一次 */
+const pathKey = (r, i, j) => r.tx[i] + ',' + r.ty[i] + ',' + r.th[i] + ',' + r.tx[j] + ',' + r.ty[j] + ',' + r.th[j];
+const pathArgs = (r, i, j) => [r.tx[i], r.ty[i], r.th[i], r.tx[j], r.ty[j], r.th[j]];
+function pathMake(k, a) { const t = performance.now(), p = H.remotePath(a[0], a[1], a[2], a[3], a[4], a[5]); pathMs += performance.now() - t; if (PATHS.size > 800) PATHS.delete(PATHS.keys().next().value); PATHS.set(k, p); return p; }
+/* 這一對封包查過了沒：查過或輪得到就把路線放進 r.path 並回 true；這一格的時間用完就排隊，回 false */
+function pathFor(r, i, j) {
+  if (r.vis === false || !H?.remotePath) { r.path = null; r.pt0 = null; return true; }
+  if (r.pt0 === r.tm[i] && r.pt1 === r.tm[j]) return true;
+  const k = pathKey(r, i, j); let p = PATHS.get(k);
+  if (p === undefined) { if (pathMs >= PATH_MAX) { pathWait.push([k, pathArgs(r, i, j)]); return false; } p = pathMake(k, pathArgs(r, i, j)); }
+  r.pt0 = r.tm[i]; r.pt1 = r.tm[j]; r.path = p; return true;
+}
 function interp(r, now) {
   if (!r.ns) return;
-  const rt = now - INTERP_MS; let newer = -1;
+  if (pathAt !== now) { pathAt = now; pathMs = 0; const q = pathWait; pathWait = []; for (const [k, a] of q) { if (PATHS.has(k)) continue; if (pathMs < PATH_MAX) pathMake(k, a); else pathWait.push([k, a]); } }   /* 上一格沒輪到的先算 */
+  /* 還沒播到的那一對先算好，一格最多花 0.5 毫秒：很多人同時繞同一個角時分散到幾格做 */
+  if (r.ns > 1 && pathMs < .5 && r.vis !== false && H?.remotePath) { const a = (r.hd - 2 + NS) % NS, b = (r.hd - 1 + NS) % NS; if (r.tm[a] > now - INTERP_MS && r.nt0 !== r.tm[a]) { r.nt0 = r.tm[a]; const k = pathKey(r, a, b); if (!PATHS.has(k)) pathMake(k, pathArgs(r, a, b)); } }
+  /* 沒輪到的人停在原地（播放時間不動），輪到以後沿查過的路線追上：不走沒查過的直線，每格位移不超過正常衝刺的 1.5 倍 */
+  const goal = now - INTERP_MS, step = r.seen === undefined ? 0 : Math.max(0, now - r.seen), from = r.at, X = r.x, Y = r.y, h = r.h, f = r.f; r.seen = now;
+  let rt = Math.max(goal - 600, goal - Math.max(0, (r.late || 0) - step * .5)), ok = place(r, rt);
+  if (ok && from !== undefined && rt <= r.tm[(r.hd + NS - 1) % NS]) for (let n = 0; n < 5; n++) {
+    const d = Math.hypot(r.x - X, r.y - Y), cap = 1.49 * Math.max(9.94, r.mps || 0) * step / 1000; if (d <= cap + 1e-6 || rt <= from) break;
+    rt = from + (rt - from) * Math.min(.97, cap / d * .99); if (!(ok = place(r, rt))) break;
+  }
+  if (ok) { if (r.got !== undefined) r.at = rt; else r.at = undefined; }
+  else if (from === undefined) r.at = r.got; else { r.x = X; r.y = Y; r.h = h; r.f = f; }
+  r.late = r.at === undefined ? 0 : Math.max(0, goal - r.at);
+}
+/* 把人放到播放時間 rt 的位置；那一段還沒查過就回 false。r.got＝實際放到的時間，r.mps＝那一段的速度 */
+function place(r, rt) {
+  let newer = -1;
   for (let k = 1; k <= r.ns; k++) {
     const i = (r.hd - k + NS) % NS;
     if (r.tm[i] <= rt) {
-      if (newer < 0) { r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
-      const u = (rt - r.tm[i]) / Math.max(1, r.tm[newer] - r.tm[i]);
-      r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; r.f = angLerp(r.tf[i], r.tf[newer], u); return;
+      if (newer < 0) { r.got = r.tm[i]; r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return true; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
+      const T = Math.max(1, r.tm[newer] - r.tm[i]), u = (rt - r.tm[i]) / T;
+      /* 直線會切過牆角、柱子時，沿讓開的折線走。每一對封包只算一次，頭尾仍是封包位置 */
+      if (!pathFor(r, i, newer)) { r.got = r.tm[i]; r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return false; }
+      r.got = rt; r.mps = Math.hypot(r.tx[newer] - r.tx[i], r.ty[newer] - r.ty[i]) / T * 1000; r.f = angLerp(r.tf[i], r.tf[newer], u);
+      if (r.path) { const p = r.path, at = u * p[p.length - 1]; let k = 4; while (k < p.length - 4 && p[k + 3] < at) k += 4; const v = (at - p[k - 1]) / Math.max(1e-6, p[k + 3] - p[k - 1]); r.x = p[k - 4] + (p[k] - p[k - 4]) * v; r.y = p[k - 3] + (p[k + 1] - p[k - 3]) * v; r.h = p[k - 2] + (p[k + 2] - p[k - 2]) * v; return true; }
+      r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; return true;
     }
     newer = i;
   }
-  const o = (r.hd - r.ns + NS) % NS; r.x = r.tx[o]; r.y = r.ty[o]; r.h = r.th[o]; r.f = r.tf[o];   /* 全部都比畫面時間新（剛加入）：用最舊那筆 */
+  const o = (r.hd - r.ns + NS) % NS; r.got = undefined; r.x = r.tx[o]; r.y = r.ty[o]; r.h = r.th[o]; r.f = r.tf[o]; return true;   /* 全部都比畫面時間新（剛加入）：用最舊那筆 */
 }
 /* 12-22 別人邊格擋、邊蓄力邊走時，封包只有上半身的片段，畫面上整個人站著滑。
    不改封包：由對方位置的移動速度和面向，在這裡補下半身的走路片段（方向門檻和播放倍率同本機 splitPose、splitSpeed）。 */

@@ -57,7 +57,7 @@ def check(browser, url, width, height):
           const hud=document.createElement('div')
           hud.id='cbHud';hud.className='v2';document.body.append(hud)
           team.id='team'
-          team.members=[{name:'隊長',leader:true},{name:'自己',me:true}]
+          team.members=[{peer:'a',name:'隊長',leader:true,online:true},{peer:'me',name:'自己',me:true,online:true}]
           localStorage.rc_tut=JSON.stringify({version:1,ready:['risk'],done:['combat','skills']})
           const {mountTutorial}=await import('./tutorial.mjs')
           window.tut=mountTutorial()
@@ -86,11 +86,11 @@ def check(browser, url, width, height):
 
 
 if __name__ == '__main__':
-    root = Path(__file__).resolve().parents[2] / 'game'
+    root = Path(__file__).resolve().parents[3]
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(root))) as http, sync_playwright() as pw:
         threading.Thread(target=http.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=which('chromium'))
         for size in [(1152, 720), (390, 844), (844, 390)]:
-            check(browser, f'http://127.0.0.1:{http.server_port}/', *size)
+            check(browser, f'http://127.0.0.1:{http.server_port}/dev/game/', *size)
         browser.close()
         http.shutdown()

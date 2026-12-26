@@ -43,9 +43,10 @@ export async function games({a,b,d,g,run,client,token,url,drill}){
    }
    let f
    if(path==='/test/fake-supabase/client.js')f=root+'/dev/test/mp/fake_client.js'
-   else if(path.startsWith('/js/sb/'))f=resolve('.'+path)
+   // 角色與兩個社交視窗共用 core、物品和地形表，缺少時整段介面都不會掛載。
+   else if(path.startsWith('/js/')||path.startsWith('/assets/audio/'))f=resolve('.'+path)
    else if(path.startsWith('/map/'))f=resolve(base,path.slice(5))
-   if(!f||(!f.startsWith(root+'/')&&!f.startsWith(resolve('js/sb')+'/'))||!existsSync(f))return res.writeHead(404).end()
+   if(!f||(!f.startsWith(root+'/')&&!f.startsWith(resolve('js')+'/')&&!f.startsWith(resolve('assets/audio')+'/'))||!existsSync(f))return res.writeHead(404).end()
    res.setHeader('Content-Type',mime[extname(f)]||'application/octet-stream')
    createReadStream(f).on('error',()=>res.end()).pipe(res)
   })
@@ -65,11 +66,11 @@ export async function games({a,b,d,g,run,client,token,url,drill}){
     return r.fulfill({path:root+'/vendor/three-0.128.0/'+f,contentType:'application/javascript'})
    return r.fulfill({body:''})
   })
-  await page.addInitScript(({id,signed,name,identity})=>{
+  await page.addInitScript(({id,signed,name,identity,current})=>{
    window.RC_QA=true;window.RC_SK020='all'
-   localStorage.rc_name=name
+   localStorage[current?'v020/rc_name':'rc_name']=name
    localStorage.setItem('fake-sb-session',JSON.stringify({user:{id,...identity},access_token:signed}))
-  },{id:uid,signed,name,identity})
+  },{id:uid,signed,name,identity,current:existsSync(base+'/generation20.js')})
   await page.goto(origin+'/map/index.html?go&q=low&mp=1&relay='+url+'&sbfake='+origin+'&nopos',{waitUntil:'domcontentloaded',timeout:120000})
   await page.waitForFunction(()=>window.__dbg?.renderer,null,{timeout:120000})
   await page.evaluate(()=>{__dbg.renderer.render=()=>{}})

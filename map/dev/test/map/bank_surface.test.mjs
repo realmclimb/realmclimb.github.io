@@ -59,7 +59,7 @@ for(let j=270;j<367;j++)for(let i=200;i<289;i++){
 }
 console.log({corners,samples,subWorse,added,contour:contour.map(stats),before:stats(before),after:stats(after),delta:stats(delta),rough:rough.map(stats),points,worse})
 
-check(before.length===8177,'walkable population')
+check(before.length===8189,'walkable population')
 check(!worse&&!added&&!subWorse,'walkable surface regression')
 check(points[0][4]<=4.00001&&Math.max(...delta)<=8.00001,'bank displacement')
 check(stats(contour[1])[1]<.31824&&stats(contour[1])[3]<1.1051,'contour folds')
