@@ -660,7 +660,7 @@ const limitSky=wristLimit(T,19.3)
       }
       g.on = on
       if (k < 1) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
-      mat.compose(g.p, g.q, one)
+      mat.compose(g.p, clip.edge ? on ? q1.copy(g.q).multiply(edgeTurn(action?.time || 0, dt, fresh)) : g.q : g.q, one)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       else if (hung) hang(mat, full(n), p, dt, fresh)
       mat.decompose(g.o.position, g.o.quaternion, V())
@@ -676,6 +676,18 @@ const limitSky=wristLimit(T,19.3)
     return key
   }
   play.busy = () => age < fade || !!spot.edge
+  // 劍刃朝前：揮的時候劍在手裡繞自己的長軸轉，讓刃口對著劍走的方向。握柄是圓的，手、手腕、握點、劍尖都不動。
+  // clip.edge：動作（或 從>到）→ [片段秒, 度, …]；沒寫的是 0。劍兩刃一樣，換動作時差 180 度的倍數不必轉回來
+  const edge = { deg: 0, half: 0, told: '' }, spun = Q()
+  function edgeTurn(time, dt, fresh) {
+    const list = clip.edge && (clip.edge[entry] ?? clip.edge[told]); let want = 0
+    if (list) { let i = 0; while (i < list.length - 2 && list[i + 2] <= time) i += 2; const j = Math.min(i + 2, list.length - 2), w = j > i ? T.MathUtils.clamp((time - list[i]) / (list[j] - list[i]), 0, 1) : 0; want = list[i + 1] + (list[j + 1] - list[i + 1]) * w }
+    if (fresh || edge.told !== entry + told) { edge.half = Math.round((edge.deg - want) / 180) * 180; edge.told = entry + told }
+    want += edge.half
+    edge.deg = fresh ? want : edge.deg + T.MathUtils.clamp(want - edge.deg, -1200 * dt, 1200 * dt) // 60 格一格最多 20 度，加上揮劍本身的轉動不超過 35
+    if (Math.abs(edge.deg) >= 360) { const full = Math.trunc(edge.deg / 360) * 360; edge.deg -= full; edge.half -= full }
+    return spun.setFromAxisAngle(axis.set(0, 0, 1), (edge.deg * Math.PI) / 180)
+  }
   play.reset = () => { waveRoll = false; waveTail = 0; first = true; old = null; ready = false; age = fade = FADE; told = entry = ''; way = null; for (const g of gear) g.on = '' }
   play.body = body
   play.entry = () => entry // 給離線工具對照用
