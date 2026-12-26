@@ -52,7 +52,7 @@ function paper(T,scene,camera,order){
     const last=path.length-1
     for(let i=0;i<=last;i++){
       const p=path[i],d=vec().subVectors(path[Math.min(i+1,last)],path[Math.max(i-1,0)])
-      d.cross(eye).normalize().multiplyScalar(.5*w)
+      d.cross(eye).normalize().multiplyScalar(.5*(typeof w==='number'?w:w[i]))
       const c=vec().copy(p).sub(d),e=vec().copy(p).add(d)
       if(i&&n+6<=pos.count){
         const f=(i-1)/last,g=i/last
@@ -90,13 +90,7 @@ export function sunderMarks(T,scene,camera,stamp){
   const marks=new Map(),B=paper(T,scene,camera,12),{xy,tri,stroke}=B
   const identity=m=>stamp?stamp(m):m.net?.gen??m.g
   function badge(p,k){
-    const pt=(x,y)=>xy(p,x*.018,y*.018)
-    for(const side of [-1,1]){
-      const line=[[6,4],[11,6],[14,2],[12,-3],[7,-4]].map(([x,y])=>pt(side*x,y))
-      for(let i=1;i<4;i++)tri(line[0],line[i],line[i+1],0x592d21,.55*k)
-      stroke(line,.022,k,2)
-      stroke([line[2],pt(side*17,4),pt(side*20,3)],.016,k,1)
-    }
+    const pt=(x,y)=>xy(p,x*.016,y*.016)
     const left=[[-7,5],[-1,7],[-3,.5],[0,0],[-2,-7],[-6,-3]]
     const right=[[1,7],[7,5],[6,-3],[.1,-7],[3,1],[0,2]]
     for(const [side,line] of [[-1,left],[1,right]]){
@@ -121,7 +115,7 @@ export function sunderMarks(T,scene,camera,stamp){
         }
         if(!m.g.visible)continue
         const r=m.cb?.body||.55
-        badge(xy(m.g.position,.13*r,(m.cb?.h||.7)+.27,r+.16),sat(q.left*6))
+        badge(xy(m.g.position,.19*r,(m.cb?.h||.7)+.27,r+.16),sat(q.left*6))
       }
       B.end();return marks.size
     },
@@ -152,11 +146,11 @@ export function withSunder(base,T,scene,opt){
       const q=h.length===20?h.pop():{p:new T.Vector3()}
       q.t=t;q.p.copy(tip);h.unshift(q)
       while(h.length&&t-h.at(-1).t>.125)h.pop()
-      const width=age<0?.19:.33,k=sat(t*12)*sat((.49-t)*10)
+      const width=age<0?.19:.33,k=sat(t*12)*sat((.445-t)*13)
       const path=h.map(o=>o.p)
       stroke(path,width,k,j)
       stroke(path,.045,k,j+2)
-      stroke([tip,root],.084,sat((.5-t)*15),j+2)
+      stroke([tip,root],.084,sat((.45-t)*15),j+2)
       if(age<0){
         const v=sat((t-.04)*10)*sat(-age*18)
         const curl=[tip]
@@ -168,7 +162,7 @@ export function withSunder(base,T,scene,opt){
         stroke(curl.map(p=>xy(p,side*.055,.052)),.036,v*.83,1)
       }
       if(age>0){
-        const u=sat(age/.1),power=sat(age*26)*sat((.235-age)*10)
+        const u=sat(age/.1),power=sat(age*26)*sat((.19-age)*14)
         // 撕開時留兩道不對稱的反鉤，筆根不離刀尖。
         const arc=[tip]
         for(let i=1;i<=18;i++){
@@ -185,12 +179,12 @@ export function withSunder(base,T,scene,opt){
         stroke(arc.map((p,i)=>xy(p,side*.19*Math.sin(i*.2),.10)),.062,power*.88,2)
       }
     }
-    if(age>=0){
+    if(age>=0&&age<.185){
       const flash=sat(1-age/.125)
       const crack=[[.11,.74],[-.048,.28],[.055,.21],[-.063,.04],[.046,-.08],[-.096,-.29],[-.042,-.58]].map(([x,y])=>xy(center,x,y,.15))
       stroke(crack,.27,flash,1,0xffb266)
       stroke(crack,.115,flash,2)
-      stroke(crack,.034,flash,-1,white)
+      stroke(crack,[0,.047,.02,.073,.036,.052,0],flash,3,white)
       for(let j=0;j<6;j++){
         const s=j%2?1:-1,p=crack[1+j%5]
         stroke([p,xy(p,.17*s,.12),xy(p,.24*s,.09),xy(p,.42*s,.24)],.045,flash,0)
@@ -198,22 +192,14 @@ export function withSunder(base,T,scene,opt){
       for(const side of [-1,1]){
         shard(xy(center,.21*side,.24*side,.09),.17,side*.66,flash)
       }
-      const fan=sat((age-.018)/.16),fade=sat((.25-age)*14)
+      const fan=sat((age-.018)/.16),fade=sat((.185-age)*18)
       for(let i=0;i<(opt.tier===4?38:28);i++){
         const a=i*2.4,r=(.31+1.11*fan)*(.55+(i%7)*.21)
         const x=Math.cos(a),y=Math.sin(a)
         const p=xy(center,x*r,y*r*.74+.13,.16)
         stroke([p,xy(p,x*(.11+.047*(i%4)+.15*flash),y*(.11+.047*(i%4)+.15*flash))],.045+.021*(i%3),fade,4+i%8)
       }
-      if(opt.height&&age>.11){
-        const settle=sat((age-.11)*10)
-        for(let i=0;i<7;i++){
-          const p=xy(center,(i-3)*.41,0,.12+(i%3)*.4)
-          p.y=opt.height(p.x,p.z)+.06+.42*(1-settle)
-          shard(p,.06+.025*(i%4),.16*(i%3)-.2,settle*sat((.26-age)*32))
-        }
-      }
-      if(fan>0)for(let i=0;i<15;i++){
+      if(fade>0&&fan>0)for(let i=0;i<15;i++){
         const sign=i%2?1:-1,a=i*3.87
         const x=sign*(.2+fan*(.58+1.45*Math.abs(Math.cos(a))+.13*(i%4)))
         const y=fan*(.48+1.47*Math.sin(a))-.48*fan*fan
