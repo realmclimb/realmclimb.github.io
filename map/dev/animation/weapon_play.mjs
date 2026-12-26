@@ -659,6 +659,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   }
   play.body = body
   play.touch = touch
+  play.held = (i) => !!gear[i].on
   play.busy = () => age < fade || !!before_ && before_ < 1
   function resetTwin() { lag = false; way = null; for (const o of outer) { o.x.setScalar(0); o.v.setScalar(0) } }
   play.reset = () => { spellExit = 0; staffLink = false; first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }

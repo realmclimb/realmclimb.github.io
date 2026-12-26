@@ -6,7 +6,8 @@ const FREE = [70, 40, 70, 34, 26].map((a) => a * DEG)
 const over = (x, a, w) => (x > a ? ((x - a) / w) ** 2 : 0)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
-export function swordArm(T, [collar, arm, fore, hand]) {
+// tight：武器跟著手走（雙刀拔收），不在握柄上斜握；left：左手
+export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = false } = {}) {
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), Y = V().set(0, 1, 0)
   const S = V(), E0 = V(), G = V(), grip = V(), cq = Q(), ci = Q(), hq = Q(), n = V(), n0 = V(), side = V(), side0 = V(), a = V(), b = V(), c = V(), E = V(), H = V(), q = Q(), t = Q(), sw = Q(), h0 = Q(), hs = Q()
   const raw = [Q(), Q(), Q()], put = [Q(), Q(), Q()], out = [Q(), Q(), Q()], last = [Q(), Q(), Q()], bones = [arm, fore, hand]
@@ -18,7 +19,7 @@ export function swordArm(T, [collar, arm, fore, hand]) {
   function read() {
     collar.getWorldQuaternion(cq); ci.copy(cq).invert(); hand.getWorldQuaternion(hq)
     S.setFromMatrixPosition(arm.matrixWorld); E0.setFromMatrixPosition(fore.matrixWorld); H.setFromMatrixPosition(hand.matrixWorld)
-    grip.fromArray(GRIP).multiplyScalar(hand.matrixWorld.getMaxScaleOnAxis())
+    grip.fromArray(GRIP); if (left) grip.x *= -1; grip.multiplyScalar(hand.matrixWorld.getMaxScaleOnAxis())
     G.copy(grip).applyQuaternion(hq).add(H)
     L1 = S.distanceTo(E0); L2 = E0.distanceTo(H)
     fr0 = cut(raw[1], sw); az0 = Math.atan2(a.x, a.z)
@@ -55,7 +56,7 @@ export function swordArm(T, [collar, arm, fore, hand]) {
     let k = over(r.dev, 34, 8) + over(r.flex, 30, 8) + over(r.tw, 70, 9) + over(Math.abs(v[1]) / DEG, 48, 8) + over(r.hr, 62, 16) + over(r.part, 80, 16)
     if (k === 0 && !busy) return 0
     for (let j = 0; j < 5; j++) k += (v[j] / FREE[j]) ** 2 + 0.5 * ((v[j] - x[j]) / (22 * DEG * step)) ** 2
-    if (busy) for (let j = 0; j < 3; j++) k += over(out[j].angleTo(last[j]) / DEG, 28 * step, 4)
+    if (busy) for (let j = 0; j < 3; j++) k += over(out[j].angleTo(last[j]) / DEG, 27 * step, 4)
     return k
   }
   const TRY = [0.35, 0.2, 0.35, 0.18, 0.16]
@@ -63,7 +64,7 @@ export function swordArm(T, [collar, arm, fore, hand]) {
     let v = x.slice(), k = cost(v, step)
     for (let h = 1; h > 0.03; h /= 2) for (let g = 0; g < 5; g++) {
       let hit = false
-      for (let j = 0; j < 5; j++) for (const u of [1, -1]) { const z = v.slice(); z[j] += u * h * TRY[j]; const e = cost(z, step); if (e < k - 1e-6) { k = e; v = z; hit = true; break } }
+      for (let j = 0; j < (tight ? 3 : 5); j++) for (const u of [1, -1]) { const z = v.slice(); z[j] += u * h * TRY[j]; const e = cost(z, step); if (e < k - 1e-6) { k = e; v = z; hit = true; break } }
       if (!hit) break
     }
     return v
@@ -84,27 +85,39 @@ export function swordArm(T, [collar, arm, fore, hand]) {
       if (on) bones.forEach((o, j) => on[j] && o.quaternion.copy(put[j]))
     }
   }
+  // 找出這一格的手臂並寫到骨頭上。moved：手要去的地方已經改過，就算沒超過範圍也要重解
+  function settle(dt, moved) {
+    const step = T.MathUtils.clamp(dt * 60, 0.05, 3)
+    known = true
+    if (!moved && x.every((v) => v === 0) && cost(x, step) === 0) { busy = false; raw.forEach((r, j) => last[j].copy(r)); return false }
+    if (!busy) raw.forEach((r, j) => last[j].copy(r))
+    busy = true
+    x = descend(step); if (x.every((v) => Math.abs(v) < 0.4 * DEG)) x.fill(0)
+    solve(x)
+    bones.forEach((o, j) => { put[j].copy(o.quaternion.copy(out[j].normalize())); last[j].copy(out[j]) })
+    arm.updateWorldMatrix(false, true)
+    return true
+  }
+  const start = () => { bones.forEach((o, j) => raw[j].copy(o.quaternion)); collar.updateWorldMatrix(true, false); arm.updateWorldMatrix(false, true) }
+  const stop = () => { busy = known = false; x.fill(0); return false }
   // on：劍握在手上、右臂由動作片段控制
   function update(dt, sword, on) {
     restore()
-    bones.forEach((o, j) => raw[j].copy(o.quaternion))
-    if (!on || !sword || sword.parent !== hand) { busy = known = false; x.fill(0); return false }
-    collar.updateWorldMatrix(true, false); arm.updateWorldMatrix(false, true)
-    read()
-    const step = T.MathUtils.clamp(dt * 60, 0.05, 3), none = x.every((v) => v === 0)
-    known = true
-    if (none && cost(x, step) === 0) { busy = false; raw.forEach((r, j) => last[j].copy(r)); return false }
-    if (!busy) raw.forEach((r, j) => last[j].copy(r)); busy = true
-    x = descend(step); if (x.every((v) => Math.abs(v) < 0.4 * DEG)) x.fill(0)
-    solve(x)
-    base.p.copy(sword.position); base.q.copy(sword.quaternion); base.s.copy(sword.scale); world.copy(sword.matrixWorld)
-    bones.forEach((o, j) => { put[j].copy(o.quaternion.copy(out[j].normalize())); last[j].copy(out[j]) })
-    arm.updateWorldMatrix(false, true)
+    if (!on || !sword || sword.parent !== hand) return stop()
+    start(); read()
+    world.copy(sword.matrixWorld)
+    if (!settle(dt, false)) return false
+    base.p.copy(sword.position); base.q.copy(sword.quaternion); base.s.copy(sword.scale)
     // 劍回到原來的世界位置
     world.premultiply(inv.copy(hand.matrixWorld).invert()).decompose(sword.position, sword.quaternion, b); sword.scale.copy(base.s)
     mine.p.copy(sword.position); mine.q.copy(sword.quaternion); sword.updateMatrixWorld(true)
     shownBy = sword
     return true
   }
-  return { update, restore, guard, get state() { return busy ? x.map((v) => Math.round(v / DEG)) : null } }
+  // 手改去別的地方：move(手的世界朝向, 掌心的世界位置) 直接改這兩個值。呼叫的人負責每格先把骨頭還原
+  function reach(dt, move) {
+    start(); read(); move(hq, G)
+    return settle(dt, true)
+  }
+  return { update, reach, stop, restore, guard, get state() { return busy ? x.map((v) => Math.round(v / DEG)) : null } }
 }

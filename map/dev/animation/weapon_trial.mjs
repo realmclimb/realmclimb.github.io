@@ -1,4 +1,5 @@
 import { backFit } from './weapon_back.mjs'
+import { twinBack } from './twin_back.mjs'
 import { assets, staffGrade } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
@@ -298,7 +299,7 @@ function attach(T, owner, root, sex, kind, clip, grips) {
         return mesh.material
       })
     : []
-  const rack = clip.pose === 2 ? backFit(T,kind,sex,parts,root,grabAt(clip)) : null
+  const rack = clip.pose !== 2 ? null : kind === 'tw' ? twinBack(T, sex, clip, bones, parts, play.held, grabAt(clip)) : backFit(T,kind,sex,parts,root,grabAt(clip))
   const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head) : null
   function dispose() {
     clearance?.rest()
