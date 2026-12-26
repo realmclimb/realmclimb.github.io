@@ -1,4 +1,5 @@
 import { playback as greatSword } from './weapon_gs.mjs'
+import { edgeTurn } from './blade_edge.mjs'
 // 新版武器姿勢的播放器（資料由 weapons/pose/ 在 Blender 重擺後匯出）。
 // 只做四件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、手指照握柄的斜度握緊、換動作時短暫交接。
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
@@ -67,6 +68,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
   const touch = holding(T, clip, arms, chest, gear, bones) // 劍盾、弓、法杖的接觸，見 weapon_hold.mjs
+  const clean = []
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍（有 pivot 段的武器）
   const pair = !!ranges.pivot
@@ -446,6 +448,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (reachBack && key === 'draw') u = reachBack(u)
     const id = key || (p ? 'up' : 'dn') + n
     const pace = twin && action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
+    if (clip.both && touch) touch.clean = key ? null : arms.map((b, j) => (clean[j] ??= Q()).copy(b.quaternion))
     // 法杖施法片段自帶手臂動作，收招到翻滾間可能先經過一格待機。
     // 只在這段時間記住施法，避免改到平時起滾。
     if (clip.both) spellExit = id.startsWith('upST_') ? .08 : Math.max(0, spellExit - dt)
@@ -622,7 +625,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const lift = touch?.rack(loose, p <= 0, dt, n === 'MH_RUN')
     gear.forEach((g) => {
       const on = g.on
-      mat.compose(g.p, g.q, one)
+      mat.compose(g.p, g.edge ? sharpen(g, on, p === 1 ? n : '', action?.time || 0, dt, fresh) : g.q, one)
       if (lift && !on) mat.premultiply(lift)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       if (touch && g.was && !on && !fresh) { g.seat = 1; g.seatP = g.o.position.clone(); g.seatQ = g.o.quaternion.clone() } // 收回時剛放手：從手上實際的位置滑到背上，不跳
@@ -637,23 +640,44 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     })
     const away = p < before_
     before_ = p
-    if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
-    if (clip.sex === 'm') {
+    if (touch) touch.cast = p === 1 && !!clip.both && /^ST_(METEOR|CHAIN|ICE|NOVA)$/.test(n)
+    if (touch) touch.loose = p === 1 && /^ST_/.test(n)
+    if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(touch.raw ? touch.raw[j] : bone.quaternion))
+    if (clip.sex === 'm' || clip.both) {
       // 法杖左手是最後才扣上杖身的，扣的那一格也要守住同一個上限，差的下一格補上。
       if (clip.both && !fresh && p === 1) {
         if (staffLink && age <= .18) staffWrist(arms[3].quaternion, 1)
         const most = dt * 60 * .59
-        let worst = 0
-        for (let j = 0; j < 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
-        if (worst > most) for (let j = 0; j < 4; j++) { arms[j].quaternion.slerpQuaternions(recorded[j], r.copy(arms[j].quaternion), most / worst); shown[j].copy(arms[j].quaternion) }
+        const turned = () => { let w = 0; for (let j = 0; j < 4; j++) w = Math.max(w, arms[j].quaternion.angleTo(recorded[j])); return w }, worst = turned()
+        if (worst > most) {
+          const goal = arms.slice(0, 4).map((b) => b.quaternion.clone()), part = (f) => goal.forEach((g, j) => arms[j].quaternion.slerpQuaternions(recorded[j], g, f))
+          // 整條手臂等比退回時掌心會飛離杖身：退回之後再貼回去，挑轉角仍在上限內、走得最遠的那一個；都不行才少貼一點
+          let done = false, best = 0, least = 9
+          for (let f = 1; f >= 0 && !done; f -= 0.05) { part(f); if (!touch.regrip(1)) break; const w = turned(); done = w <= most; if (w < least) { least = w; best = f } }
+          for (let w = 0.95; !done && least < 9 && w > 0; w -= 0.05) { part(best); touch.regrip(w); done = turned() <= most }
+          if (!done) part(most / worst)
+          for (let j = 0; j < 4; j++) shown[j].copy(arms[j].quaternion)
+        }
       }
       for (let j = 0; j < arms.length; j++) recorded[j].copy(arms[j].quaternion)
     }
+    if (clip.both && touch && p === 1) { arms[0].updateWorldMatrix(false, true); touch.loosen(close) }
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }
+  // 男角雙刀：刃口朝著揮動方向。每把各自繞刀身轉，收招後轉回來
+  if (twin && clip.sex === 'm') for (const g of gear) if (g.o && /^(right|left)$/.test(clip.gear[gear.indexOf(g)])) { g.edge = edgeTurn(clip.gear[gear.indexOf(g)]); g.edged = new T.Quaternion(); g.world = new T.Quaternion(); g.seen = new T.Quaternion(); g.held = '' }
+  const LONG = new T.Vector3(0, 0, 1), roll = new T.Quaternion(), look = new T.Quaternion()
+  function sharpen(g, on, name, time, dt, fresh) {
+    if (on) g.world.setFromRotationMatrix(mat.extractRotation(holder(on).matrixWorld)).multiply(g.q)
+    const angle = g.edge(on ? name : '', time, dt, fresh || !on || g.held !== on, (a) => look.copy(g.world).multiply(roll.setFromAxisAngle(LONG, a)).angleTo(g.seen))
+    g.held = on
+    g.seen.copy(g.world).multiply(roll.setFromAxisAngle(LONG, angle))
+    return g.edged.copy(g.q).multiply(roll)
+  }
   play.body = body
   play.touch = touch
+  play.held = (i) => !!gear[i].on
   play.busy = () => age < fade || !!before_ && before_ < 1
   function resetTwin() { lag = false; way = null; for (const o of outer) { o.x.setScalar(0); o.v.setScalar(0) } }
   play.reset = () => { spellExit = 0; staffLink = false; first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }

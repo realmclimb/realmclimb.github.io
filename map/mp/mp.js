@@ -1214,7 +1214,7 @@ function disposeCC(r) {
   if (r.sword && r.sword.parent) r.sword.parent.remove(r.sword);
   if (r.mix) r.mix.stopAllAction();
   if (r.cc) { r.g.remove(r.root); runtime.dispose(r.cc); }
-  r.bladeRig = null; r.root = r.cc = r.sword = r.hand = r.mix = r.clips = r.acts = r.cur = r.grip = r.legs = null; r.legsOn = false;
+  r.bladeRig = r.bladeTurn = null; r.root = r.cc = r.sword = r.hand = r.mix = r.clips = r.acts = r.cur = r.grip = r.legs = null; r.legsOn = false;
 }
 
 /* 動作：跟主角 heroSet 同一套片段與轉接（舊測試身體片段＋骨頭方向修正、Meshy 片段、女性轉接、髖高換算）。
@@ -1319,6 +1319,7 @@ function attachSword(r) {
   h.add(sw); r.sword = sw;
   styleSword(r);
   r.bladeRig = H.swordRig(r.root, sw, r.clips.MH_DRAW, r.clips.MH_SHEATHE, r.cc.look);
+  r.bladeTurn = r.sex === 'm' ? H.swordEdge?.(r.root) : null;
 }
 // 和位置共用 150 ms 緩衝。只在相鄰的連續取樣間內插，避免長時間站立後提早拔劍。
 function remoteBlade(r, now) {
@@ -1344,6 +1345,8 @@ function remoteBlade(r, now) {
   H.gripTick(r.grip, r.bladeRig ? pose : 1, 1);
   r.bladeRig?.pose(pose, reverse);
   H.weaponTrial?.remote(r, p / 1000, r.acc || 0);
+  // 單手劍的刃口方向，和自己畫面上看到的同一份曲線
+  r.bladeTurn?.(r.acc || 0, { sword: r.trialWeapon || r.mining ? null : r.sword, atk: r.anim.once }, r.anim.n, r.cur?.time || 0);
 }
 
 // 與畫面相同的插值位置。走路、翻滾共用 tryMove，只擋會加深重疊的小步。

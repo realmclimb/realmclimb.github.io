@@ -1148,6 +1148,7 @@ function hPlay(n,fd=.08,ts=1,loop=false){if(!heroMix||!heroActs[n])return null;s
 const heroPlayCB=(n,fd,ts,once)=>hPlay(n,fd,ts,!once);
 function hHold(n,time,fd=.06){const a=heroActs[n];if(!a)return;if(heroCur!==n||(SPL&&SPL.cur))hPlay(n,fd,0);a.timeScale=0;a.time=Math.max(0,Math.min(time,a.getClip().duration-1e-3))}
 // 以 SW1 劍尖掃過正前方的片段秒數對齊，僅重映射姿勢，不動判定、蓄力與接刀時鐘。
+let STRIKE=null;import('./dev/game/strike_times.mjs').then(m=>STRIKE=m).catch(e=>console.warn('判定時間表沒載到，照原本的',e));   /* 判定比接觸姿勢晚多久：只改 dev/game/strike_times.mjs */
 const BLADE_AT={MH_A1:.188,MH_A2:.26,MH_A3:.336,MH_HV:.657};
 function atkClipT(A,t,dur,hit,c0=0){const imp=BLADE_AT[A.clip]||HCLIP[A.clip]||hit,cd=heroActs[A.clip]?heroActs[A.clip].getClip().duration:dur;if(t<=hit)return c0+t/hit*(imp-c0);return imp+Math.min(1,(t-hit)/(dur-hit))*(cd-imp)*.8}
 // 最近 300 筆保留原陣列順序，受擊計數獨立累加，長時間測試不受淘汰影響。
@@ -1164,7 +1165,7 @@ function startAttack(A,code,k=1){const cost=val(A.cost,k)*(D.stCost||1)*GEAR.act
  if(L0&&tg){const dd=Math.hypot(tg.X-P.X,tg.Y-P.Y);if(dd<L0+A.range+2)lunge=CL(tgSurf(tg,dd)-Math.min(2.1,A.range*.58),.3,L0)}
  // 12-13 製作人選 A：目標在判定距離內、但劍其實碰不到時，出招到命中之間自動往前貼近（最多 1.3 m），畫面上真的砍到；判定距離不變
  else if(!L0&&tg){const dd=Math.hypot(tg.X-P.X,tg.Y-P.Y),b=bodyR(tg),sf=tgSurf(tg,dd),reach=A.fx==='p'?.95:1.25;if(dd<=A.range+b&&sf>reach)lunge=Math.min(MAGNET,sf-reach)}
- CB.atk={A,code,k,t:0,dur:A.dur,hit:A.hit,dmg:val(A.dmg,k),done:false,lunge,lx:Math.sin(P.head),ly:Math.cos(P.head)};
+ CB.atk={A,code,k,t:0,dur:A.dur,hit:A.hit,strike:A.hit+(STRIKE?.strikeDelay(A.clip,handKind(),CCH?.api?.S?.sex)||0),dmg:val(A.dmg,k),done:false,lunge,lx:Math.sin(P.head),ly:Math.cos(P.head)};
  if(code<3||A===M1H.heavy)startSkillFX(CB.atk);
  CB.queued=null;CB.st-=cost;if(cost>0)CB.stDelay=.7;CB.sprintT=0;CB.guard=false;CB.charge=null;
  CB.kx+=Math.sin(P.head)*A.step;CB.ky+=Math.cos(P.head)*A.step;CB.engagedT=6;CB.swingSnd=false;if(A.lunge)sfx('dodge',.6);
@@ -1287,13 +1288,13 @@ function stepAtk(dt){const a=CB.atk,A=a.A;const tp=a.t;a.t+=dt*(D.atkSpeed||1); 
  CB.hop=A.hop?A.hop*Math.sin(Math.PI*Math.min(1,t/a.hit)):0;
  CB.visYaw=A.spin?A.spin*2*Math.PI*SS(0,a.hit+(a.dur-a.hit)*.35,t):0;
  // 跨過命中點的第一格仍顯示接觸姿勢，將跨出的零頭攤回收招。
- if(tp<a.hit&&t>=a.hit&&BLADE_AT[A.clip])a.poseOver=t-a.hit;
+ if(a.strike<=a.hit&&tp<a.hit&&t>=a.hit&&BLADE_AT[A.clip])a.poseOver=t-a.hit;   // 判定另外往後移的招不停這一格，劍一路加速到判定
  const poseT=a.poseOver&&t<a.dur?a.hit+(t-a.hit-a.poseOver)*(a.dur-a.hit)/(a.dur-a.hit-a.poseOver):t;
  hHold(A.clip,atkClipT(A,poseT,a.dur,a.hit,a.c0||0));
- if(!a.fx&&!a.wave&&t>=a.hit-.035&&A.fx!=='p'&&A.fx!=='s'){a.wave=true;const fx=Math.sin(P.head),fy=Math.cos(P.head),roll={l:-.75,r:.12,h:Math.PI/2,t:0}[A.fx]||0,heavy=A.heavy||CB.counter>0;
+ if(!a.fx&&!a.wave&&t>=a.strike-.035&&A.fx!=='p'&&A.fx!=='s'){a.wave=true;const fx=Math.sin(P.head),fy=Math.cos(P.head),roll={l:-.75,r:.12,h:Math.PI/2,t:0}[A.fx]||0,heavy=A.heavy||CB.counter>0;
   if(A.fx==='t')spear(P.X+fx*.6,P.Y+fy*.6,P.y+1.0,P.head,A.range,heavy?0xffd27a:0xe8f4ff,1);else cresc(P.X+fx*.35,P.Y+fy*.35,P.y+(A.fx==='h'?.9:1.0),P.head,roll,A.range*.62,heavy?0xffd27a:0xdff0ff,.16,heavy?.85:.6,true)}
- if(!CB.swingSnd&&t>a.hit-.06){CB.swingSnd=true;sfx(A.heavy||A.fx==='h'||A.fx==='s'?'swingH':A.fx==='p'?'dodge':'swing')}
- if(!a.done&&t>=a.hit){a.done=true;meleeHit(a)}
+ if(!CB.swingSnd&&t>a.strike-.06){CB.swingSnd=true;sfx(A.heavy||A.fx==='h'||A.fx==='s'?'swingH':A.fx==='p'?'dodge':'swing')}
+ if(!a.done&&t>=a.strike){a.done=true;meleeHit(a)}
  if(t>=a.dur||(A.chain&&a.done&&CB.queued==='L'&&t>=A.chain))endAttack();   /* 12-14 共同決議 5：輕攻擊在 chain 秒就能接下一刀 */
  return{lock:true,anim:true}}
 // T67：按 MH_ROLL 蹬地、騰空翻身、落腳分配行程。三次插值在接點維持相同速度。
@@ -4170,7 +4171,7 @@ function mobSep(){
  }}
 function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);if(SV2)v2SenbaStep(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud(dt);stepSkBar();cbHeroFx(dt);
  window.__mobSync?.shots(gdt);stepSkillFX(gdt);
- const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
+ const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:CB.atk.strike-.07)&&t<=(CB.atk?.strike??0)+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
  enchantDemo?.step(!CCMODE);
  for(const m of MOBS)if(m.cb?.rcP&&!m.hide)recoilPose(m,m.cb)}
 // 遠端骨架在 __mpTick 更新之後才可取樣，兩種玩家共用一個預算和接觸池。
@@ -4344,7 +4345,7 @@ function startSkillFX(c){
  if(!skillFX||(!normal&&!skillFX.supports(c.id)))return;
  fxCast=c;c.fx=skillFX;c.fxX=P.X;c.fxY=P.Y;c.fxRoot=heroRoot;
  skillFX.quality(QN==='low');
- if(normal)skillFX.start(c.A===M1H.heavy?'heavy':'light',c.dur,c.hit,1,CCH?.api?.S?.sex,++fxSeed);
+ if(normal)skillFX.start(c.A===M1H.heavy?'heavy':'light',c.dur,c.strike,1,CCH?.api?.S?.sex,++fxSeed);
  else skillFX.start(c.id,c.S.cast,c.S.at,c.T,CCH?.api?.S?.sex,++fxSeed);
 }
 function stepSkillFX(gdt){

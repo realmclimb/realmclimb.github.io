@@ -61,7 +61,7 @@ function fixture(file, start, source = 0) {
 }
 
 test('所有半尺寸底色與法線從三檔各自進場，倒序送達與反覆切換都只取缺的兩版', async () => {
-  assert.equal(Object.keys(low).length, 19)
+  assert.equal(Object.keys(low).length, 22) // v0.20 加了斗笠、提燈、郵差包三件外觀
   for (const key of ['m/SBc.json', 'm/SBn.json']) assert.deepEqual(Object.keys(low[key]), ['0', '1'])
   for (const file of Object.keys(low)) for (const source of Object.keys(low[file])) for (const start of levels) {
     const f = fixture(file, start, Number(source))

@@ -74,7 +74,7 @@ function page({ lv, st }, gear = gearOf(GEARS.沒有裝備), wear = NONE, sk = [
   const X = anything()
   const CB = { stun:0, st: 1e6, hp: 1e6, mp: 0, stats: { hits: 0, broken: 0, blocked: 0 }, counter: 0, hs: 0, shake: 0, engagedT: 0, stDelay: 0, dodgeI: 0, iframe: 0, buff: null, cast: null, kx: 0, ky: 0, move: 0, lock: null }
   const env = {
-    GEAR: gear, GROW, D, CB, SV2: V, SEN: null, wearBonus: wear, P: { X: 0, Y: 0, y: 0, head: 0 }, SK: { cleave: { name: '重斬', cd: 6, dmg: 54 }, blade: { name: '飛刃', cd: 6, dmg: 27 }, fire: { name: '火球術', cd: 6, dmg: 40 }, quake: { name: '震地踏', cd: 9, dmg: 46 } },
+    GEAR: gear, GROW, D, CB, STRIKE: null, SV2: V, SEN: null, wearBonus: wear, P: { X: 0, Y: 0, y: 0, head: 0 }, SK: { cleave: { name: '重斬', cd: 6, dmg: 54 }, blade: { name: '飛刃', cd: 6, dmg: 27 }, fire: { name: '火球術', cd: 6, dmg: 40 }, quake: { name: '震地踏', cd: 9, dmg: 46 } },
     THREE: X, hero: X, camera: X, window: {}, skillFX: null, contactFX: null, _hp: X, AI: { big: .2 }, FEEL: X, GUARD: { arc: 1 }, HOT: {}, DRINK: { u: 0 }, heroActs: {}, HCLIP: {},
     dmgNum: (p, t) => nums.push(t), mobDef: () => 1, tiered: S => S, tierOf: () => 0, moveDir: () => CB.move, lockOk: v => !!v, aimAt: () => 0, pickTarget: () => null, tgSurf: () => 1, bodyR: () => .5,
     ang: a => a, CL: (v, a, b) => Math.min(b, Math.max(a, v)), hitPoint: () => X, v2Poise: () => true, FX: X,

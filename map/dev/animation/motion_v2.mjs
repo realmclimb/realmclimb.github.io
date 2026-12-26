@@ -5,6 +5,7 @@ import { settling } from './hero_rework.mjs'
 import { baseAction } from './hero_action.mjs'
 import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
+import { edgeTurn } from './blade_edge.mjs'
 import { dashChest } from './hero_dash.mjs'
 import { poseFinish } from './pose_finish.mjs'
 import { footGuard } from './foot_guard.mjs'
@@ -114,6 +115,25 @@ function contactArc(T, root, shoulder) {
   }
 }
 
+// 單手劍：握好之後繞劍身轉，刃口朝著揮動方向。模型的劍尖朝 +y，掛上時的角度由遊戲給，這裡只加自轉
+function swordEdge(T, root) {
+  const turn = edgeTurn('sword'), base = new T.Quaternion(), wrote = new T.Quaternion(), seen = new T.Quaternion(), hand = new T.Quaternion(), look = new T.Quaternion(), roll = new T.Quaternion(), LONG = new T.Vector3(0, 1, 0)
+  let last = null, hold = null
+  return (dt, c, name, time) => {
+    const o = c.sword
+    if (!o?.parent || !o.visible || c.weaponFX) { last = null; return }
+    const fresh = o !== last || o.parent !== hold // 換劍、換掛點
+    if (fresh || Math.abs(o.quaternion.dot(wrote)) < 1 - 1e-9) base.copy(o.quaternion) // 握劍程式每格重給角度；沒重給時留著原本那個
+    last = o; hold = o.parent
+    hold.updateWorldMatrix(true, false)
+    hold.getWorldQuaternion(hand).multiply(base)
+    const angle = turn(c.atk ? name : '', time, dt, fresh, (a) => look.copy(hand).multiply(roll.setFromAxisAngle(LONG, a)).angleTo(seen))
+    o.quaternion.copy(base).multiply(roll.setFromAxisAngle(LONG, angle))
+    wrote.copy(o.quaternion)
+    seen.copy(hand).multiply(roll)
+  }
+}
+
 function player(T, root, skin, floor) {
   const sword = swordLinks(T, root), water = waterLinks(T, skin)
   const gait = turningFeet(T, root)
@@ -123,6 +143,7 @@ function player(T, root, skin, floor) {
   let state, clipName, unoccupied, shore = 0
   const action = baseAction(T, root, skin)
   const followArm = armRelease(T, root)
+  const sharpen = swordEdge(T, root)
   const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
@@ -477,7 +498,7 @@ function player(T, root, skin, floor) {
     pose.add(head, jolt * 0.45, 0, jolt * direction)
     reaction *= Math.exp(-dt * 13)
   }
-  return { root, sample, orient, ground, restore, reset, react, anchor: action?.anchor }
+  return { root, sample, sharpen: (dt, c, name, time) => { if (!action?.female) sharpen(dt, c, name, time) }, orient, ground, restore, reset, react, anchor: action?.anchor }
 }
 
 // 拔收劍共用握柄時刻。減緩起手與入鞘末端，在兩段內各自歸還時間。
@@ -646,6 +667,8 @@ export function motionV2(T) {
       prepareWolf(three, rig.skin)
       return wolfGait(three, rig, clips)
     },
+    // 別的玩家手上的單手劍也照同一個刃口方向轉（mp.js 每個人各叫一次）
+    swordEdge: (root) => swordEdge(T, root),
     pack: createPack(),
     wildlife: animals,
     get hero() {

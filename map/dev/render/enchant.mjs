@@ -1,4 +1,5 @@
 // 附魔只消費戰鬥狀態，不計算傷害、魔力或持有時間。每個武器掛點一個通道。
+import { strikeClip } from '../game/strike_times.mjs'
 import * as shader from './enchant_shaders.mjs'
 import * as rich from './enchant_rich.mjs'
 
@@ -21,7 +22,7 @@ export function detailTier(distance, rank, low) {
 const bladeCasts=new Set(['cleave','pierce','dash','reap','flurry','judge','quake'])
 export function swingWindow(atk, cast) {
   if (atk) {
-    if (atk.A.fx === 'p' || atk.t < atk.hit-.125 || atk.t > atk.hit+.155) return 0
+    if (atk.A.fx === 'p' || atk.t < (atk.strike??atk.hit)-.125 || atk.t > (atk.strike??atk.hit)+.155) return 0
     return atk.A.heavy ? 2 : 1
   }
   if (!cast || !bladeCasts.has(cast.id)) return 0
@@ -593,7 +594,7 @@ const contacts=new Map(Object.entries({
   '1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,
 }))
 export function remoteSwing(r,previous){
-  const a=r.anim,at=contacts.get(a?.n)
+  const a=r.anim,at=strikeClip(a?.n,String(r.trialWeapon||'').split(':')[0],r.sex,contacts.get(a?.n))
   if(at===undefined)return 0
   const t=r.cur?.time ?? a.shown ?? a.t
   const heavy=a.n==='MH_HV' || a.n==='MH_JUMP' || a.n==='MH_SPIN'
