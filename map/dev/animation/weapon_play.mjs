@@ -1,3 +1,4 @@
+import { TRUNK } from './sword_arm.mjs'
 import { playback as greatSword } from './weapon_gs.mjs'
 // 新版武器姿勢的播放器（資料由 weapons/pose/ 在 Blender 重擺後匯出）。
 // 只做四件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、手指照握柄的斜度握緊、換動作時短暫交接。
@@ -73,7 +74,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const pair = !!ranges.pivot
   const twin = !pair && !touch && gear.length > 1
   const LEG = twin ? 1 : 0.4 // 雙刀握得低，路線先看腿
-  const backWrist=twin?wristLimit(T,18.85):null, staffWrist=clip.both?wristLimit(T,24):null
+  const backWrist=twin?wristLimit(T,18.85):null, staffWrist=clip.both?wristLimit(T,24):null, bowWrist = clip.show ? wristLimit(T, 38) : null
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
@@ -439,6 +440,13 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   let lag = false
   let spellExit = 0, staffLink = false, lastU = 0
   let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
+  // 左前臂埋進軀幹多深（0＝沒碰到，1＝正中心）
+  const sunk = () => {
+    inv.copy(chest.matrixWorld).invert(); const e = V().setFromMatrixPosition(arms[2].matrixWorld).applyMatrix4(inv), h = V().setFromMatrixPosition(arms[3].matrixWorld).applyMatrix4(inv)
+    let most = 0
+    for (const f of [0, 0.35, 0.7, 1]) { const q = e.clone().lerp(h, f); if (q.y > TRUNK.low && q.y < TRUNK.top) most = Math.max(most, 1 - Math.hypot(q.x / ((q.y > -0.06 ? 1 - 4 * (q.y + 0.06) : 1) * TRUNK.x + 0.042), q.z / (TRUNK.z + 0.042))) }
+    return most
+  }
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
     ready = false
@@ -601,7 +609,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       }
     }
     // 雷擊點下之後手收到肩膀旁邊，右臂會一格翻過六十幾度：整條手臂連杖等比例分兩格過去
-    if (id === 'upST_THUNDER' && p === 1 && !fresh) {
+    if (id === 'upST_THUNDER' && p === 1 && !fresh && age > .25) {
       const most = dt * 60 * .56
       let worst = 0
       for (let j = 4; j < 8; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
@@ -663,19 +671,27 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           const h = arms[3].quaternion, z = vel.set(0, 0, 1).applyQuaternion(h), d = Math.asin(T.MathUtils.clamp(z.y, -1, 1)), m = Math.hypot(z.x, z.z) || 1, up = V().set(-z.x / m * Math.sin(d), Math.cos(d), -z.z / m * Math.sin(d)), y = axis.set(0, 1, 0).applyQuaternion(h)
           return Math.max(Math.abs(d), Math.abs(Math.atan2(y.dot(z.clone().cross(up)), y.dot(up))))
         }
+        const deep = Math.max(0.15, sunk())
         const turned = () => { let w = 0; for (let j = 0; j < 4; j++) w = Math.max(w, arms[j].quaternion.angleTo(recorded[j])); return w }, worst = turned()
         if (worst > most) {
           const goal = arms.slice(0, 4).map((b) => b.quaternion.clone()), part = (f) => goal.forEach((g, j) => arms[j].quaternion.slerpQuaternions(recorded[j], g, f))
           // 整條手臂等比退回時掌心會飛離杖身：退回之後再貼回去，挑轉角仍在上限內、走得最遠的那一個；都不行才少貼一點
           let done = false, best = 0, least = 9
-          for (let f = 1; f >= 0 && !done; f -= 0.05) { part(f); if (!touch.regrip(1)) break; const w = turned(); done = w <= most && bent() < 0.77; if (w < least) { least = w; best = f } }
-          for (let w = 0.95; !done && least < 9 && w > 0; w -= 0.05) { part(best); touch.regrip(w); done = turned() <= most && bent() < 0.77 }
+          for (let f = 1; f >= 0 && !done; f -= 0.05) { part(f); if (!touch.regrip(1)) break; const w = turned(); done = w <= most && bent() < 0.77 && sunk() < deep; if (w < least) { least = w; best = f } }
+          for (let w = 0.95; !done && least < 9 && w > 0; w -= 0.05) { part(best); touch.regrip(w); done = turned() <= most && bent() < 0.77 && sunk() < deep }
           if (!done) part(most / worst)
           for (let j = 0; j < 4; j++) shown[j].copy(arms[j].quaternion)
         }
       }
-      if (clip.both && !fresh && p === 1 && touch.pullIn(recorded, most_)) for (let j = 0; j < 4; j++) shown[j].copy(arms[j].quaternion)
+      if (clip.both && !fresh && p === 1 && age <= .18) { // 只在剛換招時貼；收招途中貼會把手肘帶偏，下一招接過去就插進肚子
+        const was = arms.slice(0, 4).map((b) => b.quaternion.clone()), deep = Math.max(0.15, sunk())
+        if (touch.pullIn(recorded, most_)) {
+          if (sunk() > deep) { arms.slice(0, 4).forEach((b, j) => b.quaternion.copy(was[j])); arms[0].updateWorldMatrix(false, true) }
+          for (let j = 0; j < 4; j++) shown[j].copy(arms[j].quaternion)
+        }
+      }
       // 弓：右手沒搭在弦上的時候（伸手、施法、吼叫）前臂偶爾一格轉五十度，整條右臂等比例分兩格
+      if (bowWrist && p === 1 && !touch.strung) { bowWrist(arms[7].quaternion, -1); shown[7].copy(arms[7].quaternion) } // 交接時手腕會勾到五十幾度
       if (clip.show && !fresh && p === 1 && (!touch.strung || /Spell|Cheer|Throw/.test(n))) {
         let worst = 0
         for (let j = 4; j < 8; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
