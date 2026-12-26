@@ -9954,7 +9954,12 @@ function step(dt){
  for(let k=0;k<6;k++){const cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=tz+dist*sp;if(cz>gridH(CL(cx,0,1200),CL(cy,0,1100))+.6||dist<2)break;dist*=.8}
   // 12-11 鏡頭碰撞：從頭部往鏡頭方向每 0.2 m 查一次碰撞資料（建築格子、道具），碰到就把鏡頭拉到牆前 0.45 m；拉近立刻、放遠每秒 4 m 慢慢回，不會一閃一閃
   if(P.climb&&dist<camEff)dist=Math.max(dist,camEff-14*dt);   // 攀繩時地面讓鏡頭靠近也用滑的（下面會抬到地面上，不會鑽地）
-  if(cam.dist<80||CB.dead){const ux=-Math.sin(vyaw)*cp,uy=-Math.cos(vyaw)*cp;let hit=dist;for(let q=.6;q<dist;q+=.2){if(solidAt(tx+ux*q,ty+uy*q,tz+sp*q,1)&&!(P.climb&&nearStake(tx+ux*q,ty+uy*q))||P.climb&&P.y<Math.max(P.climb.sh,P.climb.eh)-2.5&&window.__dbg?.cliffs?.inside?.(tx+ux*q,ty+uy*q,tz+sp*q)){hit=Math.max(1,q-.45);break}}camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
+  if(cam.dist<80||CB.dead){const probe=(X,Y,Z,w,far)=>{const ux=-Math.sin(w)*cp,uy=-Math.cos(w)*cp;for(let q=.6;q<far;q+=.2)if(solidAt(X+ux*q,Y+uy*q,Z+sp*q,1)&&!(P.climb&&nearStake(X+ux*q,Y+uy*q))||P.climb&&P.y<Math.max(P.climb.sh,P.climb.eh)-2.5&&window.__dbg?.cliffs?.inside?.(X+ux*q,Y+uy*q,Z+sp*q))return Math.max(1,q-.45);return far};
+   let hit=probe(tx,ty,tz,vyaw,dist);
+   // 攀繩的路線固定，先看 0.25、0.5 秒後的位置會不會被岩壁擋到，提早用滑的靠近，不會一格縮好幾公尺
+   if(P.climb){const c=P.climb,l=c.look,k=1/Math.max(dt,.001);if(l)for(const s of[.25,.5]){const f=s*k;hit=Math.min(hit,probe(tx+(tx-l[0])*f,ty+(ty-l[1])*f,tz+(tz-l[2])*f,vyaw+CL(ang(vyaw-l[3])*f,-.8,.8),dist))}
+    c.look=[tx,ty,tz,vyaw];camEff=hit<camEff?Math.max(hit,camEff-14*dt):Math.min(hit,camEff+4*dt)}
+   else camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
  let cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=Math.max(tz+dist*sp,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6,waterAt(cx,cy)+.38);   // 鏡頭也不能沉到水面下：從水底看，水面是透明的，會像站在乾地上
  camera.position.copy(E(cx,cy,cz));camera.lookAt(E(tx,ty,tz));sky.position.copy(camera.position)}
  talkCam(dt);
