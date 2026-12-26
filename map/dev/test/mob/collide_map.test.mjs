@@ -380,3 +380,30 @@ test('傳送落點：落地後第一格位移不到 1 公分（全圖抽點與�
   for (const [m, a, x, y, h] of JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))) { placeAt({ X: x, Y: y, y: h }); const X = P.X, Y = P.Y, z = P.y; n++; tick(w, 0, 0, 0); const d = Math.hypot(P.X - X, P.Y - Y, P.y - z); if (d >= .01) fail.push(`進場 (${x},${y},${h}) 下一格動 ${(d * 100).toFixed(1)} 公分`); if (Math.abs(z - h) > .5 && !P.swim && Math.hypot(X - x, Y - y) < .01) fail.push(`進場 (${x},${y},${h}) 落在 ${z.toFixed(2)} 那一層`) }
   assert.ok(n > 7000, `只量到 ${n}`); assert.deepEqual(fail.slice(0, 40), [], `共 ${fail.length} 筆`)
 })
+
+test('坡地貨箱頂斜走、斜跑後能轉向走開，不必跳出箱緣', { skip }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs')
+  const { tick } = await import('../../tools/collide/play.mjs')
+  const w = await open({ map, models: path.join(map, 'm') }), { P } = w
+  w.WALKERS.length = 0
+  // 重現敏捷加成角色。每格撞停後按實際位移重新加速，固定全速會直接跳過卡點。
+  for (const fps of [30, 60, 120]) for (const speed of [3.168, 10.9296]) {
+    let best = 0
+    for (let k = 0; k < 8; k++) {
+      w.teleport(438.93, 600.26)
+      assert.ok(Math.hypot(P.X - 438.93, P.Y - 600.26) < .01)
+      let v = 0
+      function move(a, b, target) {
+        const { X, Y } = P
+        v = Math.min(target, v + 30 / fps)
+        tick(w, a, b, v, 1 / fps)
+        v = Math.min(v, Math.hypot(P.X - X, P.Y - Y) * fps)
+      }
+      for (let j = 0; j < fps * .9; j++) move(-Math.SQRT1_2, Math.SQRT1_2, speed)
+      const { X, Y } = P
+      for (let j = 0; j < fps; j++) move(Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4), 3.168)
+      best = Math.max(best, Math.hypot(P.X - X, P.Y - Y))
+    }
+    assert.ok(best > 1, `${fps} 格，速度 ${speed}，轉向一秒最多走 ${best} 公尺`)
+  }
+})
