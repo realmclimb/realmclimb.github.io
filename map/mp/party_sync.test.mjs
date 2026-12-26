@@ -44,19 +44,18 @@ function squad(count=3){
   }
   return {...all,pump,check}
 }
-test('隊長斷線後不搶回，60 秒內同 peer 歸隊',()=>{
+test('隊長斷線後不搶回，同 peer 歸隊',()=>{
   const {a,b,pump,check}=squad()
   a.drop();pump();check('bc','b','bac')
   assert.equal(b.api.state().members[1].online,false)
   pump(59999);a.up();pump();check('abc','b','bac')
 })
-test('同時少兩人、逾時釋位、遲回不復會',()=>{
+test('同時少兩人，隔天仍能歸隊',()=>{
   const {a,b,c,pump,check}=squad(4)
   a.drop();b.drop();pump();check('cd','c','cabd')
   b.up();pump(2000);check('bcd','c','cabd')
-  pump(58000);check('bcd','c','cbd')
-  a.up();pump();assert.equal(a.api.state().id,'')
-  assert.equal(c.api.promote('a').ok,false)
+  pump(86400000);check('bcd','c','cabd')
+  a.up();pump();check('abcd','c','cabd')
 })
 test('六人含保留位、只有隊長可移交、移交後可踢人',()=>{
   const {a,b,f,pump,check}=squad(6)
@@ -91,7 +90,7 @@ test('兩個 API 同一份讀值、距離、鏡頭角與區名，損壞資料回
   assert.equal(r.far,true);assert.equal(r.angle,0);assert.equal(r.hp,null)
 })
 test('只送變更、500ms 節流，最後狀態不漏',()=>{
-  const send=rules.publisher(),calls=[],host={...H,CB:{...H.CB}}
+  const send=rules.publisher(),calls=[],host={...H,CB:{...H.CB},partyStats:{...H.partyStats,maxHp:1000}}
   for(let t=0;t<=2000;t++){
     if(t<980)host.CB.hp=t
     send(host,{presence:p=>calls.push([t,p.pv20[0]])},t)
@@ -107,12 +106,12 @@ test('重連先收到隊員快照時，等新隊長的名單',()=>{
 })
 test('兩端先後失聯，名單下一位接任，原隊長最後回來',()=>{
   const {a,b,pump,check}=squad(4)
-  a.drop();pump();b.drop();pump();check('cd','c','cbad')
-  b.up();pump();a.up();pump();check('abcd','c','cbad')
+  a.drop();pump();b.drop();pump();check('cd','c','cabd')
+  b.up();pump();a.up();pump();check('abcd','c','cabd')
 })
-test('兩人隊只剩接任者，過期釋放舊隊長的位置但不解散',()=>{
+test('兩人隊只剩接任者，保留舊隊長的位置',()=>{
   const {a,b,pump,check}=squad(2)
-  a.drop();pump();pump(60001);check('b','b','b')
+  a.drop();pump();pump(60001);check('b','b','ba')
   assert.ok(b.api.invite('c').ok)
 })
 test('發邀請等版本，拒絕異版；收邀請等版本且不吞序號',()=>{
@@ -151,4 +150,44 @@ test('重連未知版本不接任，異版不能復位或接任',()=>{
   a.drop();pump();a.pr.mv=14;a.up();pump()
   check('c','c','c')
   assert.equal(c.api.promote('a').ok,false)
+})
+test('C 自報高任期不能趁 B 重連把他踢掉',()=>{
+  const {a,b,c,pump,check}=squad()
+  b.drop();pump()
+  c.partyPeers=()=>{}
+  c.pr.pty={...c.pr.pty,ld:'c',term:99999,m:['c','a']}
+  b.up();pump(200)
+  check('ab','a','abc')
+  assert.equal(b.pr.pty.term,a.pr.pty.term)
+})
+test('離線仍占六人，踢除後才釋位，重連不能復會',()=>{
+ const {a,f,pump,check}=squad(6)
+ f.drop();pump();pump(86400000)
+ assert.equal(a.api.state().members[5].online,false)
+ assert.equal(a.api.invite('g').ok,false)
+ assert.ok(a.api.kick('f'));pump()
+ assert.ok(a.api.invite('g').ok)
+ f.up();pump();check('abcde','a','abcde');assert.equal(f.api.state().id,'')
+})
+test('接任依入隊順序，移交過的隊長不插隊',()=>{
+ const {a,b,c,d,pump,check}=squad(4)
+ a.api.promote('d');pump();d.api.promote('c');pump()
+ c.drop();pump();check('abd','a','abcd')
+ a.drop();pump();check('bd','b','bacd')
+ c.up();pump();a.up();pump();check('abcd','b','bacd')
+})
+test('所有人均斷線，重連不復會',()=>{
+ const {a,b,c,pump}=squad()
+ a.drop();b.drop();c.drop();pump()
+ a.up();b.up();c.up();pump()
+ for(const p of [a,b,c])assert.equal(p.api.state().id,'')
+})
+test('異常生命魔力各自限幅，過大上限當未知',()=>{
+ for(const [row,want] of [
+   [[-3,120,400,80],[0,120,80,80]],[[200,120,-1,80],[120,120,0,80]],
+   [[10,1e9,30,80],[null,null,30,80]],[[30,100,8,1e12],[30,100,null,null]],
+   [[Infinity,0,1,-4],[null,null,null,null]]]){
+   const {hp,maxHp,mp,maxMp}=rules.describe(H,[...row,1,0],0,0)
+   assert.deepEqual([hp,maxHp,mp,maxMp],want)
+ }
 })

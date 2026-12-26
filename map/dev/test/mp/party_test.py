@@ -173,10 +173,11 @@ try:
         kicked = A.evaluate("peer=>RC_PARTY.kick(peer)", bp)
         pty = last_rx('pty', match=lambda v: v.get('id') in (pid, '') and 'm' in v and bp not in v['m'])
         check(kicked and bool(pty), 'A 把 B 移出後，名單不含 B')
-        # 5. B 離開（pty 清空）後 A 的隊伍只剩自己 → 解散
+        # 5. B 離開（pty 清空）後 A 的隊伍只剩自己仍保留，主動離隊後解散
         bsend({'pty': {'id': '', 'ld': '', 'm': []}, 'pinv': []})
+        check(A.evaluate("()=>window.RC_PARTY.state().id") == pid, '移出最後一人仍保留隊伍')
+        A.evaluate("()=>window.RC_PARTY.leave()")
         A.wait_for_function("()=>!window.RC_PARTY.state().id", polling=300, timeout=8000)
-        check(True, '只剩自己時隊伍自動解散')
         # 6. 指著 B 按滾輪＋右鍵邀請（游標對準 B 頭上）
         if not width:
             pt = A.evaluate("()=>{const H=window.__mpHost,r=[...RCMP.remotes.values()][0],v=new H.THREE.Vector3(r.x-600,r.h+1.2,550-r.y).project(H.camera);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}")

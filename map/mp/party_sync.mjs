@@ -1,12 +1,15 @@
 // 沿用 HUD 的整數讀值。武器欄是種類索引，不含款式。
 const hands=['sw','gs','tw','bo','st']
-export const grace=60000
+// 顯示封包的防呆界線，不回寫戰鬥數值。
+function gauge(value,limit){
+  if(!Number.isSafeInteger(limit)||limit<1||limit>99999)return [null,null]
+  return [Number.isFinite(value)?Math.max(0,Math.min(limit,Math.trunc(value))):null,limit]
+}
 export function vitals(H){
   const c=H?.CB,s=H?.partyStats
   if(!c||!s)return null
   const w=hands.indexOf(s.weapon)
-  const row=[Math.ceil(Math.max(0,c.hp)),s.maxHp,Math.floor(Math.max(0,c.mp)),s.maxMp,w,+!!c.dead]
-  return row.every(Number.isSafeInteger)?row:null
+  return [...gauge(Math.ceil(c.hp),s.maxHp),...gauge(Math.floor(c.mp),s.maxMp),w,+!!c.dead]
 }
 export function publisher(){
   let last,after=0
@@ -20,14 +23,13 @@ export function publisher(){
   }
 }
 export function describe(H,row,x,y){
-  const valid=Array.isArray(row)&&row.length===6&&row.every(Number.isSafeInteger)&&
-    row.slice(0,4).every(n=>n>=0)&&row[1]>0&&(row[5]===0||row[5]===1)
-  const [hp,maxHp,mp,maxMp,w,dead]=valid?row:[null,null,null,null,-1,null]
+  const [h,Hmax,m,Mmax,w,dead]=Array.isArray(row)&&row.length===6?row:[]
+  const [hp,maxHp]=gauge(h,Hmax),[mp,maxMp]=gauge(m,Mmax)
   const dx=x-H.P.X,dy=y-H.P.Y
   const pos=Number.isFinite(x)&&Number.isFinite(y)
   const dist=pos?Math.hypot(dx,dy):null
   const a=Math.atan2(dx,dy)-H.partyYaw
-  return {hp,maxHp,mp,maxMp,weapon:hands[w]??null,dead:valid?!!dead:null,dist,
+  return {hp,maxHp,mp,maxMp,weapon:Number.isInteger(w)?hands[w]??null:null,dead:dead===1||dead===0?!!dead:null,dist,
     angle:pos&&Number.isFinite(a)?dist?Math.atan2(Math.sin(a),Math.cos(a)):0:null,
     region:pos?H.partyRegion?.(x,y)??null:null,far:pos?dist>40:null}
 }
@@ -39,61 +41,50 @@ export function roster(q){
 }
 export function transfer(t,to){
   t.ld=to
-  t.m=[to,...t.m.filter(p=>p!==to)]
+  // m 永遠維持入隊順序。隊長置頂只在 state() 做。
   t.term++
   t.inv=[]
 }
-export function reconcile(t,me,peers,now,version){
+export function reconcile(t,me,peers,present,version){
   const status=p=>version(peers.get(p))
   const party=p=>status(p)===1?peers.get(p)?.pty:null
   const joined=p=>party(p)?.id===t.id
-  const capable=p=>p===me||joined(p)&&party(p).v===2
+  const active=p=>joined(p)&&!party(p).back
+  const pending=p=>p!==me&&present.has(p)&&!status(p)
   const old=t.ld
   let dirty=false
-  for(const p of t.away.keys())if(!t.m.includes(p))t.away.delete(p)
-  for(const p of t.m){
-    if(p===me)continue
-    if(!status(p)){
-      if(!t.away.has(p))t.away.set(p,now)
-    }else t.away.delete(p)
+  // 重連端先不參選。等房間名單中仍在線的隊友送到首包，避免把慢到的隊長視為離線。
+  if(t.back&&t.m.some(pending))return 'wait'
+  if(t.back&&!t.m.some(active)){
+    return t.m.some(p=>status(p)<0&&peers.get(p).pty?.id===t.id)?'incompatible':'removed'
   }
-  if(t.until&&now>=t.until)return 'expired'
-  // 重連先等名單，不讓舊隊長在別人的首包前搶回權限。
-  if(t.until&&t.m.some(p=>p!==me&&status(p)<0&&peers.get(p).pty?.id===t.id)&&
-     !t.m.some(joined))return 'incompatible'
-  if(t.until&&!t.m.some(p=>p!==me&&joined(p)))return 'wait'
-  let source=party(old)
-  const returning=!!t.until
-  if(returning){
-    const reports=t.m.map(party).filter(q=>q?.id===t.id&&q.v===2&&roster(q)&&
-      t.m.includes(q.ld)&&Number.isSafeInteger(q.term)&&q.term>=t.term)
-    const live=reports.filter(q=>q===party(q.ld)).sort((a,b)=>b.term-a.term)[0]
-    // 隊員的快照可能比新隊長先到。先等隊長自己的名單，不拿舊名單覆寫。
-    const newer=reports.some(q=>q.ld!==me&&(!live||q.term>live.term))
-    if(newer||!live&&old!==me&&!joined(old)){
-      t.collect ||= now
-      if(now-t.collect<2000)return 'wait'
+  let authority=old
+  if(!(old===me&&!t.back)&&!active(old)){
+    if(pending(old))return 'wait'
+    for(const p of t.m){
+      if(pending(p))return 'wait'
+      if(p===me?!t.back:active(p)&&party(p).v===2){authority=p;break}
     }
-    if(live)source=live
-    t.collect=0
-    t.until=0
+    if(authority===old&&!(old===me&&!t.back))return 'wait'
+    const first=party(authority)
+    if(t.back&&first&&first.ld!==authority&&!active(first.ld))return 'wait'
+    t.established=true
+    transfer(t,authority);dirty=true
   }
-  // 歷次移交由前任發布；新隊長尚未確認時，不採用他上一次的舊名單。
+  // 不比較隊員自報的任期。只有已確認的隊長或依本機舊名單算出的接任者可發布名單。
+  const source=party(authority)
   if(source?.id===t.id&&source.v===2&&roster(source)&&Number.isSafeInteger(source.term)&&
-     source.term>=t.term&&(returning||source.ld===old||source.term>t.term&&t.m.includes(source.ld))){
+     source.term>=t.term&&source.m.includes(authority)&&
+     (source.ld===authority||(source.term>t.term||t.back)&&t.m.includes(source.ld)&&active(source.ld)||
+      source.term>t.term&&source.ld===me&&!t.back)){
     if(!source.m.includes(me))return 'removed'
-    if(t.term!==source.term||t.m.join()!==source.m.join()||old!==source.ld){
+    if(t.term!==source.term||t.m.join()!==source.m.join()||t.ld!==source.ld){
       t.term=source.term;t.ld=source.ld;t.m=source.m.slice();t.inv=[];dirty=true
     }
   }
-  if(t.ld!==me&&!joined(t.ld)){
-    const next=t.m.find(capable)
-    if(!next)return 'removed'
-    t.inherited=true
-    transfer(t,next);dirty=true
-  }
+  if(t.back){t.back=false;dirty=true}
   if(t.ld===me){
-    const keep=t.m.filter(p=>p===me||joined(p)||!status(p)&&now-t.away.get(p)<grace)
+    const keep=t.m.filter(p=>p===me||joined(p)||!status(p))
     if(keep.length!==t.m.length){t.m=keep;dirty=true}
   }
   return dirty?'change':'keep'
