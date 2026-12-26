@@ -1,4 +1,5 @@
 import {sheet020} from './fx_plane020.mjs'
+import {inkAtlas,inkGLSL,inkCross,inkBurst,inkPool} from './fx_ink020.mjs'
 // 亂舞只取武器掛點，與施放者共用同一個時間軸。每條帶只連同一刀的樣本。
 // uv.x 沿刃根到尖，uv.y 沿單刀的取樣順序。一般混色先壓住草色，再畫亮芯。
 const vertexShader = `
@@ -63,7 +64,27 @@ void main(){
   gl_FragColor=vec4(glaze,fade*alpha*smoothstep(0.,.16,fan));
 }`
 
-export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
+// 超高、極致：乾筆筆刷圖集。刀路最新處是筆頭，刃尖外側加長成大弧。
+const inkFragment = inkGLSL+`
+varying vec2 st;
+uniform float phase, finish, fade;
+void main(){
+  float row=mod(floor(phase/1.87+.5),4.);
+  vec4 s=inkLong(vec2(1.-st.y,(st.x-REACH0)/(1.-REACH0)),row);
+  if(st.x<REACH0)discard;
+  vec3 hot=mix(vec3(1.,.93,1.),vec3(1.,1.,.90),finish);
+  vec3 dye=mix(vec3(.50,.14,1.),vec3(1.,.66,.10),finish);
+  vec3 deep=mix(vec3(.13,.03,.36),vec3(.58,.22,.02),finish);
+  float old=1.-fade;
+  hot=mix(hot,dye,smoothstep(.25,.8,old)); dye=mix(dye,deep*1.7,smoothstep(.35,1.,old));
+  vec4 c=inkTone(s,hot,dye,deep);
+  float dry=smoothstep(old*.95-.14,old*.95+.08,s.a*(.5+.5*s.r)+.03);
+  gl_FragColor=vec4(c.rgb,s.a*dry);
+}`
+const VIOLET=[[1,.93,1],[.50,.14,1],[.13,.03,.36]], GOLD=[[1.15,1.1,.95],[1.05,.76,.18],[.86,.44,.05]]
+
+export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{},camera=null}) {
+  const inked=tier>=3&&typeof document!=='undefined'
   const V=()=>new T.Vector3(), cap=48, fine=[2,3,4,5,7][tier]
   const group=new T.Group()
   group.name='TW_FLURRY'
@@ -78,7 +99,8 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
     p.setUsage(T.DynamicDrawUsage)
     uv.setUsage(T.DynamicDrawUsage)
     const uniforms={fade:{value:1},finish:{value:0},phase:{value:0}}
-    const m=new T.ShaderMaterial({vertexShader,fragmentShader,defines:{DETAIL:tier},uniforms,
+    if(inked)uniforms.ink={value:inkAtlas(T)}
+    const m=new T.ShaderMaterial({vertexShader:inked?vertexShader.replace('*finish*','*0.*'):vertexShader,fragmentShader:inked?inkFragment:fragmentShader,defines:{DETAIL:tier,REACH0:'.30'},uniforms,
       transparent:true,depthWrite:false,side:T.DoubleSide})
     const mesh=new T.Mesh(g,m)
     mesh.frustumCulled=false
@@ -101,7 +123,7 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
           count=0
           // 低幀率時起刀可能只取到一個點，補入同一把刀上一格的位置。
           if(prev>=0 && elapsed-prev>=.045 && elapsed-prev<.11) {
-            rows[0].a.copy(tail.a); rows[0].b.copy(tail.b); rows[0].t=prev
+            rows[0].a.copy(tail.a); rows[0].b.copy(tail.b); if(inked)rows[0].b.sub(rows[0].a).multiplyScalar(i===5?1.7:1.35).add(rows[0].a); rows[0].t=prev
             count=1
           }
           swing=i; uniforms.finish.value=+(i===5); uniforms.phase.value=i*1.87 }
@@ -109,10 +131,12 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
         const q=rows[count++]
         q.a.copy(blade.root)
         q.b.copy(blade.tip)
+        // 刀光比刃長：前五刀 1.7 倍、第六刀 2.2 倍
+        if(inked)q.b.sub(q.a).multiplyScalar(i===5?1.7:1.35).add(q.a)
         q.t=elapsed
       }
       if(blade) { tail.a.copy(blade.root); tail.b.copy(blade.tip); prev=elapsed }
-      const last=swing===5, life=last?.26:.30
+      const last=swing===5, life=inked?(last?.42:.62):last?.26:.30
       if(count){
         const age=(elapsed-rows[count-1].t)/life
         uniforms.fade.value=1-T.MathUtils.smoothstep(age,0,1)
@@ -150,7 +174,18 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
     return {step,clear,lit:()=>swing===5&&mesh.visible,warm(){mesh.visible=true;p.array.fill(0);p.needsUpdate=true;g.setDrawRange(0,6)},dispose(){g.dispose();m.dispose()}}
   }
   const bands=Array.from({length:7},ribbon)
-  const clear=()=>{cast=lamp=null;pulse.k=0;prime=group.visible=false;for(const b of bands)b.clear()}
+  // 第六刀的大金十字、碎光、金火星，與腳下壓暗
+  const cross=inked?inkCross(T,scene,GOLD,[[4.9,1.55,.52,0,0,.32],[4.6,1.42,Math.PI-.56,2,.02,.30]]):null
+  const shards=inked?inkBurst(T,scene,VIOLET,{n:tier>3?14:9,size:[.55,.17],speed:2.1,life:.6,seed:91}):null
+  const gold=inked?inkBurst(T,scene,GOLD,{n:tier>3?16:10,size:[.8,.13],speed:3.1,life:.34,seed:17,order:11}):null
+  const cuts=inked?inkBurst(T,scene,VIOLET,{n:5,size:[.7,.14],speed:1.1,life:.22,seed:33}):null
+  const pool=inked?inkPool(T,scene,[.10,.06,.17],[.50,.18,1],3.1):null
+  // 前五刀各留一道大弧，朝鏡頭攤開才看得出刀數；角度左右交錯，舊的先轉靛
+  const arcs=inked?[[-.55,0,.9],[.62,1,-.8],[-.12,2,1.],[1.02,3,.75],[-1.12,0,-.85]].map(([a,row,bend],i)=>inkCross(T,scene,VIOLET,[[3.3+.12*i,.92,a,row,0,bend]],{hold:.16,life:.78,order:8})):[]
+  const extra=inked?[cross,shards,gold,cuts,...arcs]:[]
+  const face=dir=>{const c=camera?.();return c?Math.atan2(c.position.x-hit.x,c.position.z-hit.z):dir}
+  let dim=0,glow=0; const hit=V(),foot=V()
+  const clear=()=>{cast=lamp=null;pulse.k=0;prime=group.visible=false;for(const b of bands)b.clear();for(const q of extra)q.clear();pool?.clear();dim=glow=0}
   const pulse={at:V(),col:new T.Color(),far:3,k:0}
   const fx=Object.create(base)
   Object.defineProperties(fx,{
@@ -161,7 +196,7 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
     supports:id=>id==='twFlurry'||base.supports(id),
     warm(rocks){
       base.warm(rocks)
-      if(!base.gone&&!group.visible){prime=group.visible=true;for(const b of bands)b.warm()}
+      if(!base.gone&&!group.visible){prime=group.visible=true;for(const b of bands)b.warm();for(const q of extra)q.warm();pool?.warm()}
     },
     cue(name,c,i,at,dir){
       if(c?.id!=='twFlurry') return base.cue(name,c,i,at,dir)
@@ -171,6 +206,12 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
       if(name==='swing'){
         sound('cut',i===5?1:.67,i===5?.83:1.07+.04*i)
         if(i===5)shake(.075,Math.sin(dir),Math.cos(dir))
+        if(inked&&at){
+          hit.set(at.x+Math.sin(dir)*1.75,at.y+.95,at.z+Math.cos(dir)*1.75)
+          const yaw=face(dir)
+          if(i===5){cross.fire(hit,yaw);shards.fire(hit,yaw);gold.fire(hit,yaw);glow=1.25}
+          else{hit.y+=.08*(i%3-1);arcs[i].fire(hit,yaw);cuts.fire(hit,yaw);glow=.7}
+        }
       }
       if(name==='end')cast=null
       return true
@@ -178,7 +219,7 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
     update(dt,blades,at,dir){
       base.update(dt,blades,at,dir)
       if(!group.visible)return
-      if(prime){prime=false;return}
+      if(prime){prime=false;for(const q of extra)q.clear();pool?.clear();return}
       elapsed+=dt
       const t=cast?cast.t/cast.time.k:-1
       const i=cast?Math.round((cast.t-cast.time.at)/cast.time.gap)+0:-1
@@ -202,10 +243,16 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
         pulse.k*=Math.exp(-dt*19)
         if(pulse.k>.03)lamp=pulse
       }
+      if(inked){
+        for(const q of extra)if(q.step(dt))visible=true
+        dim+=((cast?.62:0)-dim)*(1-Math.exp(-dt*(cast?16:5))); glow*=Math.exp(-dt*7)
+        if(at)foot.copy(at)
+        pool.set(foot,dim<.012?0:dim,glow*.55); if(dim>.012)visible=true
+      }
       group.visible=visible
     },
     interrupt(){clear();base.interrupt()},
     reset(){clear();base.reset()},
-    dispose(){clear();scene.remove(group);for(const b of bands)b.dispose();base.dispose()}
+    dispose(){clear();scene.remove(group);for(const b of bands)b.dispose();for(const q of extra)q.dispose();pool?.dispose();base.dispose()}
   })
 }

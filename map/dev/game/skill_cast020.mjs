@@ -154,6 +154,7 @@ export function createCaster(host, data) {
       }
       return
     }
+    if(id==="gsWave")fx.waveContact?.(m)
     if(id) fx.staffContact?.(id,m)
     const batch = flying ? flying.batch : out
     if (batch?.rows && m.net && batch.rows.length < 16)
@@ -587,6 +588,7 @@ export function receiver(host, data, now = () => performance.now()) {
         while (rows && (!chain||marked) && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
           const [n, gen, grade, ms] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
+          if(id==="gsWave")fx.waveContact?.(m)
           fx.staffContact?.(id,m,ms/1000)
           if(id==='twBack' && grade>=4)fx.backHit(c,m)
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade&3)

@@ -2,13 +2,17 @@
 export const layers = {}, spells = {}
 const groups = {
   bo:()=>[import('../render/fx_bow.mjs')],
-  tw:()=>[import('../render/fx_tw_flurry.mjs'),import('../render/fx_tw_back.mjs')],
+  tw:()=>[import('../render/fx_tw_flurry.mjs'),import('../render/fx_tw_back.mjs'),
+          import('../render/fx_tw_back_ink.mjs')],
   gs:()=>[import('../render/fx_gs_wave.mjs'),import('../render/fx_gs_lunge.mjs'),
           import('../render/fx_gs_cleave.mjs'),import('../render/fx_gs_sky.mjs'),
-          import('../render/fx_gs_guard.mjs')],
+          import('../render/fx_gs_guard.mjs'),import('../render/fx_gs_cleave_ink.mjs'),
+          import('../render/fx_gs_sky020.mjs')],
   st:()=>[import('../render/fx_st_ice.mjs'),import('../render/fx_st_chain.mjs'),
           import('../render/fx_st_meteor.mjs'),import('../render/fx_st_bloom.mjs'),
-          import('../render/fx_st_thunder.mjs'),import('../render/fx_st_nova.mjs')]
+          import('../render/fx_st_thunder.mjs'),import('../render/fx_st_nova.mjs'),
+          import('../render/fx_st_meteor020.mjs'),import('../render/fx_st_bloom020.mjs'),
+          import('../render/fx_st_chain020.mjs')]
 }
 const paints = new Set(['gsGuard','gsSever','iceSpear','twBack','gsSky','chainBolt','meteor','frostBloom','thunder','nova'])
 export async function loadLayers(kind){
