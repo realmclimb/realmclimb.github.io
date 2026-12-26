@@ -2,7 +2,7 @@
 export function wardContact(T,scene,panels,pivot,group){
   const front=new Float32Array(81),v=new T.Vector3(),mat=new T.Matrix4(),bones=[]
   const tracked=new Set(),offsets=new Map(),local=new T.Matrix4()
-  let aerial=false,active=false,near=false,settle=0,remaining=Infinity,travel=0,rings=[]
+  let top=0,rise=1,aerial=false,active=false,near=false,settle=0,remaining=Infinity,travel=0,rings=[]
   const points=new WeakMap(),parts=new WeakMap(),dir=new T.Vector3(),inverse=new T.Matrix4()
   // 每個骨架只找一次受力關節。根節點、髖、著地腳不參與格擋退讓。
   function anchors(sk){
@@ -17,6 +17,7 @@ export function wardContact(T,scene,panels,pivot,group){
   }
   function profile(){
     front.fill(-Infinity)
+    top=0
     pivot.updateMatrix()
     const slope=Math.tan(pivot.rotation.x)
     for(const p of panels){
@@ -25,6 +26,7 @@ export function wardContact(T,scene,panels,pivot,group){
       const a=p.geometry.attributes.position
       for(let i=0;i<a.count;i++){
         v.fromBufferAttribute(a,i).applyMatrix4(mat)
+        top=Math.max(top,v.y)
         const col=40+Math.round(v.x*25)
         for(let j=col-1;j<=col+1;j++)front[j]=Math.max(front[j],v.z-slope*v.y)
       }
@@ -73,7 +75,7 @@ export function wardContact(T,scene,panels,pivot,group){
         }
         const p=5*i
         buf[p]=side;buf[p+1]=h;buf[p+2]=d;buf[p+3]=influence
-        const need=h>=0&&h<=2.35&&Math.abs(side)<=1.6?front[40+Math.round(side*25)]+slope*h+.025-d:-Infinity
+        const need=h>=0&&h<=(rise<1?Math.min(2.35,top+.025):2.35)&&Math.abs(side)<=1.6?front[40+Math.round(side*25)]+slope*h+.025-d:-Infinity
         buf[p+4]=need
         if(influence>0)needed=Math.max(needed,need)
       }
@@ -108,12 +110,13 @@ export function wardContact(T,scene,panels,pivot,group){
     const move=c.moves?.[c.mv]
     if(!move||!c.capF||Math.abs(side)>1.2||!['wind','strike','recover'].includes(c.st))return 0
     const rush=move.shape==='line'||move.shape==='leap'
-    const reach=(move.behind?Math.max(c.capB,c.capF):c.capF)+c.capW
+    // 爪擊轉身時膠囊的前向投影會縮短，但伸掌和出劍仍需要完整行程。
+    const reach=Math.max(c.mv==='tiger_swipe'?2.89:0,(move.behind?Math.max(c.capB,c.capF):c.capF)+c.capW)
     const distance=rush?Math.min(d,reach+.15):d
     const wind=c.st==='wind'?Math.max(0,c.wind-c.t):0
     const until=wind+(move.at||0)-(c.st==='strike'?c.t:0)
     const counter=reach+(move.behind?1.90:1.86)-distance-2.46*Math.max(0,remaining-.04)
-    const length=move.behind?1.54:move.shape==='circle'?1.43:move.shape==='leap'?1.32:c.h+.36
+    const length=move.behind?1.54:move.shape==='circle'?1.43:move.shape==='leap'?1.32:c.h+(c.mv==='tiger_swipe' ? .51 : .36)
     const lead=move.shape==='leap' ? .4 : (move.behind||move.shape==='circle') ? .26 : .12
     const swing=reach+length-distance-2.5*Math.max(0,until-lead)
     return Math.max(0,counter,c.st==='recover'?0:swing)
@@ -123,6 +126,8 @@ export function wardContact(T,scene,panels,pivot,group){
     const o=group.position,sin=Math.sin(group.rotation.y),cos=Math.cos(group.rotation.y)
     let margin=Infinity
     aerial=near=false
+    if(active&&rise<1&&!mobs.some(m=>m.sp==='lynx'&&m.g?.visible&&m.cb&&m.cb.st!=='dead'&&
+      Math.hypot(m.g.position.x-o.x,m.g.position.z-o.z)<4.6))rise=1
     if(active||settle>0)for(const m of mobs){
       const g=m.g
       if(!g?.visible||!m.cb||m.cb.st==='dead')continue
@@ -131,13 +136,22 @@ export function wardContact(T,scene,panels,pivot,group){
       if(d<.1||d>7.6||Math.abs(side)>Math.min(3,d*3.1)||Math.abs(g.position.y-o.y)>2.6)continue
       if(active)tracked.add(m)
       else if(!tracked.has(m))continue
-      if(active&&!near)profile()
+      // 開盾時劍還在身前。近身先形成下緣，再升到完整高度，不讓尚未出現的盾頂撞飛獸頭。
+      if(active&&!near){
+        if(rise<1&&pivot.scale){
+          pivot.scale.y=pivot.scale.x*rise
+          pivot.updateMatrixWorld(true)
+        }
+        profile()
+      }
       near=true
       // 衝刺時模型還在上一格；取當格座標，不把突進本身截成慢動作。
       // 收招後逐步交回原本的骨架跟隨，避免受擊位移的第一格跳回舊座標。
+      let initialLag=0
       if(!saved.has(g)&&Number.isFinite(m.X)&&Number.isFinite(m.Y)){
         const lagX=g.position.x-(m.X-600),lagZ=g.position.z-(550-m.Y)
         const lag=Math.hypot(lagX,lagZ)
+        if(m.sp==='lynx'&&m.cb.mv==='tiger_swipe'&&!offsets.has(g))initialLag=lag
         if(lag>0){
           const blend=Math.min(1,settle/.22)
           saved.set(g,g.position.clone())
@@ -150,11 +164,14 @@ export function wardContact(T,scene,panels,pivot,group){
         const actual=contact(m,sin,cos,saved)
         const ahead=anticipate(m.cb,d,side)
         const pace=m.cb.moves?.[m.cb.mv]?.shape==='leap' ? .0498 : .049
-        const need=Math.max(actual,Math.min(ahead,(offsets.get(g)?.value||0)+pace*Math.min(1,dt*60)))
+        // 起手先扣除既有模型跟隨的偏差；反擊時可借用 2.5 公分緩衝的一部分。
+        const budget=(offsets.get(g)?.value||0)+Math.max(0,pace*Math.min(1,dt*60)-initialLag)
+        const required=m.sp==='lynx'?Math.max(actual-.015,Math.min(actual,budget)):actual
+        const need=Math.max(required,Math.min(ahead,budget))
         margin=Math.min(margin,Math.max(0,need)-actual)
         if(need>0){
           let offset=offsets.get(g)
-          if(!offset)offsets.set(g,offset={value:0})
+          if(!offset)offsets.set(g,offset={value:0,rig:m.sp==='lynx'?m.rig:null})
           offset.target=need
         }
       }
@@ -173,7 +190,15 @@ export function wardContact(T,scene,panels,pivot,group){
       r.contact=active
       r.value=Math.max(r.target||0,r.value-Math.min(step,Math.max(0,dt)*2.52))
       r.target=0
-      if(!g.visible||!r.value){offsets.delete(g);continue}
+      if(!g.visible||!r.value){
+        if(r.rig?.wardStep===r)delete r.rig.wardStep
+        offsets.delete(g);continue
+      }
+      // 下一次足掌反解使用畫面行程，戰鬥座標仍由遊戲持有。
+      if(r.rig){
+        r.x=sin*r.value;r.z=cos*r.value
+        r.rig.wardStep=r
+      }
       if(!saved.has(g))saved.set(g,g.position.clone())
       g.position.x+=sin*r.value
       g.position.z+=cos*r.value
@@ -182,12 +207,14 @@ export function wardContact(T,scene,panels,pivot,group){
     if(!active&&!settle&&!offsets.size)clear()
   }
   function clear(){
+    for(const r of offsets.values())if(r.rig?.wardStep===r)delete r.rig.wardStep
     active=aerial=near=false;settle=0;tracked.clear();offsets.clear();scene.userData.wardViews?.delete(show)
   }
   return {
     get aerial(){return aerial},
     get near(){return near},
-    set(on,time=Infinity,room=0,marks=[]){
+    set(on,time=Infinity,room=0,marks=[],growth=1){
+      rise=growth
       travel=room;rings=marks
       remaining=time
       active=on

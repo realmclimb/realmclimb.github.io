@@ -119,3 +119,39 @@ test('短邊混合權重也依原姿勢限伸，剩餘碰撞深度只改繪製�
  assert.ok(neck.position.length()===0&&g.position.equals(orig))
  contact.clear()
 })
+test('夜鉤猞退讓量提供給落腳解算，復位、中斷、換檔都清除',()=>{
+  for(const reason of ['settle','cancel','quality']){
+    const {frame,contact,mob,scene}=setup(.6,1,false)
+    mob.sp='lynx'
+    mob.rig={}
+    frame()
+    const {x,z,value}=mob.rig.wardStep
+    assert.ok(value>0&&Math.abs(Math.hypot(x,z)-value)<1e-6)
+    if(reason==='settle'){
+      contact.set(false)
+      for(let i=0;i<80;i++)frame()
+    }else if(reason==='cancel')contact.clear()
+    else for(const show of scene.userData.wardViews)show([mob],1/60,new Map(),'high')
+    assert.equal(mob.rig.wardStep,undefined)
+  }
+})
+test('舉盾時高於盾緣的獸頭不會被整片推走',()=>{
+  const {contact,frame,mob}=setup(0,1,false)
+  mob.sp='lynx'
+  contact.set(true,1,0,[],.2)
+  assert.ok(Math.abs(frame()-.8)<1e-5)
+  contact.clear()
+})
+test('起手跟隨誤差和預備退步合計不超過五公分',()=>{
+  const {scene,mob,g,contact}=setup(0,1,false)
+  mob.sp='lynx'
+  mob.rig={}
+  Object.assign(mob.cb,{mv:'tiger_swipe',moves:{tiger_swipe:{at:0}},capF:1,capW:.4,h:1,t:0})
+  g.position.z+=2
+  mob.Y-=2.02
+  const initial=g.position.z
+  const saved=new Map()
+  for(const show of scene.userData.wardViews)show([mob],1/60,saved)
+  assert.ok(g.position.z-initial<=.05&&g.position.z-initial>.04)
+  contact.clear()
+})

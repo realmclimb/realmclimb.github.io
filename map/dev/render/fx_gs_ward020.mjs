@@ -470,7 +470,7 @@ export function createWard(T,scene,opt){
       }
     }else if(fade>0)sample(wall,close?kit.close:kit.open,close?close*.1:now)
     const travel=fit===1&&brace===1?Math.max(0,1.55-pivot.position.z-.45):0
-    contact.set(!broken&&fade>0&&pivot.visible,c.time.at-now,travel,rings)
+    contact.set(!broken&&fade>0&&pivot.visible,c.time.at-now,travel,rings,.12+.88*sat(now/.185))
     u.phase.value=now*1.17;u.hit.value=Math.min(4,last);u.broken.value=+broken
     u.opacity.value=fade;u.day.value=1-sat(opt.night?.()??0)
     layer(floor,now,fade*(t<0?1:1-.76*sat(t/.46)),t/.38)
