@@ -235,7 +235,7 @@ export function createMobSync(room, world) {
     if (this.shareChecked) return 0
     this.shareChecked = true
     const pt = typeof window !== 'undefined' && window.RC_PARTY?.state?.()
-    if (!pt?.id || pt.pending || !pt.members || pt.members.length < 2 || !P) return 0
+    if (!pt?.id || (pt.pending && !pt.provisional) || !pt.members || pt.members.length < 2 || !P) return 0
     const mates = new Set(pt.members.map(x => x.peer))
     if (!mates.has(me)) return 0
     let mate = false
@@ -888,8 +888,8 @@ export function createMobSync(room, world) {
     })
   }
   return {
-    tick,
-    skill, visual, sound,
+      version, tick,
+      skill, visual, sound,
     shots: fx.shots,
     crane: senba?.submit,
     get host() {
