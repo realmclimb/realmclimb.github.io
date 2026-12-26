@@ -12,6 +12,7 @@ const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachCleave(data,JSON.parse(readFileSync(new URL('../../c/gs_cleave.json',import.meta.url))))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/gs_sky.json',import.meta.url))),'GS_SKY')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_whirl.json',import.meta.url))),'TW_WHIRL')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_sunder.json',import.meta.url))),'TW_SUNDER')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.meta.url))),'TW_BACK')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
@@ -126,7 +127,7 @@ function world(hand = 'gs', extra = {}) {
 }
 const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }
 test('施放：扣魔、進冷卻，命中時刻與傷害照資料表，收招交還操作', () => {
-  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['twFlurry', 'tw'], ['twSunder','tw'], ['gsSweep', 'gs']]) {
+  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['twFlurry', 'tw'], ['twSunder','tw'], ['twWhirl','tw'], ['gsSweep', 'gs']]) {
     const w = world(hand), S = R.NEW[id]; assert.equal(w.C.cast(id), true); assert.equal(w.CB.mp, 100 - S.mp); assert.equal(w.CB.skCd[id], S.cd); run(w, 1.2)
     const hits = w.log.filter((x) => x[0] === 'hit'); assert.deepEqual(hits.map((x) => x[3]), timesOf(id).hits.map((_, i) => i)); hits.forEach((h, i) => { assert.ok(h[1] - timesOf(id).hits[i] >= -1e-3 && h[1] - timesOf(id).hits[i] <= 1 / 60 + 1e-3); assert.equal(h[2], +(S.x * R.UNIT).toFixed(2)) })
     assert.equal(w.CB.cast, null); assert.equal(w.log.at(-1)[0], 'done')
@@ -1434,4 +1435,64 @@ test('裂甲：命中刷新五秒，延遲回報不延長，死亡、換代與�
   }
   marks.dispose()
   assert.equal(scene.children.length,0)
+})
+
+test('旋刃：五檔沿用同一套四擊時間，升降依動作時間，中斷歸零',()=>{
+  for(const grade of [0,1,2,3,4]){
+    const w=world('tw',{grade:()=>grade})
+    assert.ok(w.C.cast('twWhirl'))
+    run(w,.15)
+    assert.ok(Math.abs(w.CB.hop)<1e-6)
+    run(w,.35)
+    assert.ok(Math.abs(w.CB.hop-.9)<1e-6)
+    run(w,.35)
+    assert.equal(w.CB.hop,0)
+    assert.deepEqual(w.log.filter(x=>x[0]==='hit').map(x=>x[3]),[0,1,2,3])
+    const other=world('tw',{grade:()=>grade})
+    assert.ok(other.C.cast('twWhirl'))
+    run(other,.4)
+    other.CB.cast=null
+    other.C.late()
+    assert.equal(other.CB.hop,0)
+  }
+})
+
+test('旋刃：兩筆各從刀尖起筆，低中高無筆刷，收招、換檔及中斷都能清除',async()=>{
+  const {withWhirl}=await import('../render/fx_tw_whirl.mjs')
+  const engine={...T,TextureLoader:class {load(){return new T.Texture()}}}
+  const base={update(){},interrupt(){},dispose(){},reset(){},live:false}
+  const old=globalThis.document
+  globalThis.document={}
+  try{
+    for(const tier of [0,1,2,3,4]){
+      const scene=new T.Scene(),fx=withWhirl(base,engine,scene,{tier})
+      const blades=[1,-1].map(()=>({root:new T.Vector3(),tip:new T.Vector3()}))
+      for(const hz of [30,60,144])for(const speed of [1,1.35]){
+        const c={id:'twWhirl',t:0,S:R.NEW.twWhirl,time:{k:1/speed}}
+        fx.cue('start',c)
+        for(let i=1;i<hz*.8/speed;i++){
+          c.t=i/hz
+          const a=c.t*speed*36
+          blades.forEach((b,j)=>b.tip.set(Math.cos(a+j*3),1,Math.sin(a+j*3)))
+          fx.update(1/hz,blades)
+          if(tier<3){assert.equal(scene.children.length,0);continue}
+          if(c.t*speed<.22)continue
+          assert.equal(scene.children.length,2)
+          scene.children.forEach(({visible,geometry:g},j)=>{
+            assert.ok(visible && g.drawRange.count<=g.index.count)
+            for(const k of [0,1])assert.ok(new T.Vector3().fromBufferAttribute(g.attributes.position,k).distanceTo(blades[j].tip)<1e-6)
+          })
+        }
+        if(hz===30)fx.interrupt()
+        else if(hz===60)fx.cue('end',c)
+        else fx.clearWhirl()
+        assert.ok(!fx.live&&!scene.children.some(o=>o.visible))
+      }
+      fx.dispose()
+      assert.equal(scene.children.length,0)
+    }
+  }finally{
+    if(old===undefined)delete globalThis.document
+    else globalThis.document=old
+  }
 })
