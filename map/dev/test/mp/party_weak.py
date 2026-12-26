@@ -27,14 +27,12 @@ window.state=()=>RC_PARTY.state()
 window.partyUIReady=()=>{
   const frame=document.getElementById('rcPartyFrame'), members=state().members
   if(!frame || document.querySelector('#rcPartyInv .card'))return false
-  if(members.length<2)return frame.hidden
-  const rows=frame.querySelectorAll('div')
-  return !frame.hidden && rows.length===members.length &&
-    members.every((m,i)=>{
-      const crown=rows[i].querySelector('.crown')
-      const label=(m.lv?'Lv.'+m.lv+' ':'')+m.name
-      return crown?.nextSibling?.textContent===label && crown.classList.contains('on')===m.leader
-    })
+  const mates=members.filter(m=>!m.me&&m.online)
+  if(!mates.length)return frame.hidden
+  const rows=[...frame.querySelectorAll('.mt')]
+  return !frame.hidden && rows.length===mates.length && mates.every((m,i)=>
+    rows[i].querySelector('strong').textContent===m.name && rows[i].querySelector('.lv').textContent===String(m.lv??'—') &&
+    rows[i].querySelector('.cr').hidden===!m.leader)
 }
 """
 
@@ -179,7 +177,7 @@ def check(pages, relay):
     agree(*order)
     print('通過 三人接受及名單')
     # 遠端最後座標不再有效時，不沿用舊的距離。站著不動則仍應顯示。
-    for x, hint in [(601, '較遠・約 41 m'), ('?', '位置未知'), (601, '較遠・約 41 m')]:
+    for x, hint in [(601, '較遠・41 公尺'), ('?', '—'), (601, '較遠・41 公尺')]:
         c.evaluate("x=>__mpRoom.presence({s:[x,240,1,0,'Idle',0,1,0,0]})", x)
         a.wait_for_function("t=>document.querySelector('#rcPartyFrame small')?.textContent===t", arg=hint)
 

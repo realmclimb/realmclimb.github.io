@@ -68,6 +68,9 @@ revise('index.html',[skills])
 revise('dev/game/skill_window.css',[skills])
 revise('dev/game/skill_window.css',[tagged('ui/skills020.jpg','ui/skills020.jpg')],expected=2)
 revise('dev/game/skill_window.mjs',[tagged('./skill_window.css','dev/game/skill_window.css')])
+# 組隊與好友：樣式引用兩張小圖，共用件再引用樣式。
+revise('dev/game/social.css',[tagged('ui/weapons5.webp','ui/weapons5.webp'),tagged('ui/orb_ring_s.webp','ui/orb_ring_s.webp')])
+revise('dev/game/social_kit.mjs',[tagged('./social.css','dev/game/social.css')])
 # 12-18 Claude：adventure.css 原本手寫版本，v0.3 內容已改但版本章沒動（T179 pages 檢查抓到），改為自動蓋章。
 revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css'),tagged('./dev/game/hud2.css','dev/game/hud2.css')])
 # 自己站上的 three.js：換檔時三支各自換網址。

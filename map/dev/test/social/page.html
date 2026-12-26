@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>組隊與好友介面測試頁</title>
+<!-- 只載入正式的介面模組與樣式，資料用替身。由 ui_test.py 開啟，不連任何伺服器。 -->
+<link rel="stylesheet" href="../../game/quest_ui.css"><link rel="stylesheet" href="../../game/theme_parchment.css"><link rel="stylesheet" href="../../game/hud2.css"><link rel="stylesheet" href="../../game/adventure.css">
+<style>html,body{margin:0;height:100%;overflow:hidden}body{background:#5d7f52 center/cover}#c{position:fixed;inset:0;width:100%;height:100%}
+#skBar{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);width:min(520px,60vw);height:112px;border-radius:12px;background:#0f1a28cc}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#0f1b26eb;border:1px solid #ffd98a55;border-radius:8px;padding:8px 14px;opacity:0;pointer-events:none;color:#fff;z-index:40}#toast.show{opacity:1}
+body #rcGold{position:fixed;left:18px;padding:3px 14px}#orbShot{position:fixed;left:14px;top:12px;width:136px;height:136px;background:url(../../../ui/orb_frame.png) center/contain}</style>
+<body data-ui="c"><canvas id="c"></canvas><div id="cbHud" class="v2 liquid"></div><div id="orbShot"></div><div id="rcGold"><b>1,280</b></div><div id="skBar"></div><div id="toast"></div>
+<script type="module">
+import { mountParty } from '../../game/party_ui.mjs'
+import { input, attachInput } from '../../game/input.mjs'
+import { mountChat } from '../../game/chat_ui.mjs'
+const Q = new URLSearchParams(location.search)
+localStorage.rc_name = '洛安'
+const NAMES = { sw: 0 }
+const mate = (peer, name, lv, weapon, hp, maxHp, mp, maxMp, dist, angle, region = '梅朵原') => ({ peer, name, lv, weapon, hp, maxHp, mp, maxMp, dead: hp === 0, dist, far: dist > 40, angle, region, online: true })
+const me = () => ({ ...mate('p1', '洛安', 8, 'gs', 186, 186, 92, 110, 0, 0), me: true })
+const D = window.fake = { online: true, id: 't', leader: 'p1', pending: false, members: [me(), mate('p2', '米朵', 9, 'bo', 204, 210, 58, 96, 12, .7), mate('p3', '阿澈', 7, 'tw', 150, 172, 40, 88, 8, -1.2), mate('p4', '白露', 10, 'st', 168, 176, 188, 214, 17, 2.6)],
+  invited: [], incoming: [], near: [mate('n1', '青禾', 6, 'sw', 90, 90, 30, 30, 23, 0), mate('n2', '石墨', 11, 'gs', 240, 240, 60, 60, 31, 0), mate('n3', '小滿', 3, 'bo', 70, 80, 20, 20, 46, 0)], calls: [] }
+D.mate = mate; D.me = me
+const emit = (d) => dispatchEvent(new CustomEvent('rc:party', { detail: { type: 'change', ...d } }))
+D.emit = emit
+const did = (k, ...a) => D.calls.push([k, ...a].join(' '))
+window.RC_PARTY = {
+  get online() { return D.online },
+  state: () => ({ id: D.id, leader: D.leader, me: 'p1', isLeader: !!D.id && D.leader === 'p1', pending: D.pending, provisional: D.provisional, invited: D.invited, incoming: D.incoming,
+    members: D.id ? D.members.map((m) => ({ ...m, leader: m.peer === D.leader })).sort((a, b) => b.leader - a.leader) : [] }),
+  nearby: () => [...D.near.map((n) => ({ ...n, inParty: false })), ...D.members.filter((m) => !m.me && m.online).map((m) => ({ ...m, inParty: true }))].sort((a, b) => a.dist - b.dist),
+  invite(who) { did('invite', who); const n = D.near.find((q) => q.peer === who || q.name === who); if (!n) return { ok: false, msg: '找不到線上玩家「' + who + '」' }; D.invited.push({ peer: n.peer, name: n.name, left: 60 }); return { ok: true, msg: '已邀請 ' + n.name } },
+  accept(p) { did('accept', p); D.incoming = D.incoming.filter((v) => v.peer !== p); emit() }, decline(p) { did('decline', p); D.incoming = D.incoming.filter((v) => v.peer !== p); emit() },
+  kick(p) { did('kick', p); D.members = D.members.filter((m) => m.peer !== p); emit() }, promote(p) { did('promote', p); D.leader = p; emit(); return { ok: true, msg: '已移交隊長' } }, leave() { did('leave'); D.id = ''; emit({ msg: '已離開隊伍' }) }, pick: () => 'n1',
+}
+const toast = (t) => { const e = document.getElementById('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e.tm); e.tm = setTimeout(() => e.classList.remove('show'), 2500); (window.toasts ||= []).push(t) }
+window.presses = []
+for (const id of ['attack', 'dodge', 'heal', 'swap', 'party', 'friends', 'skill1', 'forward']) input.onPress(id, () => presses.push(id))
+const opt = (id) => ({ toast, keyLabel: () => input.label(id), isKey: (c) => input.action(c) === id, onModal(v) { window.RC_MODAL = v; (window.modals ||= []).push(v); if (v) input.reset() } })
+window.PARTY = mountParty({ ...opt('party'), inviteKey: () => '中鍵＋右鍵' })
+input.onPress('party', () => PARTY.toggle())
+mountChat({ blocked: () => window.RC_MODAL, sync() {} })
+if (Q.has('friends')) {
+  const { mountFriends } = await import('../../game/friends_ui.mjs')
+  await import('./fake_friends.mjs')
+  window.FRIENDS = mountFriends(opt('friends'))
+  input.onPress('friends', () => FRIENDS.toggle())
+}
+attachInput(document.getElementById('c'), { menu: { open: false }, ready: () => true, devKey: () => false, clearDrag() {}, dragAttack() {} })
+window.ready = true
+</script></body></html>

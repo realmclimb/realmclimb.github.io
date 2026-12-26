@@ -1,0 +1,161 @@
+/* 組隊與好友視窗、左側隊友列、邀請卡、私訊提示（12-26 製作人點頭的示範版）。底色、分頁、金線和技能視窗同一套。
+   :is(#rcParty,#rcFriend)＝兩個視窗共用。頭像還沒有照片時顯示剪影，有照片加 .shot。 */
+:is(#rcParty,#rcFriend) { --gold:var(--ui-accent,#ffd98a); --line:color-mix(in srgb,var(--gold) 34%,transparent); --dim:#c3cad6; --ser:var(--pm-serif,'Cinzel','LXGW WenKai TC','Noto Serif TC',serif); --san:var(--pm-sans,'Noto Sans TC',system-ui,sans-serif);
+  position:fixed; left:50%; top:calc((var(--room,100vh - 150px)) / 2); transform:translate(-50%,-50%); z-index:82; width:min(1040px,95vw); height:min(640px,var(--room,100vh - 150px) - 16px);
+  display:flex; flex-direction:column; overflow:hidden; border-radius:14px; border:1px solid var(--line); background:linear-gradient(125deg,#13243af7,#0d1522fa 62%); box-shadow:0 24px 70px #000c;
+  color:var(--ui-text,#f6f1e6); font:15px/1.5 var(--san); outline:0; user-select:none; animation:rcSocIn .16s ease-out }
+@keyframes rcSocIn { from { opacity:0 } }
+:is(#rcParty,#rcFriend)[hidden], :is(#rcParty,#rcFriend) [hidden], #rcPartyFrame[hidden], #rcPartyFrame [hidden], #rcPartyTip[hidden], #rcPartyTip [hidden], #rcWhisper[hidden] { display:none !important }
+:is(#rcParty,#rcFriend) *, #rcPartyFrame *, #rcPartyInv *, #rcWhisper * { box-sizing:border-box; min-width:0 }
+:is(#rcParty,#rcFriend) :is(h2,h3,p,dl,dd,dt) { margin:0; padding:0; font-weight:400 }
+:is(#rcParty,#rcFriend) button, #rcPartyFrame button, #rcPartyInv button, #rcWhisper { all:unset; box-sizing:border-box; cursor:pointer; font-family:var(--pm-sans,system-ui) }
+:is(#rcParty,#rcFriend) button:focus-visible, #rcPartyFrame button:focus-visible, #rcPartyInv button:focus-visible, #rcWhisper:focus-visible { outline:2px solid #ffd98a; outline-offset:2px; border-radius:8px }
+:is(#rcParty,#rcFriend) .hd { flex:none; display:flex; align-items:center; gap:14px; padding:10px 20px; border-bottom:1px solid var(--line) }
+:is(#rcParty,#rcFriend) .hd h2 { font:700 23px/1.4 var(--ser) }
+:is(#rcParty,#rcFriend) .hd .cn { color:var(--gold); font:700 17px var(--ser) }
+:is(#rcParty,#rcFriend) .hd .x { margin-left:auto; padding:4px 16px; border:1px solid var(--line); border-radius:999px; color:var(--dim) }
+:is(#rcParty,#rcFriend) .hd .x:hover { color:var(--gold); border-color:var(--gold) }
+:is(#rcParty,#rcFriend) .tb { flex:none; display:grid; grid-template-columns:repeat(var(--c),1fr); border-bottom:1px solid var(--line); background:#0a111c66 }
+:is(#rcParty,#rcFriend) .tb button { position:relative; padding:8px 0; text-align:center; font:700 17px/1.5 var(--ser); letter-spacing:.24em; text-indent:.24em; color:var(--dim) }
+:is(#rcParty,#rcFriend) .tb button:hover { color:#fff }
+:is(#rcParty,#rcFriend) .tb [aria-selected=true] { color:var(--gold); background:radial-gradient(ellipse 60% 90% at 50% 100%,#ffd98a2b,transparent) }
+:is(#rcParty,#rcFriend) .tb [aria-selected=true]::after { content:""; position:absolute; left:50%; bottom:-5px; width:9px; height:9px; transform:translateX(-50%) rotate(45deg); background:var(--gold); box-shadow:0 0 10px var(--gold); z-index:1 }
+:is(#rcParty,#rcFriend) .tb i { display:inline-grid; place-items:center; min-width:20px; height:20px; margin-left:7px; padding:0 5px; border-radius:99px; background:#c8323a; color:#fff; font:700 13px var(--san); letter-spacing:0; text-indent:0; vertical-align:1px }
+:is(#rcParty,#rcFriend) .mn { flex:1; min-height:0; display:grid }
+:is(#rcParty,#rcFriend) .ft { flex:none; padding:7px 20px; border-top:1px solid var(--line); background:#0a111c99; font-size:13.5px; color:var(--dim); text-align:center }
+:is(#rcParty,#rcFriend) .ft.say { color:#ffe9bf }
+:is(#rcParty,#rcFriend) .go, #rcPartyInv .go { display:grid; place-items:center; min-height:40px; padding:0 12px; border-radius:10px; text-align:center; font:700 16px var(--pm-serif,serif); color:#2b1b05; background:linear-gradient(#ffe7ad,#e2a63f); box-shadow:inset 0 1px 0 #fff9 }
+:is(#rcParty,#rcFriend) .go:hover:not(:disabled), #rcPartyInv .go:hover { filter:brightness(1.08) }
+:is(#rcParty,#rcFriend) .no, #rcPartyInv .no { display:grid; place-items:center; min-height:40px; padding:0 12px; border-radius:10px; border:1px solid #ffd98a57; text-align:center; color:#ffe9bf; font-size:15px }
+:is(#rcParty,#rcFriend) .no:hover:not(:disabled), #rcPartyInv .no:hover { border-color:#ffd98a; background:#ffd98a1c }
+:is(#rcParty,#rcFriend) button:disabled { opacity:.55; cursor:default; border-style:dashed }
+:is(#rcParty,#rcFriend) .in { height:38px; width:100%; padding:0 13px; border-radius:9px; border:1px solid var(--line); background:#0006; color:#fff; font:15px var(--san); user-select:text }
+:is(#rcParty,#rcFriend) .in:focus { outline:0; border-color:var(--gold) } :is(#rcParty,#rcFriend) .in::placeholder { color:#9aa5b5 } :is(#rcParty,#rcFriend) .in:disabled { opacity:.55 }
+:is(#rcParty,#rcFriend) .note { padding:12px 4px; color:var(--dim); font-size:14px }
+
+/* 頭像、武器小圖、皇冠 */
+.ph { position:relative; display:block; flex:none; width:var(--s); height:var(--s); border-radius:50%; border:2px solid #ffd98a; background:#17273c center/cover no-repeat; box-shadow:0 0 0 3px #0b1422,0 0 0 4px #ffd98a88,0 6px 14px #0009 }
+.ph:not(.shot)::before { content:""; position:absolute; inset:0; border-radius:50%; overflow:hidden; background:
+  radial-gradient(circle at 50% 39%,#7f95b3 0 19%,#0000 20%),radial-gradient(ellipse 36% 30% at 50% 92%,#7f95b3 0 98%,#0000 100%),radial-gradient(circle at 50% 22%,#37506f,#17273c 72%) }
+.wp { display:block; flex:none; width:30px; height:30px; background:url(../../ui/weapons5.webp?v=882bd6ed7e) calc(var(--w)*25%) 0/500% 100%; filter:drop-shadow(0 1px 2px #000) }
+.wp.none { background:none; filter:none }
+:is(:is(#rcParty,#rcFriend),#rcPartyFrame) .cr { display:block; flex:none; width:15px; height:15px; background:#ffd98a; clip-path:polygon(0 25%,28% 52%,50% 8%,72% 52%,100% 25%,88% 92%,12% 92%) }
+
+/* 組隊視窗 */
+#rcParty .mn { grid-template-columns:minmax(0,1fr) 336px }
+#rcParty .bk { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0 }
+#rcParty .sh { padding:10px 20px 12px }
+#rcParty .sh > h3 { display:flex; align-items:center; gap:14px; font:700 15px/1.5 var(--ser); letter-spacing:.3em; text-indent:.3em; color:#cfe4ff }
+#rcParty .sh > h3::before, #rcParty .sh > h3::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,transparent,#9ecbff66) }
+#rcParty .sh > h3::after { transform:scaleX(-1) }
+#rcParty .nr { isolation:isolate; position:relative; display:flex; flex-direction:column; min-height:0; border-top:1px solid #ffd98a55; background:radial-gradient(ellipse 70% 60% at 50% 0,#a86bff2e,transparent 70%),linear-gradient(#1a1234e0,#0d0b1ce8) }
+#rcParty .nr > h3 { flex:none; color:#ffe0a0 }
+#rcParty .rows { min-height:0; overflow:auto; scrollbar-width:thin; padding-top:4px }
+#rcParty .seats { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding-top:10px }
+#rcParty .seat { position:relative; display:grid; justify-items:center; align-content:start; gap:1px; text-align:center; padding:4px 2px }
+#rcParty .seat .ph { --s:68px; margin:4px 0 12px; transition:transform .16s } #rcParty .seat:hover .ph { transform:scale(1.05) }
+#rcParty .seat em { position:absolute; left:50%; bottom:-11px; transform:translateX(-50%); padding:0 8px; border-radius:6px; font:700 13px/19px Cinzel,var(--ser); color:#2b1705; background:linear-gradient(#ffeab6,#d79a36); box-shadow:0 0 0 1px #4a2c08 }
+#rcParty .seat .cr { position:absolute; top:-5px; width:24px; height:22px; z-index:2; filter:drop-shadow(0 1px 2px #000) }
+#rcParty .seat strong { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:700 16px/1.35 var(--ser) }
+#rcParty .seat small { font-size:13px; color:var(--dim) }
+#rcParty .seat.sel .ph::after { content:""; position:absolute; inset:-10px; border-radius:50%; border:1.5px solid #fff; box-shadow:0 0 14px #fff8 }
+#rcParty .bars { display:grid; gap:3px; width:76px; margin-top:3px }
+#rcParty .bars i { height:5px; border-radius:5px; background:linear-gradient(90deg,var(--c1),var(--c2)) 0 0/calc(var(--v)*100%) 100% no-repeat #ffffff22; transition:background-size .4s }
+#rcParty .hpb { --c1:#b71f22; --c2:#ff6a55 } #rcParty .mpb { --c1:#1c57c4; --c2:#6bb6ff }
+#rcParty .seat:is(.low,.down) small { color:#ffb3a6; font-weight:700 }
+#rcParty .seat:is(.low,.down) .ph { border-color:#ff6b57 } #rcParty .seat.down .ph { filter:grayscale(.8) brightness(.75) }
+#rcParty .seat.off .ph { filter:grayscale(1) brightness(.5); border-color:#8a93a3 }
+#rcParty .seat.off :is(strong,small) { color:#8791a1 } #rcParty .seat.off .bars { opacity:.35; filter:grayscale(1) }
+#rcParty .seat.em .ph { border:2px dashed #7f9cbf88; background:#ffffff08; box-shadow:none; display:grid; place-items:center }
+#rcParty .seat.em .ph::before { content:"＋"; position:static; background:none; color:#9fb4cf; font:400 34px/1 var(--san) }
+#rcParty .seat.em:hover .ph { border-color:var(--gold) } #rcParty .seat.em:hover .ph::before { color:var(--gold) }
+#rcParty .seat.em strong { color:var(--dim) }
+#rcParty .seat.wait .ph { border-color:#ffd98aaa; animation:rcWait 1.6s ease-in-out infinite } #rcParty .seat.wait .ph::before { content:"⋯"; color:#ffd98a }
+@keyframes rcWait { 50% { box-shadow:0 0 16px #ffd98a77 } }
+#rcParty .rw { display:grid; grid-template-columns:42px minmax(0,1fr) 34px 70px 74px; align-items:center; gap:12px; padding:5px 2px; border-top:1px solid #ffffff14 } #rcParty .rw:first-child { border:0 }
+#rcParty .rw .ph { --s:36px; box-shadow:none }
+#rcParty .rw b { display:flex; align-items:baseline; gap:9px; font:700 16px/1.4 var(--ser) } #rcParty .rw b span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#rcParty .rw em { flex:none; font:700 14px Cinzel,var(--ser); color:var(--gold) }
+#rcParty .rw small { color:var(--dim); font-size:14px; text-align:right; white-space:nowrap }
+#rcParty .rw .no, #rcParty .nmq .no { min-height:34px; font-size:14px }
+#rcParty .nmq { flex:none; display:grid; grid-template-columns:minmax(0,1fr) 74px; gap:12px; align-items:center; margin:0; padding:8px 2px 0; border-top:1px solid #ffffff14 }
+#rcParty .nmq .in { height:34px }
+#rcParty .ct { position:relative; isolation:isolate; overflow:hidden auto; scrollbar-width:thin; display:flex; flex-direction:column; gap:11px; padding:18px 20px 16px; border-left:1px solid var(--line); background:#0a111ccc }
+#rcParty .ct > * { flex:none }
+#rcParty .bl { position:absolute; inset:-40px -40px auto; height:230px; z-index:-1; opacity:.4; background:radial-gradient(circle at 30% 60%,#4d79ac,#24406400 70%) center/cover; filter:blur(22px) saturate(1.3); -webkit-mask:linear-gradient(#000,transparent); mask:linear-gradient(#000,transparent) }
+#rcParty .t { display:flex; align-items:center; gap:18px } #rcParty .t .ph { --s:84px; margin:4px }
+#rcParty .t h3 { font:700 23px/1.25 var(--ser); overflow-wrap:anywhere } #rcParty .kd { font-size:14px; color:var(--gold) }
+#rcParty .nm { display:grid; grid-template-columns:1fr 1fr; padding:9px 0; border-block:1px solid var(--line); text-align:center }
+#rcParty .nm div + div { border-left:1px solid #ffffff1a } #rcParty .nm small { display:block; font-size:13px; color:var(--dim) }
+#rcParty .nm b { font:700 25px/1.2 Cinzel,var(--ser) } #rcParty .hpn { color:#ff9b8b } #rcParty .mpn { color:#8cc6ff } #rcParty .nm span { color:var(--dim); font-size:14px }
+#rcParty dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 16px; font-size:15px; line-height:30px }
+#rcParty dt { color:var(--dim) } #rcParty dd { display:flex; justify-content:flex-end; align-items:center; gap:6px; text-align:right }
+#rcParty dd.bad { color:#ffb59a } #rcParty dd.good { color:#9df3cf }
+#rcParty .ac { margin-top:auto; display:grid; grid-template-columns:1fr 1fr; gap:8px } #rcParty .ac :is(.go,.wide) { grid-column:1/-1 }
+#rcParty .ct.off :is(.t .ph,.bl) { filter:grayscale(1) brightness(.55) } #rcParty .ct.off .nm { opacity:.45; filter:grayscale(1) } #rcParty .ct.off :is(h3,.kd) { color:#a3acba }
+#rcParty .rd { display:none; place-content:center; text-align:center; gap:8px; grid-column:1/-1; color:var(--dim) } #rcParty .rd b { font:700 26px var(--ser); color:var(--gold) }
+#rcParty.raid .rd { display:grid } #rcParty.raid :is(.bk,.ct) { display:none }
+
+/* 左側隊友列。寬約 146（1280 寬時），大螢幕跟著放大到 1.35 倍 */
+#rcPartyFrame, #rcPartyTip { --u:clamp(1px,100vw/1280,1.35px) }
+#rcPartyFrame { position:fixed; left:14px; top:max(202px,var(--rc-feed-top,0px)); z-index:11; display:grid; gap:calc(var(--u)*4); width:calc(var(--u)*146) }
+body.rc-grace:not(.rc-touch) #rcPartyFrame { top:max(254px,var(--rc-feed-top,0px)) }
+#rcPartyFrame .mt { position:relative; display:flex; align-items:center; gap:calc(var(--u)*6); width:100%; height:calc(var(--u)*38); padding:0 calc(var(--u)*7) 0 calc(var(--u)*1); border-radius:calc(var(--u)*20) 8px 8px calc(var(--u)*20);
+  color:#fff; background:linear-gradient(90deg,#0c1626e8,#0c1626d9 62%,#0c1626a6); box-shadow:inset 0 0 0 1px #ffd98a2e; transition:box-shadow .2s; user-select:none }
+#rcPartyFrame .mt:hover { box-shadow:inset 0 0 0 1px #ffd98a }
+#rcPartyFrame .gl { position:relative; flex:none; width:calc(var(--u)*38); height:calc(var(--u)*38) }
+#rcPartyFrame .liq { position:absolute; left:13.5%; top:14.8%; width:72%; height:72%; border-radius:50%; overflow:hidden; background:#0b0f18 }
+#rcPartyFrame .liq i { position:absolute; bottom:0; width:50%; height:calc(var(--v)*100%); transition:height .45s }
+#rcPartyFrame .liq i::before { content:""; position:absolute; inset:0 0 auto; height:1.5px; background:#fff8 }
+#rcPartyFrame .hp { left:0; background:linear-gradient(100deg,#e4483c,#a3131b 60%,#6d0a12) } #rcPartyFrame .mp { right:0; background:linear-gradient(80deg,#0e3f9d 30%,#2f7fe0 85%,#69b5ff) }
+#rcPartyFrame .liq::before { content:""; position:absolute; z-index:1; left:50%; top:0; bottom:0; width:1px; margin-left:-.5px; background:linear-gradient(#0000,#e9c274 12% 88%,#0000) }
+#rcPartyFrame .liq::after { content:""; position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle at 34% 24%,#ffffff70,#fff0 34%),radial-gradient(circle at 50% 50%,#0000 58%,#0009) }
+#rcPartyFrame .ring { position:absolute; inset:0; background:url(../../ui/orb_ring_s.webp?v=f19d3afd14) center/contain no-repeat }
+#rcPartyFrame .lv { position:absolute; left:calc(var(--u)*20); bottom:-2px; transform:translateX(-50%); z-index:3; min-width:calc(var(--u)*18); padding:0 3px; text-align:center; border-radius:4px; font:700 calc(var(--u)*10)/1.2 Cinzel,var(--pm-serif,serif); color:#2b1705; background:linear-gradient(#ffeab6,#d79a36); box-shadow:0 0 0 1px #4a2c08,0 2px 4px #0009 }
+#rcPartyFrame .tx { flex:1; display:grid; text-shadow:0 1px 2px #000,0 0 4px #000a }
+#rcPartyFrame strong { display:flex; align-items:center; gap:3px; font:700 calc(var(--u)*13.5)/1.25 var(--pm-serif,serif) } #rcPartyFrame strong span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#rcPartyFrame small { display:flex; align-items:center; font:500 calc(var(--u)*11)/1.35 var(--pm-sans,system-ui); color:#d7deea; white-space:nowrap }
+#rcPartyFrame .wp { width:calc(var(--u)*18); height:calc(var(--u)*18) } #rcPartyFrame .cr { width:calc(var(--u)*11); height:calc(var(--u)*11) }
+#rcPartyFrame .ar { flex:none; width:0; height:0; border:calc(var(--u)*4) solid transparent; border-bottom:calc(var(--u)*7) solid currentColor; border-top:0; margin-right:4px; transform:rotate(var(--r,0rad)); transition:transform .13s linear }
+#rcPartyFrame .mt.low { animation:rcLow 1s ease-in-out infinite }
+@keyframes rcLow { 50% { box-shadow:inset 0 0 0 2px #ff5b4a,0 0 16px #ff3a2a99 } }
+#rcPartyFrame .mt:is(.low,.down) small { color:#ffb3a6; font-weight:700 }
+#rcPartyFrame .mt.down { box-shadow:inset 0 0 0 2px #ff6b57 } #rcPartyFrame .mt.down :is(.liq,.ring) { filter:grayscale(1) brightness(.7) }
+#rcPartyFrame .mt.far:not(.low) :is(.gl,.wp) { opacity:.62 } #rcPartyFrame .mt.far:not(.low) small { color:#ffe0a0 }
+#rcPartyFrame .mt.dim .liq { background:#2a3240 }
+#rcPartyTip { position:fixed; z-index:84; pointer-events:none; display:grid; padding:7px 13px; border-radius:9px; background:#0b1320f5; border:1px solid #ffd98a57; color:#f6f1e6; font:14px/1.55 var(--pm-sans,system-ui); white-space:nowrap }
+#rcPartyTip b { font:700 16px/1.4 var(--pm-serif,serif) } #rcPartyTip em { font-style:normal; color:#ffb59a }
+
+/* 邀請卡 */
+#rcPartyInv { position:fixed; left:14px; top:calc(max(202px,var(--rc-feed-top,0px)) + var(--party-offset,0px)); z-index:83; display:grid; gap:8px; width:min(350px,80vw) }
+#rcPartyInv .card { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 14px; align-items:center; padding:13px 14px; border-radius:14px; color:#f6f1e6; font:700 18px/1.35 var(--pm-serif,serif); overflow-wrap:anywhere;
+  background:linear-gradient(120deg,#132539f7,#0d1522fa); border:1px solid #ffd98a; box-shadow:0 10px 34px #000b,0 0 22px #ffd98a44; animation:rcInvIn .35s ease-out }
+@keyframes rcInvIn { from { opacity:0; transform:translateX(-18px) } }
+#rcPartyInv .ph { --s:60px; margin:4px } #rcPartyInv b { color:#ffe3a6 }
+#rcPartyInv small { display:block; margin-top:3px; font:14px/1.45 var(--pm-sans,system-ui); color:#c3cad6 }
+#rcPartyInv .bt { grid-column:1/-1; display:grid; grid-template-columns:1.5fr 1fr; gap:8px; margin-top:6px }
+#rcPartyInv .bt button { display:flex; justify-content:center; align-items:center; min-height:38px }
+#rcPartyInv .card + .card { padding:9px 14px } #rcPartyInv .card + .card .ph { --s:40px }
+/* 視窗開著時左邊不夠放，邀請卡移到視窗上方正中 */
+body.rc-soc > #rcPartyInv { left:50%; top:10px; transform:translateX(-50%) }
+body.rc-soc :is(#rcPartyFrame,#rcPartyTip,.rc-tut) { display:none !important }
+#rcPartyOpen:active { filter:brightness(1.2) }
+
+/* 矮螢幕收緊，保留標題與操作列 */
+@media (max-height:800px) {
+  :is(#rcParty,#rcFriend) .hd { padding-block:7px } :is(#rcParty,#rcFriend) .tb button { padding-block:6px } :is(#rcParty,#rcFriend) .ft { padding-block:5px }
+  #rcParty .sh { padding-block:7px 9px } #rcParty .seats { padding-top:6px } #rcParty .seat .ph { --s:60px }
+  #rcParty .ct { gap:8px; padding:11px 20px 11px } #rcParty .t .ph { --s:66px } #rcParty .nm { padding-block:6px } #rcParty dl { gap:2px 16px; line-height:27px } #rcParty dd .wp { width:26px; height:26px }
+  #rcParty .ac > * { min-height:36px }
+}
+/* 手機：上下排，整塊可捲 */
+.rc-touch :is(#rcParty,#rcFriend) { width:min(1040px,97vw); height:min(640px,97dvh); top:50%; animation:none }
+.rc-touch :is(#rcParty,#rcFriend) .in { font-size:16px } .rc-touch :is(#rcParty,#rcFriend) :is(.go,.no,.x), .rc-touch #rcPartyInv .bt button { min-height:40px }
+@media (max-width:900px) {
+  :is(#rcParty,#rcFriend) .hd { padding:7px 12px } :is(#rcParty,#rcFriend) .ft { padding:5px 10px; font-size:12.5px }
+  #rcParty .mn { display:block; overflow:auto; overscroll-behavior:contain } #rcParty.raid .mn { display:grid }
+  #rcParty .bk { display:block } #rcParty .rows { overflow:visible } #rcParty .sh { padding-inline:12px } #rcParty .ct { overflow:hidden; border-left:0; border-top:1px solid var(--line) }
+  #rcParty .rw { grid-template-columns:38px minmax(0,1fr) 28px 62px 64px; gap:8px } #rcParty .rw .no { padding:0 4px }
+}
+@media (max-width:600px) { #rcParty .seats { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+@media (prefers-reduced-motion:reduce) { :is(#rcParty,#rcFriend), #rcPartyInv .card, #rcPartyFrame .mt.low, #rcParty .seat.wait .ph { animation:none } #rcPartyFrame .mt.low { box-shadow:inset 0 0 0 2px #ff5b4a } }
