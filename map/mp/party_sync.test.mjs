@@ -7,15 +7,15 @@ import * as rules from './party_sync.mjs'
 const src=readFileSync(new URL('./mp.js',import.meta.url),'utf8')
 const block=src.slice(src.indexOf('const publishVitals='),src.indexOf('function onPeers(list)'))
 const H={P:{X:0,Y:0},partyYaw:0,partyRegion:()=> '山谷',CB:{hp:30.4,mp:17.6},partyStats:{maxHp:40,maxMp:20,weapon:'tw'}}
-function squad(count=3){
+function squad(count=3,skew={}){
   let now=100000
   const all={}
   for(const peer of 'abcdefg'){
     const pr={mv:15,pv20:rules.vitals(H)},remotes=new Map()
     const room={peerId:peer,presence:patch=>Object.assign(pr,structuredClone(patch))}
     const vm=runInNewContext(block+';({api:window.RC_PARTY,drop(){connected=false;ptOffline()},up(){connected=true},ptTick,partyPeers})',{
-      ...rules,reconcileParty:rules.reconcile,H,room,remotes,connected:true,window:{__mobSync:{version:15},dispatchEvent(){}},
-      CustomEvent:class{},setInterval:()=>1,clearInterval(){},Date:{now:()=>now},myLv:()=>7,myName:()=>peer})
+      ...rules,reconcileParty:rules.reconcile,H,room,remotes,connected:true,window:{__mobSync:{version:15},dispatchEvent(){},...(peer in skew?{__relayNow:()=>now}:{})},
+      CustomEvent:class{},setInterval:()=>1,clearInterval(){},Date:{now:()=>now+(skew[peer]||0)},myLook:()=>'look-'+peer,myLv:()=>7,myName:()=>peer})
     all[peer]={...vm,peer,pr,remotes}
   }
   function pump(ms=0){
@@ -25,7 +25,7 @@ function squad(count=3){
       const list=live.map(c=>({peer:c.peer,presence:structuredClone(c.pr)}))
       for(const c of live){
         c.remotes.clear()
-        for(const p of list)if(p.peer!==c.peer)c.remotes.set(p.peer,{...p.presence,peer:p.peer,name:p.peer,lastS:[40,0],lv:7,ns:1})
+        for(const p of list)if(p.peer!==c.peer)c.remotes.set(p.peer,{...p.presence,peer:p.peer,name:p.peer,look:'look-'+p.peer,lastS:[40,0],lv:7,ns:1})
         c.partyPeers(list)
       }
     }
@@ -259,4 +259,34 @@ test('待確認隊長只可移出 B，不能藉此把 B 交給陌生人',()=>{
  const {b,c,pump}=absentFounder()
  assert.ok(c.api.kick('b'));pump()
  assert.equal(b.api.state().id,'')
+})
+
+test('邀請剩餘秒數：兩邊電腦時鐘差很多、收到得晚，倒數仍一致，同時失效',()=>{
+  const g=squad(1,{a:-400000,g:900000})
+  const left=()=>[g.a.api.state().invited[0]?.left,g.g.api.state().incoming[0]?.left]
+  assert.ok(g.a.api.invite('g').ok)
+  g.pump();assert.deepEqual(left(),[60,60])
+  g.pump(17300);assert.deepEqual(left(),[43,43])
+  // 對方重新整理，17 秒後才又看到同一張邀請
+  g.g.drop();g.g.up();g.pump(12000);assert.deepEqual(left()[0],31)
+  g.pump(31000);for(const c of [g.a,g.g])c.ptTick()
+  g.pump();assert.deepEqual(left(),[undefined,undefined])
+})
+test('邀請：晚進房的人看到的是真正剩下的秒數，亂填的到期時間不採信',()=>{
+  const g=squad(1,{a:0,f:5000,g:0})
+  g.f.drop();assert.ok(g.a.api.invite('g').ok);g.pump(20000)
+  assert.equal(g.g.api.state().incoming[0].left,40)
+  for(const x of [undefined,'x',NaN,1,1e15]){
+    g.b.pr.pinv=[{to:'g',id:'q'+x,n:++g.serial||(g.serial=1),t:0,x}];g.pump()
+    assert.equal(g.g.api.state().incoming.find(v=>v.peer==='b').left,60,String(x))
+    g.b.pr.pinv=[];g.pump()
+  }
+})
+test('隊員與附近玩家帶外觀碼，離線隊友保留最後的樣子',()=>{
+  const all=squad(3),{pump}=all
+  const look=p=>all.a.api.state().members.find(m=>m.peer===p).look
+  assert.deepEqual(['a','b'].map(look),['look-a','look-b'])
+  assert.equal(all.a.api.nearby().find(n=>n.peer==='g').look,'look-g')
+  all.b.drop();pump(1000)
+  assert.equal(all.a.api.state().members.find(m=>m.peer==='b').online,false);assert.equal(look('b'),'look-b')
 })

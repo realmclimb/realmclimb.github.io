@@ -2,7 +2,11 @@ begin;
 create table public.social_profiles (
  uid uuid primary key references auth.users on delete cascade,
  handle uuid unique not null default gen_random_uuid(),
- code text unique not null default upper(left(replace(gen_random_uuid()::text,'-',''),12))
+ code text unique not null default upper(left(replace(gen_random_uuid()::text,'-',''),12)),
+ -- Self-declared, like presence. Shown to friends and to whoever receives a request.
+ name text check(char_length(name) between 1 and 16),
+ lv integer check(lv between 1 and 999),
+ look text check(char_length(look)<=2000)
 );
 create table public.friendships (
  id uuid unique not null default gen_random_uuid(),
@@ -47,6 +51,19 @@ revoke all on sequence public.direct_messages_id_seq from public,anon,authentica
 
 create index on public.friendships(changed) where status<>'accepted';
 create index on public.social_limits(actor,revoked_peer,at_time desc) where revoked_peer is not null;
+
+-- One contact as seen by one side. Not callable by any client role. The sender of an
+-- unanswered request learns nothing about the recipient. face only tells when look changed.
+create function public.social_contact(f public.friendships, viewer uuid) returns jsonb
+language sql stable set search_path=pg_catalog as $$
+ select jsonb_build_object('id',f.id,'handle',o.handle,
+   'status',case when f.status='accepted' then 'friend' when f.sender=viewer then 'outgoing' else 'incoming' end,
+   'changed',f.changed,'unread',(select count(*) from public.direct_messages where thread=f.id and recipient=viewer and not seen))
+  || case when f.status='accepted' or f.recipient=viewer
+   then jsonb_build_object('name',o.name,'lv',o.lv,'face',left(md5(o.look),8)) else '{}' end
+ from public.social_profiles o where o.uid=case when f.sender=viewer then f.recipient else f.sender end
+$$;
+revoke all on function public.social_contact(public.friendships,uuid) from public,anon,authenticated,service_role;
 
 -- Only the relay may translate verified JWT subjects into private routing data.
 create function public.social_route(actor uuid, targets uuid[], nearby uuid default null) returns jsonb
@@ -103,9 +120,7 @@ begin
      (owner_id=actor and target=dest) or (owner_id=dest and target=actor));
  present:=found;
  select jsonb_agg(jsonb_build_object('handle',h,'contact',
-    case when present then jsonb_build_object('id',f.id,'handle',h,
-      'status',case when f.status='accepted' then 'friend' when f.sender=u then 'outgoing' else 'incoming' end,
-      'changed',f.changed,'unread',(select count(*) from public.direct_messages where thread=f.id and recipient=u and not seen)) end)
+    case when present then public.social_contact(f,u) end)
       order by i) into pair from (values(1,actor,h2),(2,dest,h1)) v(i,u,h);
  return jsonb_build_object('target',dest,'pair',pair,'notify',tell,
    'withdraw',action='block','blocked',exists(select from public.social_blocks where owner_id=actor and target=dest));
@@ -117,12 +132,12 @@ create function public.social(p jsonb) returns jsonb language plpgsql security d
  set search_path=pg_catalog set rc.dm_stop='190000' as $$
 declare
  me uuid:=auth.uid(); op text:=p->>'op'; other_id uuid; edge public.friendships;
- linked boolean; msg text; result jsonb; n uuid; stamp timestamptz;
+ linked boolean; card jsonb; msg text; result jsonb; n uuid; stamp timestamptz;
  denied constant jsonb:='{"ok":false,"reason":"unavailable"}';
  limited constant jsonb:='{"ok":false,"reason":"limit"}';
  success constant jsonb:='{"ok":true}';
 begin
- if me is null or op is null or op not in ('state','add','accept','decline','remove','block','unblock','send','history','read','invite') then return denied; end if;
+ if me is null or op is null or op not in ('state','add','accept','decline','remove','block','unblock','send','history','read','invite','card','looks') then return denied; end if;
  select exists(select from auth.identities where user_id=me and provider='google') into linked;
  -- No background scheduler. A small indexed sweep also covers abandoned accounts.
  delete from public.social_limits where ctid in
@@ -131,17 +146,31 @@ begin
    (select id from public.friendships where status<>'accepted' and
     ((status='pending' and changed<=now()-interval '7 days') or (status='declined' and changed<=now()-interval '24 hours'))
     order by changed limit 128 for update skip locked);
- if op='state' then
+ if op in ('state','card') then
   insert into public.social_profiles(uid) values(me) on conflict(uid) do nothing;
+  if linked and jsonb_typeof(p->'card')='object' then
+   card:=p->'card';
+   update public.social_profiles s set name=v.name,lv=v.lv,look=v.look from (select
+     nullif(left(btrim(regexp_replace(card->>'name',E'[\u0001-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]','','g')),16),'') as name,
+     case when card->>'lv' ~ '^[1-9][0-9]{0,2}$' then (card->>'lv')::int end as lv,
+     case when card->>'look' ~ '^[A-Za-z0-9+/=]+$' and char_length(card->>'look')<=2000 then card->>'look' end as look) v
+   where s.uid=me and (s.name,s.lv,s.look) is distinct from (v.name,v.lv,v.look);
+  end if;
+  if op='card' then return success; end if;
   select jsonb_build_object('ok',true,'linked',linked,'code',case when linked then code end,
    'blocked',coalesce((select jsonb_agg(b.handle) from public.social_blocks x join public.social_profiles b on b.uid=x.target where x.owner_id=me),'[]'),
-   'contacts',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'handle',b.handle,
-    'status',case when f.status='accepted' then 'friend' when f.sender=me then 'outgoing' else 'incoming' end,
-    'changed',f.changed,'unread',(select count(*) from public.direct_messages where thread=f.id and recipient=me and not seen)))
-    from public.friendships f join public.social_profiles b on b.uid=case when f.sender=me then f.recipient else f.sender end
+   'contacts',coalesce((select jsonb_agg(public.social_contact(f,me)) from public.friendships f
     where me in(f.sender,f.recipient) and (f.status='accepted' or f.status='pending' and f.changed>now()-interval '7 days')),'[]'))
   into result from public.social_profiles where uid=me;
   return result;
+ end if;
+ -- Same audience as the name in social_contact. Clients ask only for a face they have not cached.
+ if op='looks' then
+  if jsonb_typeof(p->'handles') is distinct from 'array' or jsonb_array_length(p->'handles')>50 then return denied; end if;
+  return jsonb_build_object('ok',true,'looks',(select coalesce(jsonb_object_agg(o.handle,o.look),'{}')
+   from public.friendships f join public.social_profiles o on o.uid=case when f.sender=me then f.recipient else f.sender end
+   where me in(f.sender,f.recipient) and o.look is not null and p->'handles' ? o.handle::text
+    and (f.status='accepted' or f.recipient=me and f.status='pending' and f.changed>now()-interval '7 days')));
  end if;
  if not linked and op in ('add','accept','send','history','read') then return denied; end if;
  -- Lock both profiles in UUID order before checking either person's quota or relationship.

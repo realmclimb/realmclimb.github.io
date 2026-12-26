@@ -97,14 +97,23 @@ export function createRoom(opts = {}) {
     return true;
   }
   function fullState() { const d = {}; for (const k in self.presence) d[k] = self.presence[k]; return d; }
-  function sendSnap() {
+  /* opts.sticky：又長又很少變的欄位（外觀碼）。15 秒一次的例行快照不重送，只列出欄名（o），收端沿用手上那份；加入、改變、有人要快照時照樣整份送。
+     c:1 表示自己看得懂 o。房裡只要有一個人沒表示過（舊版），就整份送，否則舊版會當成欄位被清空、把人換回預設外觀 */
+  const sticky = Array.isArray(opts.sticky) ? opts.sticky : [];
+  function sendSnap(routine) {
     if (!nOthers()) return; const t = now(); seq++;
-    if (rawSend('f', { p: peerId, u: uid, s: seq, d: fullState() }, nOthers())) { lastSend = t; lastSnap = t; lastSnapSent = t; needSnap = false; for (const k in selfJson) sentJson[k] = selfJson[k]; dirty.clear(); urgentDirty = false; }
+    const payload = { p: peerId, u: uid, s: seq, d: fullState() };
+    if (sticky.length) {
+      payload.c = 1;
+      const o = routine && [...others.values()].every(x => x.sticky) ? sticky.filter(k => k in sentJson && sentJson[k] === selfJson[k]) : [];
+      if (o.length) { payload.o = o; for (const k of o) delete payload.d[k]; }
+    }
+    if (rawSend('f', payload, nOthers())) { lastSend = t; lastSnap = t; lastSnapSent = t; needSnap = false; for (const k in selfJson) sentJson[k] = selfJson[k]; dirty.clear(); urgentDirty = false; }
   }
   function flush() {
     if (destroyed || !connected || !transport || !nOthers()) return;
     const t = now();
-    if (needSnap || t - lastSnap > SNAP_EVERY) { sendSnap(); schedule(); return; }
+    if (needSnap || t - lastSnap > SNAP_EVERY) { sendSnap(!needSnap); schedule(); return; }
     const d = {}; let n = 0; for (const k of dirty) if (!(k in sentJson) || selfJson[k] !== sentJson[k]) { d[k] = self.presence[k]; n++; }
     const since = t - lastSend, need = n ? (urgentDirty ? URG_GAP : changeGap()) : hbGap();
     if (since + 5 < need) { schedule(); return; }
@@ -157,7 +166,17 @@ export function createRoom(opts = {}) {
     if (event === 'f') {
       // 重連時 others 仍留著舊位置，不能將離線期間累積的聊天當成新訊息。
       if (o.entry.sayBase == null) o.entry.sayBase = chatSeq(d?.say);
-      stats.recvF++; o.last = s; o.hasBase = true; if (d && applyD(o, d, true)) notifyPeers(); return; }
+      stats.recvF++; o.sticky = payload.c === 1;
+      let again = false;
+      if (d && Array.isArray(payload.o)) {
+        /* 省略的欄位沿用手上的。手上沒有，或中間漏了封包（漏的可能就是換外觀那一則），就請對方送整份 */
+        again = !!o.last && s !== o.last + 1;
+        for (const k of payload.o.slice(0, 8)) if (typeof k === 'string' && k !== '__proto__' && !(k in d)) { if (k in o.entry.presence) d[k] = o.entry.presence[k]; else again = true; }
+      }
+      o.last = s; o.hasBase = !again;   /* 剛送過快照的人 0.3 秒內不理索取；記成沒拿到，下一則會再要 */
+      if (d && applyD(o, d, true)) notifyPeers();
+      if (again && t - o.qAt > 1000) { o.qAt = t; rawSend('q', { p: peerId, to: p }, nOthers()); }
+      return; }
     stats.recvP++;
     if (!o.hasBase || (o.last && s !== o.last + 1)) { if (o.hasBase) stats.gaps++; if (t - o.qAt > 1000) { o.qAt = t; o.hasBase = o.hasBase && false; rawSend('q', { p: peerId, to: p }, nOthers()); } }
     o.last = s; if (d && applyD(o, d, false)) notifyPeers();

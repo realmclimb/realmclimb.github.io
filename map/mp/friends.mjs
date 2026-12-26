@@ -3,15 +3,31 @@ const unavailable={ok:false,reason:'unavailable'}
 const empty=()=>({enabled:false,contacts:[],blocked:[],linked:false,code:null})
 export function friends(party){
   let wake,data=empty(),client,user,revision=0,room,seq=0,timer,subscription
-  let pending=null
+  let pending=null,sent='',sentAt=0
   const listeners=new Set(),requests=new Map()
   const state=()=>structuredClone(data)
   function publish(next){
     data=next
     for(const fn of listeners)try{fn(state())}catch{}
   }
+  // 自己的名字、等級、外觀碼。存在伺服器，只有好友和收到邀請的人看得到。
+  function card(){
+    try{
+      const c=party.card?.()
+      return c&&{name:c.name,lv:c.lv,look:c.look}
+    }catch{return null}
+  }
+  // 內容沒變就不送。升級、改名可能連著來，最多一分鐘一次，送的是最後的樣子。
+  async function note(){
+    if(!data.enabled||!data.linked)return
+    const mine=card(),text=JSON.stringify(mine)
+    if(!mine||text===sent||Date.now()-sentAt<60000)return
+    sent=text;sentAt=Date.now()
+    await rpc('card',{card:mine})
+  }
   function reset(){
     pending=null
+    sent='';sentAt=0
     revision++
     clearInterval(timer)
     clearTimeout(wake)
@@ -43,13 +59,15 @@ export function friends(party){
   async function refresh(){
     const id=++revision
     const queue=pending=[]
-    const row=await rpc('state')
+    const mine=card()
+    const row=await rpc('state',mine?{card:mine}:{})
     if(id!==revision)return
     if(!row.ok){
       pending=null
       if(data.enabled)for(const event of queue)apply(event)
       return
     }
+    if(mine){sent=JSON.stringify(mine);sentAt=Date.now()}
     const result=row.contacts.some(c=>c.status==='friend')?await route():null
     if(id!==revision)return
     const reply=result?.failed?null:result
@@ -120,6 +138,8 @@ export function friends(party){
     send:(who,body)=>mutate('send',who,{body}),
     history:(who,before)=>data.enabled?rpc('history',{handle:handle(who),before}):Promise.resolve(unavailable),
     read:(who,through=Number.MAX_SAFE_INTEGER)=>mutate('read',who,{through}),
+    // 傳代號陣列，回傳 looks[代號]＝外觀碼。contact.face 換了才需要再要一次。
+    looks:list=>data.enabled?rpc('looks',{handles:list.map(handle).slice(0,50)}):Promise.resolve(unavailable),
     async invite(who){
       const h=handle(who),owner=user
       if(!data.enabled||!(await rpc('invite',{handle:h})).ok)return unavailable
@@ -137,7 +157,7 @@ export function friends(party){
       publish({...data,contacts:data.contacts.map(c=>({...c,online:null,peer:null}))})
     })
   }
-  return {api,start,reset,attach,
+  return {api,start,reset,attach,note,
     receive(d){
       if(d.patch||d.presence){
         if(pending)pending.push(d)
