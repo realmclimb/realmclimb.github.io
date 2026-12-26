@@ -226,7 +226,7 @@ function chainMesh(T, scene, level) {
   }
 }
 
-export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
+export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}) {
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
@@ -283,7 +283,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     id = name
     S = NEW[id]
     style = styles[id]
-    if (style.rain && level >= 3 && typeof document !== "undefined") storm ??= rainInk(T,scene,height,level)
+    if (style.rain && level >= 3 && typeof document !== "undefined") storm ??= rainInk(T,scene,height,level,night)
     if (style.eagle && level >= 3 && typeof document !== "undefined") gold ??= eagleInk(T,scene,height)
     if (style.bind && level >= 3 && typeof document !== 'undefined') shade ??= bindInk(T,scene,height,level)
     else if (style.bind) chains ??= chainMesh(T, scene, level)

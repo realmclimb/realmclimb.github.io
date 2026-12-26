@@ -38,6 +38,9 @@ void main(){
   }else if(uvw.z<3.5){
     c.rgb=mix(vec3(1.,.97,.73),vec3(.63,.21,.02),smoothstep(.23,.72,v));
     c.a*=(1.-smoothstep(.68,.99,v))*(.81+.19*inkLong(uvw.xy,1.).a);
+  }else if(uvw.z>9.5){
+    float r=uvw.y;
+    c.a*=(.71+.29*smoothstep(.74,.96,r))*(1.-smoothstep(.987,1.,r));
   }else if(uvw.z>8.5){
     // 石屑的上切面、側面、背光面。
     vec2 q=uvw.xy*2.-1.;
@@ -75,7 +78,7 @@ void main(){
 const tau=2*Math.PI,white=0xffffff,gold=0xffac37,sat=x=>Math.max(0,Math.min(1,x))
 const add=(p,x,y,z)=>[p[0]+x,p[1]+y,p[2]+z]
 const polar=(p,a,r,y=0)=>add(p,r*Math.sin(a),y,r*Math.cos(a))
-export function rainInk(T,scene,height,tier){
+export function rainInk(T,scene,height,tier,night){
   const g=new T.BufferGeometry(),buf=new Float32Array(14*4*2304)
   const data=new T.InterleavedBuffer(buf,14).setUsage(T.DynamicDrawUsage)
   for(const [name,n,i] of [['position',3,0],['axis',3,3],['brush',4,6],['tint',4,10]])
@@ -185,6 +188,12 @@ export function rainInk(T,scene,height,tier){
       glow(pose.tip,.97,sat(1-t/.27))
     }
     const fade=sat((end+1.14-t)/.86),pulse=1-sat(Math.abs((t-S.delay)/S.gap-Math.round((t-S.delay)/S.gap))*4)
+    // 白天才在原範圍和落點下面鋪琥珀褐色，與金色箭光分開繪製。
+    const day=night?.()===0
+    if(day){
+      for(let j=0;j<ring.length;j++)
+        quad(center,ring[j],center,ring[(j+1)%ring.length],10,0x371b0b,.69*fade)
+    }
     // 判定圓上的箭頭向內，外緣不越過四公尺。
     for(let j=0;j<32;j++){
       const a=ring[j],b=ring[(j+1)%32]
@@ -200,6 +209,13 @@ export function rainInk(T,scene,height,tier){
     const sky=add(center,-x*2.4,6,-y*2.4)
     const k=sat(t*9)*sat((end+.08-t)*4)
     if(k>0)crown(sky,2.52*(1-.84*(1-sat(t/.24))**3),t,k)
+    // 所有暗底先畫，避免後一支箭的陰影蓋掉前一支星芒。
+    if(day)for(const [seed,foot] of arrows){
+      const wave=Math.floor(seed/17),age=t-S.delay-wave*S.gap
+      const d=age-(seed%17 ? .107*Math.sin(seed*2.4*1.82):0)
+      const shade=sat((d+.15)*9)*sat((end+1.18-t)/.48)
+      glow(foot,.81+.42*sat(1-Math.abs(d)/.29),.78*shade,0x261006,true)
+    }
     // 每一波沿用原時鐘。插地後不再分波刪除，末波結束才一起退光。
     for(let wave=0;wave<S.n;wave++){
       const age=t-S.delay-wave*S.gap
