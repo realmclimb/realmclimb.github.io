@@ -11,7 +11,7 @@ export function bowTime(c){
 export function archery(host){
   const {T,scene}=host, group=new T.Group(), arrows=[], forward=new T.Vector3(0,0,1)
   group.position.set(-600,0,550);group.scale.z=-1;scene.add(group)
-  const fx=layers.createBowFX(T,group,{tier:host.grade(),height:(x,y)=>host.height(x-600,550-y)})
+  const fx=layers.createBowFX(T,group,{tier:host.grade(),night:host.night,height:(x,y)=>host.height(x-600,550-y)})
   let hand,bow,cord,root,rest=0
   function pose(actor,base,motion,time,dt=0){
     const next=actor.getObjectByName('trial-bow')
@@ -87,7 +87,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
       rows=v
       rows.forEach(([n,g,grade,ms,i],j)=>{
         const m=mobs[n]
-        if(near(m)&&m.net?.gen===g)shot.receipt(j,[m.X,m.g.position.y+.75,m.Y],{shot:i,elite:!!m.cb.elite})
+        if(near(m)&&m.net?.gen===g)shot.receipt(j,[m.X,m.g.position.y+.75,m.Y],{shot:i,elite:!!m.cb.elite,...(id==='bowBind'?{target:m}:{})})
       })
     },
     pose(now){

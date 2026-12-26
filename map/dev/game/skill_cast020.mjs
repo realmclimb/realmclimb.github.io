@@ -148,7 +148,7 @@ export function createCaster(host, data) {
     if(rear && live?.id==='twBack'){fx.backHit(live,m);grade|=4}
     if(flying && bows[flying.id]){
       const {hit,batch}=flying, i=flying.id==='bowRain'?flying.i-1:hit.i
-      rig.fx.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite})
+      rig.fx.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
       if(batch?.rows && m.net && batch.rows.length<16){
         const {time,S}=batch.c
         const when=time.at+(S.delay||0)+(flying.d||0)/(S.shape.speed||1)+(i||0)*time.gap
