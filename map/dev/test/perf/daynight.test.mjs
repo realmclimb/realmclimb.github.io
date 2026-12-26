@@ -29,7 +29,7 @@ test('0.17 預設開啟：沒參數＝開啟晝夜，只有 ?daynight=0 關閉�
   assert.ok(html.includes('windPush(dt)}DAYN?.apply(dt,'))
   for (const m of html.matchAll(/\bDAYNT?\b(?![?A-Z_])/g)) {
     const ctx = html.slice(m.index - 40, m.index + 40)
-    assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight|spot)|DAYNT\(0\)/.test(ctx), '只在開啟後才使用：' + ctx)
+    assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight|spot)|DAYNT\(0\)|get clock\(\)\{return DAYN\}/.test(ctx), '只在開啟後才使用：' + ctx)
   }
   // 多人連線：沒開就不包 WebSocket（傳 undefined＝照舊用原生 WebSocket）
   assert.ok(mp.includes("if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs');"))
