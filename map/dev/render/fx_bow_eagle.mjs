@@ -210,6 +210,7 @@ export function eagleInk(T,scene,height){
       const d=front.d+lead*(1-sat(front.d/3))**2
       p=launch(a.pose.base,d,2.52+(p[1]-a.pose.base[1]-2.52)*u*u*(3-2*u))
     }
+    if(age!==0)p=[p[0],Math.max(p[1],height(p[0],p[2])+.44),p[2]]
     const flightFold=1+.19*Math.sin(t*29)
     // 鬆弦前後以同一個頭胸錨點投影，不能在切到飛行時歸零。
     bird(-.66,.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)

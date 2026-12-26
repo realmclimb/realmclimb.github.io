@@ -221,17 +221,20 @@ export function tripleInk(T,scene,height,tier,night){
     const advance=Math.max(0,(start[0]-base[0])*Math.sin(dir)+(start[2]-base[2])*Math.cos(dir))
     const side=Math.abs((start[0]-base[0])*Math.cos(dir)-(start[2]-base[2])*Math.sin(dir))
     const settle=Math.max(3,advance*2.5,advance+side*3)
-    const end=along(mix(start,base,sat(d/settle)),dir,d)
+    const end=a.impact?.slice()??along(mix(start,base,sat(d/settle)),dir,d)
+    end[1]=Math.max(front.p[1],height(end[0],end[2])+.26)
     const dist=Math.hypot(end[0]-start[0],end[2]-start[2])
     const width=sat(dist/1.48)
     // 合回判定軸後，末端切線也要對準它。修正項最大 4/27 × 弦長的 1/3。
     const tangent=d<settle?start:along(end,dir,-dist)
-    const correction=tangent.map((x,j)=>x-start[j])
+    const correction=tangent.map((x,j)=>j===1?0:x-start[j])
     // 側弧最多 7%，連同切線修正低於 1/8。
     const path=u=>{
       const arch=Math.sin(Math.PI*u)**2*Math.min(.54,.07*dist)*width
       const p=mix(end,start,u).map((x,j)=>x+correction[j]*u*(1-u)**2)
-      return along(p,dir,0,i===1?arch:0,(i-1)*arch)
+      const v=along(p,dir,0,i===1?arch:0,(i-1)*arch)
+      v[1]=Math.max(v[1],height(v[0],v[2])+.26)
+      return v
     }
     // 前兩箭到達後留六成筆色，沿用原本的留筆與退光時間。
     const opacity=a.done&&i<2 ? .6 : 1
@@ -239,7 +242,7 @@ export function tripleInk(T,scene,height,tier,night){
     curve(path,.264*width,fade*opacity,9,row,false,48,true)
     if(!a.done&&dist>0){
       const size=1.34*width
-      head(end,dir,1,col,size,mix(end,tangent,.41*size/dist))
+      head(end,dir,1,col,size,path(Math.min(1,.41*size/dist)))
     }
   }
   function star(p,dir,i,r,k){

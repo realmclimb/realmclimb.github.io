@@ -108,7 +108,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
       rows=v
       rows.forEach(([n,g,grade,ms,i],j)=>{
         const m=mobs[n]
-        if(near(m)&&m.net?.gen===g)shot.receipt(j,[m.X,m.g.position.y+.75,m.Y],{shot:i,elite:!!m.cb.elite,...(id==='bowBind'?{target:m}:{})})
+        if(near(m)&&m.net?.gen===g)shot.receipt(j,[m.X,m.g.position.y+(id==='bowRain'?.75:(m.cb.h||.6)),m.Y],{shot:i,elite:!!m.cb.elite,...(id==='bowBind'?{target:m}:{})})
       })
     },
     pose(now){

@@ -157,7 +157,9 @@ export function createCaster(host, data) {
     if(rear && live?.id==='twBack'){fx.backHit(live,m);grade|=4}
     if(flying && bows[flying.id]){
       const {hit,batch}=flying, i=flying.id==='bowRain'?flying.i-1:hit.i
-      shotFX.get(flying)?.hit(hit.cast,[m.X,(m.g?.position.y??host.hero().position.y)+.75,m.Y],{elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{shot:i,dir:flying.dir}:{})})
+      const y=flying.id==='bowRain'?(m.g?.position.y??host.hero().position.y)+.75:
+        (m.g?.position.y??m.y??host.hero().position.y)+(m.cb.h||.6)
+      shotFX.get(flying)?.hit(hit.cast,[m.X,y,m.Y],{shot:i,elite:!!m.cb.elite,...(flying.id==='bowBind'?{target:m}:flying.id==='bowTriple'?{dir:flying.dir}:{})})
       if(batch?.rows && m.net && batch.rows.length<16){
         const {time,S}=batch.c
         const when=time.at+(S.delay||0)+(flying.d||0)/(S.shape.speed||1)+(i||0)*time.gap
@@ -347,18 +349,28 @@ export function createCaster(host, data) {
   }
   // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
-  function late() {
+  // 正式客戶端先更新骨架，再在 cbUpdate 內推進飛箭。取姿勢仍在 late，
+  // 飛箭筆觸則等當格 stepShot 和命中收據完成，一格只畫一次。
+  let drawAfterShots=false, bowPose=null
+  function drawBow(){
+    rig.fx.update(gdt,bowPose)
+    rig.drain(gdt)
+    drawAfterShots=false
+    bowPose=null
+  }
+  function late(beforeShots) {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); if(!bows[live.id])fx.interrupt();else if(!live.hits)rig.fx.interrupt(live.cast); live = null }
     if(rig){
       const c=currentBow
       if(c&&owner!==host.root()){rig.dispose();rig=null;currentBow=null;pending=[]}
       else {
         const pose=c&&rig.pose(host.root(),point(),data.motion[READY[c.id].clip],bowTime(c),gdt)
-        for(const e of pending)rig.fx[e.name](e.c.cast,e.d,pose)
+        for(const e of pending)rig.fx[e.name](e.c.cast,e.d,pose,e.c.target)
         pending.length=0
         if(c&&c!==live){rig.hide();currentBow=null}
-        rig.fx.update(gdt,currentBow?pose:null)
-        rig.drain(gdt)
+        bowPose=currentBow?pose:null
+        drawAfterShots=beforeShots && W.shots.some(q=>bows[q.id])
+        if(!drawAfterShots)drawBow()
       }
     }
     for(let i=tails.length-1;i>=0;i--){
@@ -396,10 +408,10 @@ export function createCaster(host, data) {
     }
     return true
   }
-  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late() { late(); flush() }, clip, contact,
+  return { guardHit, audio, slow:staffSlow, ready, cast, step, evades:()=>!!live&&R.untouchable(live), release(){if(live?.S.hold)R.release(live)}, get bow(){return rig}, late(beforeShots=false) { late(beforeShots); flush() }, clip, contact,
     receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
-    tick(dt) { gdt = dt; advanceShots(dt) }, get live() { return live } }
+    tick(dt) { gdt = dt; advanceShots(dt); if(drawAfterShots)drawBow() }, get live() { return live } }
 }
 
 // 遠端只取動作時間與刀光，不呼叫規則的 stepCast。位置、面向、武器沿用角色插值。

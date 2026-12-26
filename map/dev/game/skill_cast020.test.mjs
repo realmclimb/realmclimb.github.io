@@ -1400,3 +1400,34 @@ test('遠端快射第二箭才入鏡，未搭過第一箭也能卸載', async()=
   assert.ok(disposed>0)
   assert.equal(rig.live,false)
 })
+
+test('弓箭｜正式順序先取弓尖再推進飛箭，坡上移動目標扣血同格有身體高度的命中光',()=>{
+  for(const id of ['bowTriple','bowEagle']){
+    const w=world('bo',{height:(x,z)=>(550-z)*.12})
+    const m=w.CB.target=w.foe
+    m.cb.h=.55
+    m.g=new T.Group()
+    const range=R.NEW[id].shape.range
+    let hits=0
+    w.host.hit=(m,d,s,h)=>{hits++;w.C.contact(m,1,h.id)}
+    assert.ok(w.C.cast(id))
+    w.C.bow.pose=()=>({tip:[0,1,.55],base:[0,0,0]})
+    for(let i=0;i<120;i++){
+      m.Y=range-.4*Math.sin(i/30)**2
+      m.g.position.y=m.Y*.12
+      const prev=hits
+      if(w.CB.cast)w.C.step(1/60)
+      w.C.late(true)
+      w.C.tick(1/60)
+      if(hits===prev)continue
+      const g=w.C.bow.fx.mesh.geometry,p=g.attributes.position
+      let seen=false
+      for(let j=0;j<g.drawRange.count*2/3;j++){
+        if(Math.hypot(p.getX(j),p.getY(j)-m.g.position.y-m.cb.h,p.getZ(j)-m.Y)<1e-4)seen=true
+      }
+      assert.ok(seen,id+' '+i)
+    }
+    assert.equal(hits,R.NEW[id].n)
+    w.C.bow.dispose()
+  }
+})

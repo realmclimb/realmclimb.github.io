@@ -135,7 +135,11 @@ export function bindInk(T,scene,height,tier){
     if(landed)return
     const p=front.p,dir=a.q.dir
     const x=Math.sin(dir),z=Math.cos(dir),l=Math.min(3.6,front.d)
-    const path=(u,b)=>add(p,-x*u*l+z*b,.16*u+.13*Math.sin(7*u)*u,-z*u*l-x*b)
+    const path=(u,b)=>{
+      const v=add(p,-x*u*l+z*b,.16*u+.13*Math.sin(7*u)*u,-z*u*l-x*b)
+      v[1]=Math.max(v[1],height(v[0],v[2])+.22)
+      return v
+    }
     for(let i=-2;i<=2;i++)
       curve(u=>path(u,u*(i*.16+.13*Math.sin(a.age*21+i+8*u))),i ? .142:.23,fade)
     arrow(p,add(p,-.96*x,.24,-.96*z),fade,false)
