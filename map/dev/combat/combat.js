@@ -551,7 +551,7 @@ function swordRig(root,sw,draw,sheathe,look){
  const V=THREE.Vector3,Q=THREE.Quaternion,grip=sw.position.clone(),held=sw.quaternion.clone();
  const baseRest=new V(-.165,.097,-.135),axis=new V(0,1,0),q=new Q(),inv=new Q(),v=new V(),tip=new V();
  // 背架沿肩胛到腰，刃面平貼背部。握住後才轉回出劍方向。
- const flat=new Q().setFromAxisAngle(axis,-Math.PI/2),roll=new Q(),identity=new Q();
+ const flat=new Q().setFromAxisAngle(axis,Math.PI/2),roll=new Q(),identity=new Q();
  const across=new V(.738,-.675,.02).normalize(),baseRack=new Q().setFromUnitVectors(axis,across).multiply(flat);
  // 肩胛擺動時讓出手肘掃過的空間，沿混合器權重過渡。握住前回到同一掛點。
  const walkSlot=new V(-.12,.085,-.137),walkRack=new Q().setFromUnitVectors(axis,new V(.808,-.59,-.025).normalize()).multiply(flat);
@@ -584,13 +584,29 @@ function swordRig(root,sw,draw,sheathe,look){
   const bone=root.getObjectByName(track.name.split('.')[0]),reverse=sheathe.tracks.find(t=>t.name===track.name);
   if(bone&&reverse)tracks.push({bone,base:new Q(),a:track.createInterpolant(),b:reverse.createInterpolant()})
  }
+ const way=[new V(),new V(.2,-.8,-.55).normalize(),new V(-.52,-.83,-.32).normalize(),new V()],len=[0,0,0],aim=new Q(),path=new Q(),whole=new Q(),turnTo=new Q();let half=null,twist=0,known=false;
+ const settled=new Q(),off=new Q();   // 拿穩時劍相對胸口的樣子
+ // 人的手肘不反折：彎度用緩和的下限收住，手離背架差幾公分沒關係，劍跟著手走
+ const chain=[hand.parent?.parent?.parent,hand.parent?.parent,hand.parent,hand].filter(Boolean),shown=chain.map(o=>o.quaternion.clone());let lagging=false,fresh=true;
+ function elbow(){
+  const fore=hand.parent,z=(look||CCH?.api?.S)?.sex==='f'?.364:.6,x=Math.sqrt(1-z*z);
+  v.copy(axis).applyQuaternion(fore.quaternion);const bend=Math.atan2(-z*v.x+x*v.z,v.y),low=.33;
+  if(bend<low&&bend>-1.2)fore.quaternion.premultiply(q.setFromAxisAngle(v.set(x,0,z),low-.26+.26*Math.exp((bend-low)/.26)-bend))
+ }
+ // 換手只有八格：每個關節一格最多轉 33 度，差的下一格補上。dt 沒給（遠端玩家）就不限
+ function ease(dt,on){
+  const most=dt>0&&!fresh&&(on||lagging)?.576*Math.min(3,dt*60):Infinity;fresh=!(dt>0);lagging=false;
+  chain.forEach((o,i)=>{const a=shown[i].angleTo(o.quaternion);if(a>most){if(!on&&!posed)held0.push([o,o.quaternion.clone()]);o.quaternion.slerpQuaternions(shown[i],q.copy(o.quaternion),most/a);lagging=true}shown[i].copy(o.quaternion)})
+ }
+ const held0=[];
  let posed=false;
  function restore(){
+  for(const[o,x]of held0.splice(0))o.quaternion.copy(x);
   if(!posed)return;
   for(let i=0;i<tracks.length;i++)tracks[i].bone.quaternion.copy(tracks[i].base);
   posed=false
  }
- function pose(p,reverse){
+ function pose(p,reverse,dt=0){
   const style=look||CCH?.api?.S,long=style?.sex==='f'&&style.hair===8;
   if(long){
    rackZ=-.09;
@@ -604,9 +620,11 @@ function swordRig(root,sw,draw,sheathe,look){
     q.fromArray(reverse?t.b.evaluate((1-p)*sheathe.duration):t.a.evaluate(p*draw.duration)).normalize();
     t.bone.quaternion.slerp(q,weight)
    }
-   reach(p);posed=true
+   reach(p);if(tracks.length===4)elbow();posed=true
   }
+  ease(dt,p>0&&p<1);
   sw.userData.hairWeight=1-SS(.2,DRAW_GRIP,p);
+  if(p<DRAW_GRIP||p>=1)half=null;
   if(p<DRAW_GRIP){
    if(sw.parent!==back)back.add(sw);
    sw.position.copy(rest);sw.quaternion.copy(rack);
@@ -620,28 +638,25 @@ function swordRig(root,sw,draw,sheathe,look){
   }
   if(sw.parent!==hand)hand.add(sw);
   sw.position.copy(grip);sw.quaternion.copy(held);
-  if(p>=1)return;
-  // 換掛點時先保留背架世界姿勢，隨手抽出，劍尖從右側繞過肩膀再回正。
-  hand.getWorldQuaternion(inv).invert();back.getWorldQuaternion(q).premultiply(inv);
+  if(p>=1){hand.getWorldQuaternion(q);back.getWorldQuaternion(settled).invert().multiply(q).multiply(held);known=true;return}
+  // 握住後沿固定的外側弧線抽出：先離背、劍尖繞過右側，再往前回到手上。整條路攤平均勻轉，滾轉也分攤，任何一格都不會忽然翻面。
+  hand.getWorldQuaternion(inv).invert();back.getWorldQuaternion(q).premultiply(inv);   // q：胸口座標 → 手座標
   // 一握住就把劍柄帶進掌心。拖久了，轉腕那幾格柄還在手腕外面，會切進前臂三公分
-  const pick=SS(DRAW_GRIP,.54,p);
   v.copy(rest);if(!long&&root.userData.cloak)v.z-=CLOAK_OUT;back.localToWorld(v);hand.worldToLocal(v);
-  sw.position.lerpVectors(v,grip,pick);
-  if(long)tip.set(.67,-.71,rackZ);else tip.copy(across);
-  tip.z-=(long?.38:.64)*SS(.46,.55,p)*(1-SS(.62,.72,p));
-  tip.lerp(v.set(-.52,-.83,-.32),SS(.46,.77,p)).normalize();
-  sw.quaternion.setFromUnitVectors(axis,tip.lerp(v.set(-.34,.22,.91),SS(.74,.89,p)).normalize());
-  if(!long)sw.quaternion.multiply(roll.copy(flat).slerp(identity,SS(.46,.68,p)));
-  sw.quaternion.premultiply(q).slerp(held,SS(.87,1,p))
-  // 劍軸盡量垂直握拳方向，避免轉腕時柄尾掃進前臂。
-  if(p>.78){
-   v.copy(grip).normalize();tip.copy(axis).applyQuaternion(sw.quaternion);
-   const along=tip.dot(v);
-   target.copy(tip).addScaledVector(v,-along).normalize();
-   q.setFromUnitVectors(tip,target);
-   jointQ.identity().slerp(q,SS(.78,.84,p)*(1-SS(.92,.98,p)));
-   sw.quaternion.premultiply(jointQ)
-  }
+  sw.position.lerpVectors(v,grip,SS(DRAW_GRIP,.54,p));
+  aim.copy(q).invert().multiply(held);if(!known)settled.copy(aim);off.copy(aim).multiply(jointQ.copy(settled).invert());
+  if(off.w<0)off.set(-off.x,-off.y,-off.z,-off.w);aim.copy(settled);
+  const u=Math.min(1,Math.max(0,(p-.47)/.53)),k=.5*u+.5*u*u*(3-2*u);
+  way[0].copy(axis).applyQuaternion(rack);way[3].copy(axis).applyQuaternion(aim);   // 手還在甩，不追著它跑：走向拿穩的樣子，最後才併到手上
+  let all=0;for(let i=0;i<3;i++)all+=len[i]=way[i].angleTo(way[i+1]);
+  const goneBy=k*all;path.copy(rack);
+  for(let i=0,at=0;i<3;i++){turnTo.setFromUnitVectors(way[i],way[i+1]);const f=len[i]>1e-5?Math.min(1,Math.max(0,(goneBy-at)/len[i])):1;   // 走到第幾段
+   whole.copy(i?whole:rack);if(f>0)path.copy(jointQ.identity().slerp(turnTo,f)).multiply(whole);whole.premultiply(turnTo);at+=len[i]}
+  // 滾轉差多少：兩刃一樣，差半圈不必轉。半圈數在握住那格定下，之後接著上一格算，不會中途換邊
+  jointQ.copy(whole).invert().multiply(aim);const raw=2*Math.atan2(jointQ.y,jointQ.w),PI=Math.PI;
+  if(half===null){half=Math.round(raw/PI);twist=raw-half*PI}else{const d=raw-half*PI-twist;twist+=d-2*PI*Math.round(d/(2*PI))}
+  path.multiply(jointQ.setFromAxisAngle(axis,k*twist+half*PI));
+  sw.quaternion.copy(q).multiply(jointQ.identity().slerp(off,SS(.45,1,u))).multiply(path)
  }
  return {restore,pose}
 }

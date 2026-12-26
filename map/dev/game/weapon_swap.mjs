@@ -97,7 +97,7 @@ const restOf = (a, b) => (PLACE[a] === PLACE[b] ? 0.035 : REST)
 /* 出招命中之後過了收招的一半，就可以換 */
 export const recovering = (a) => !!a?.done && a.t >= a.hit + (a.dur - a.hit) * 0.5
 /* 單手劍出鞘每一段手要轉多少（從握住到拿好，實機每 0.0193 量一次）。照轉角平均分配時間，換手時才不會有兩格特別快 */
-const TURN = [5, 5, 5, 5, 6, 9, 12, 13, 13, 11, 9, 7, 7, 10, 13, 15, 16, 15, 13, 14, 19, 19, 15, 13, 10, 8, 7, 6, 6], FROM = 24 / 54
+const TURN = [3, 6, 7, 11, 14, 17, 20, 20, 20, 17, 14, 11, 10, 10, 12, 14, 17, 18, 17, 15, 13, 11, 10, 9, 8, 7, 7, 6, 5], FROM = 24 / 54
 const SUM = TURN.reduce((a, v) => [...a, a.at(-1) + v], [0])
 export function swordPace(p) {
   if (p <= FROM || p >= 1) return p
