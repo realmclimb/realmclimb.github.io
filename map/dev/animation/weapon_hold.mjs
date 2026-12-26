@@ -387,7 +387,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   // 手被拉去搭弦時掌心朝向不變，手腕會折到一百多度。顯示前收回人做得到的角度，箭尾和弦跟著手；
   // 交接用的仍是原來的姿勢（raw），所以命中前後的箭完全照舊
-  const still = V(), stay = () => still
+  const shaftWay = V(), still = V(), stay = () => still
   function relax(dt, k, key) {
     early = 1 - T.MathUtils.smoothstep(k, 0.25, 0.7)
     if (fresh) ease.reset()
@@ -396,7 +396,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     if (clip.both) { // 左手握杖時拇指硬要順著杖，手腕會勾到五六十度；讓掌心留在原點，手稍微斜著握
       const held = gear[0].on && key !== 'draw' && (pinch > 0 || cup > 0)
       const freeze = () => { was_.ok = gear[0].on && pinch >= 1 && key !== 'draw'; if (was_.ok) take(was_, here(), gear[0].o.getWorldQuaternion(Q()), V().setFromMatrixPosition(gear[0].o.matrixWorld), arms[3].matrixWorld.getMaxScaleOnAxis()) }
-      if (ease.play(dt, palmL, held ? stay : null, !held && api.loose ? 84 : 0, api.loose ? 84 : undefined)) api.raw = raw
+      if (ease.play(dt, palmL, held ? stay : null, !held && api.loose ? 84 : 0, api.loose ? 84 : undefined, held ? shaftWay.set(0, 0, 1).transformDirection(gear[0].o.matrixWorld) : null)) api.raw = raw
       freeze()
       return
     }
@@ -436,6 +436,14 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       const o = gear[0].o, size = arms[3].matrixWorld.getMaxScaleOnAxis()
       aim.set(0, 0, 1).transformDirection(o.matrixWorld); hit.copy(palmL).applyMatrix4(arms[3].matrixWorld).sub(rod.setFromMatrixPosition(o.matrixWorld)); hit.addScaledVector(aim, -hit.dot(aim))
       close[0] = Math.min(close[0], 1 - T.MathUtils.clamp((hit.length() / size - 0.025) / 0.04, 0, 0.6))
+    },
+    // 限速把左臂往回拉之後，掌心回到杖身上原來的位置；w 是拉回多少。沒有兩手握著時回傳 false
+    regrip(w) {
+      if (!clip.both || pinch < 1 || place === null) return false
+      arms[0].updateWorldMatrix(true, true); const o = gear[0].o
+      aim.set(0, 0, 1).transformDirection(o.matrixWorld)
+      reach(0, palmL, hit.setFromMatrixPosition(o.matrixWorld).addScaledVector(aim, place), w)
+      return true
     },
     clean: null, // 動作片段這一格的手臂，還沒和上一個動作混合
     cast: false, loose: false, // 這段施法兩手全程握著杖；左手會離開杖
