@@ -288,10 +288,10 @@ test('迴身橫掃：被打斷就不再往前長；離線當格清空；六人�
   six[1].fx.dispose(); assert.equal(six[1].fx.scars.length, 0); for (const k of ['lamp', 'haze']) assert.equal(six[1].fx[k], null, k); go(26, 40, six.slice(2)); assert.ok(scarsOf(from).every((q) => !q.key.startsWith('b')))
 })
 
-test('迴身橫掃：三隻一起結算，火花與亮邊照劍掃過的先後各播一次；被打斷時立刻補完，不漏播', () => {
+test('迴身橫掃：三隻各自扣血與火花同格，照劍掃過的先後各一次；被打斷時立刻補完，不漏播', () => {
   const at = (deg, r = 2) => ({ X: Math.sin(deg / 57.3) * r, Y: -Math.cos(deg / 57.3) * r, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } }) // 場景裡的方位：0＝正前方，正值往左
   const play3 = (stopAt, act, fps = 60, angles = [170, 60, -90]) => {
-    const foes = angles.map(deg => at(deg)), shown = [], hits = [], w = world('gs', { enemies: () => foes, hit: (m, d, S, h, later) => { hits.push([foes.indexOf(m), w.CB.cast.t]); later(() => shown.push([foes.indexOf(m), frame])); later(() => {}) } }); let frame = 0
+    const foes = angles.map(deg => at(deg)), shown = [], hits = [], w = world('gs', { enemies: () => foes, hit: (m, d, S, h, later) => { hits.push([foes.indexOf(m), frame]); later(() => shown.push([foes.indexOf(m), frame])); later(() => {}) } }); let frame = 0
     const g = new T.Object3D(); g.name = 'trial-sword'; const pivot = new T.Group(); pivot.add(g); w.host.root().add(pivot) // 假劍：照實際片段的方位轉
     w.host.hold = (n, t) => { const k = [[0, -51], [0.15, -146], [0.24, -124], [0.3, -72], [0.36, 0], [0.42, 92], [0.48, 182], [0.54, 250], [0.7, 315], [9, 315]], i = k.findIndex((q) => q[0] > t), [a, x] = k[i - 1], [b, y] = k[i]; pivot.rotation.y = (x + ((y - x) * (t - a)) / (b - a)) / 57.3 }
     w.C.cast('gsSweep')
@@ -307,12 +307,12 @@ test('迴身橫掃：三隻一起結算，火花與亮邊照劍掃過的先後�
   const orders = [30, 60, 144].map(fps => play3(-1, null, fps, angles).shown.map(([i]) => angles[i]))
   assert.deepEqual(orders, [angles, angles, angles])
   const first = play3(-1, null, 144, angles).shown[0][1]
-  assert.deepEqual(play3(first + 1, null, 144, angles).shown, [[0, first], [1, first + 1], [2, first + 1]], '打斷當格照順序補完')
-  const cancelled = play3(first + 1, (w, f) => { f[1].cb.st = 'dead' }, 144, angles)
-  assert.deepEqual(cancelled.shown.map(([i]) => i), [0, 2], '等候中死亡的目標取消')
-  const { hits, shown } = play3(-1); assert.equal(hits.length, 3); assert.ok(hits.every((h) => h[1] === hits[0][1]), '傷害同一刻結算')
+  assert.deepEqual(play3(first + 1, null, 144, angles).shown, [[0, first], [1, first], [2, first + 1]], '已掃過的當格結算，打斷當格照順序補完')
+  const cancelled = play3(first + 1, (w, f) => { f[2].cb.st = 'dead' }, 144, angles)
+  assert.deepEqual(cancelled.hits, cancelled.shown); assert.deepEqual(cancelled.shown.map(([i]) => i), [0, 1], '等候中死亡的目標取消')
+  const { hits, shown } = play3(-1); assert.equal(hits.length, 3); assert.deepEqual(hits, shown, '同一目標扣血與回饋同步')
   assert.deepEqual(shown.map((q) => q[0]), [2, 1, 0], '先右、再左前、最後左後'); const [a, b, c] = shown.map((q) => q[1]); assert.ok(a >= 21 && a <= 22 && b >= 23 && b <= 25 && c >= 27 && c <= 30, `第 ${a}、${b}、${c} 格`)
-  const cut = play3(24).shown; assert.equal(cut.length, 3, '打斷也要補齊'); assert.ok(cut.every((q) => q[1] <= 24)); assert.equal(play3(12).hits.length, 0)
+  const partial = play3(24); assert.deepEqual(partial.hits,partial.shown); const cut = partial.shown; assert.equal(cut.length, 3, '打斷也要補齊'); assert.ok(cut.every((q) => q[1] <= 24)); assert.equal(play3(12).hits.length, 0)
   const only = (r) => r.shown.map((q) => q[0]).join(''); assert.equal(only(play3(23, (w, f) => (f[0].cb.st = 'dead'))), '21', '後來死了就不播'); assert.equal(only(play3(23, (w, f) => f.splice(0, 1, at(170)))), '21', '換成另一隻就不播')
   assert.equal(only(play3(23, (w) => (w.host.root = () => null))).length, 1, '換角色就全部取消'); assert.equal(only(play3(23, (w) => w.C.fx.dispose())).length, 1, '特效收掉也取消')
   { const w = world('gs', { enemies: () => foe, hit: (m, d, S, h, later) => { m.cb.st = 'dead'; later(() => n++) } }), foe = [at(-60)]; let n = 0; w.C.cast('gsSweep'); run(w, 1); assert.equal(n, 1, '這一擊打死的，火花照播') }
@@ -795,7 +795,7 @@ test('連鎖閃電只沿命中名單逐跳，中斷無出手，過代即停',()=
   }
 })
 
-test('連鎖的結算同格，四段亮邊相隔三格',()=>{
+test('連鎖每跳扣血與亮邊同格，四跳相隔三格',()=>{
   const w=world('st'),hit=[],light=[]
   const mobs=Array.from({length:4},(_,i)=>({...w.foe,Y:2+i*5}))
   w.host.enemies=()=>mobs
@@ -804,7 +804,7 @@ test('連鎖的結算同格，四段亮邊相隔三格',()=>{
   w.CB.target=mobs[0]
   assert.ok(w.C.cast('chainBolt'))
   for(frame=1;frame<=50;frame++)run(w,1/60)
-  assert.deepEqual(hit,[26,26,26,26])
+  assert.deepEqual(hit,[26,29,32,35])
   assert.deepEqual(light,[26,29,32,35])
 })
 
