@@ -86,7 +86,7 @@ export function setWeapon(e, w) {
 /* ---------- 樣式 ---------- */
 export function loadStyle() {
   if (document.getElementById('rcSocialCss')) return
-  document.head.append(h('link', { id: 'rcSocialCss', rel: 'stylesheet', href: new URL(assetPath('./social.css?v=235d82a764'), import.meta.url).href }))
+  document.head.append(h('link', { id: 'rcSocialCss', rel: 'stylesheet', href: new URL(assetPath('./social.css?v=902991bb86'), import.meta.url).href }))
 }
 
 /* ---------- 視窗 ----------

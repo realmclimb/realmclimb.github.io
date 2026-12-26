@@ -1,5 +1,5 @@
 import { touchControls } from './input.mjs'
-import { NONE, attr, createWindow, face, flag, h, hide, num, setFace, setWeapon, sync, tabs, text, weapon, weaponName } from './social_kit.mjs'
+import { NONE, attr, createWindow, cssVar, face, flag, h, hide, num, setFace, setWeapon, sync, tabs, text, weapon, weaponName } from './social_kit.mjs'
 
 // 好友視窗（12-26 製作人點頭的示範版）：左清單、右私訊。資料全部來自 window.RC_FRIEND（mp/friends.mjs），這裡只負責畫面。
 // 沒登入或資料庫還沒裝時 enabled 是 false：不開視窗、不跳提示、不留按鈕。
@@ -244,6 +244,8 @@ export function mountFriends({ toast = () => {}, onModal = () => {}, keyLabel = 
     whisper.rcId = id; whisper.rcGo = go
     setFace(cardPic, lookCode); text(cardB, name); text(cardP, body)
     const k = keyLabel(); text(cardS, touch || !k || k === NONE ? '' : '按 ' + k + ' 打開')
+    const mm = document.querySelector('#mm:not(.big)')?.getBoundingClientRect()
+    cssVar(whisper, '--right', mm?.width && mm.left > innerWidth / 2 && !touch ? Math.round(innerWidth - mm.left + 12) + 'px' : '16px')
     hide(whisper, false); whisper.style.animation = 'none'; void whisper.offsetWidth; whisper.style.animation = ''
     clearTimeout(cardT); cardT = setTimeout(hideCard, 6000)
   }

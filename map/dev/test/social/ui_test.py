@@ -62,6 +62,8 @@ def party(b, base):
         shot(p, f'組隊_{size}_平常')
         ev("()=>{const m=fake.members;m[1].hp=46;m[2].hp=0;m[2].dead=true;m[2].dist=14;Object.assign(m[3],{dist:68.2,far:true,region:'克雷渡'})}"); p.wait_for_timeout(500)
         check(size + ' 血低、倒地、太遠', ev("[...document.querySelectorAll('.mt small span')].map(e=>e.textContent).join()") == '生命危險,倒地・14 公尺,較遠・69 公尺' and ev("[...document.querySelectorAll('.mt')].map(e=>e.className).join()") == 'mt low,mt down,mt far', ev("rcPartyFrame.innerText"))
+        ev("()=>{fake.members[3].dist=151}"); p.wait_for_timeout(300)
+        check(size + ' 三位數距離放得下', ev("[...document.querySelectorAll('.mt')].every(e=>{const s=e.querySelector('small span').getBoundingClientRect(),w=e.querySelector('.wp').getBoundingClientRect(),r=e.getBoundingClientRect();return s.right<=r.right-3&&(s.left>=w.right||s.right<=w.left||s.top>=w.bottom-3)})")); ev('fake.members[3].dist=68.2')
         p.hover('#rcPartyFrame .mt:nth-child(3)'); p.wait_for_timeout(200)
         check(size + ' 滑過看詳細', '白露' in p.inner_text('#rcPartyTip') and '收不到共享經驗' in p.inner_text('#rcPartyTip'))
         shot(p, f'組隊_{size}_戰鬥')
@@ -197,6 +199,7 @@ def friends(b, base):
         p.keyboard.press('Escape'); check('Esc 關閉', not ev('FRIENDS.isOpen||RC_MODAL||RC_TYPING'))
         ev("fakeF.receive('f3','快來，牠又出現了')"); p.wait_for_timeout(450)
         check('關著時：右下提示加聊天欄紫字', '石墨' in T('#rcWhisper') and '快來' in T('#rcWhisper') and '石墨 悄悄說：快來，牠又出現了' in p.inner_text('#rcChat .log')); shot(p, '好友_收到私訊')
+        check('提示不壓到小地圖和快捷列', ev("(()=>{const a=rcWhisper.getBoundingClientRect(),m=mm.getBoundingClientRect(),s=skBar.getBoundingClientRect();return a.right<=m.left&&a.bottom<=s.top&&a.left>=0})()"))
         n = ev("document.querySelectorAll('#rcChat .pm').length"); ev('fakeF.push()'); p.wait_for_timeout(150); check('同一則不重複提示', ev("document.querySelectorAll('#rcChat .pm').length") == n)
         ev("fakeF.db.f3.at(-1).seen=true"); p.click('#rcWhisper'); p.wait_for_timeout(200); check('點提示打開那段對話', T('#rcFriend .who h3') == '石墨')
         # P、O 互換與快捷鍵

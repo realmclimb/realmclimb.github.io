@@ -2,10 +2,10 @@
 <!-- 只載入正式的介面模組與樣式，資料用替身。由 ui_test.py 開啟，不連任何伺服器。 -->
 <link rel="stylesheet" href="../../game/quest_ui.css"><link rel="stylesheet" href="../../game/theme_parchment.css"><link rel="stylesheet" href="../../game/hud2.css"><link rel="stylesheet" href="../../game/adventure.css">
 <style>html,body{margin:0;height:100%;overflow:hidden}body{background:#5d7f52 center/cover}#c{position:fixed;inset:0;width:100%;height:100%}
-#skBar{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);width:min(520px,60vw);height:112px;border-radius:12px;background:#0f1a28cc}
+:root{--skbar-top:146px}#mm{position:fixed!important;right:18px;bottom:62px;width:238px;height:240px;border-radius:50%;background:#d9c393}#skBar{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);width:min(520px,60vw);height:112px;border-radius:12px;background:#0f1a28cc}
 #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#0f1b26eb;border:1px solid #ffd98a55;border-radius:8px;padding:8px 14px;opacity:0;pointer-events:none;color:#fff;z-index:40}#toast.show{opacity:1}
-body #rcGold{position:fixed;left:18px;padding:3px 14px}#orbShot{position:fixed;left:14px;top:12px;width:136px;height:136px;background:url(../../../ui/orb_frame.png) center/contain}</style>
-<body data-ui="c"><canvas id="c"></canvas><div id="cbHud" class="v2 liquid"></div><div id="orbShot"></div><div id="rcGold"><b>1,280</b></div><div id="skBar"></div><div id="toast"></div>
+body #rcGold{position:fixed;left:18px;padding:3px 14px}#orbShot{position:fixed;left:14px;top:12px;width:136px;height:136px;background:url(../../../ui/orb_frame.png) center/contain}:root{--skbar-top:146px}</style>
+<body data-ui="c"><canvas id="c"></canvas><div id="cbHud" class="v2 liquid"></div><div id="orbShot"></div><div id="rcGold"><b>1,280</b></div><div id="skBar"></div><div id="mm"></div><div id="toast"></div>
 <script type="module">
 import { mountParty } from '../../game/party_ui.mjs'
 import { input, attachInput } from '../../game/input.mjs'

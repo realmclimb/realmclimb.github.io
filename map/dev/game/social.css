@@ -115,7 +115,8 @@ body.rc-grace:not(.rc-touch) #rcPartyFrame { top:max(254px,var(--rc-feed-top,0px
 #rcPartyFrame .tx { flex:1; display:grid; text-shadow:0 1px 2px #000,0 0 4px #000a }
 #rcPartyFrame strong { display:flex; align-items:center; gap:3px; font:700 calc(var(--u)*13.5)/1.25 var(--pm-serif,serif) } #rcPartyFrame strong span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #rcPartyFrame small { display:flex; align-items:center; font:500 calc(var(--u)*11)/1.35 var(--pm-sans,system-ui); color:#d7deea; white-space:nowrap }
-#rcPartyFrame .wp { width:calc(var(--u)*18); height:calc(var(--u)*18) } #rcPartyFrame .cr { width:calc(var(--u)*11); height:calc(var(--u)*11) }
+/* 武器小圖跟名字同一行，下面整行留給「較遠・150 公尺」 */
+#rcPartyFrame .wp { position:absolute; right:calc(var(--u)*6); top:calc(var(--u)*2); width:calc(var(--u)*18); height:calc(var(--u)*18) } #rcPartyFrame strong { padding-right:calc(var(--u)*20) } #rcPartyFrame .cr { width:calc(var(--u)*11); height:calc(var(--u)*11) }
 #rcPartyFrame .ar { flex:none; width:0; height:0; border:calc(var(--u)*4) solid transparent; border-bottom:calc(var(--u)*7) solid currentColor; border-top:0; margin-right:4px; transform:rotate(var(--r,0rad)); transition:transform .13s linear }
 #rcPartyFrame .mt.low { animation:rcLow 1s ease-in-out infinite }
 @keyframes rcLow { 50% { box-shadow:inset 0 0 0 2px #ff5b4a,0 0 16px #ff3a2a99 } }
@@ -190,7 +191,8 @@ body.rc-soc :is(#rcPartyFrame,#rcPartyTip,.rc-tut) { display:none !important }
 #rcFriend .sure .ac { display:grid; grid-template-columns:1fr 1fr; gap:8px } #rcFriend .sure .go { color:#fff; background:linear-gradient(#d9584c,#9c2522); box-shadow:inset 0 1px 0 #fff5 }
 
 /* 收到私訊：右下角提示、聊天欄紫字 */
-#rcWhisper { position:fixed; right:16px; bottom:104px; z-index:13; display:grid; grid-template-columns:52px minmax(0,1fr); gap:12px; align-items:center; width:310px; padding:12px 14px; border-radius:14px; color:#f6f1e6; background:#0d1522f5; border:1px solid #ffd98a; box-shadow:0 10px 30px #000a; animation:rcWhisperIn .3s ease-out }
+/* 右下角是小地圖：停在它左邊、快捷列上方（--right 由 friends_ui 量） */
+#rcWhisper { position:fixed; right:var(--right,16px); bottom:calc(var(--skbar-top,92px) + 12px); z-index:13; display:grid; grid-template-columns:52px minmax(0,1fr); gap:12px; align-items:center; width:310px; padding:12px 14px; border-radius:14px; color:#f6f1e6; background:#0d1522f5; border:1px solid #ffd98a; box-shadow:0 10px 30px #000a; animation:rcWhisperIn .3s ease-out }
 @keyframes rcWhisperIn { from { opacity:0; transform:translateX(24px) } }
 #rcWhisper .ph { --s:46px; box-shadow:none } #rcWhisper b { display:block; font:700 16px/1.4 var(--pm-serif,serif); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #rcWhisper p { margin:0; font-size:14px; line-height:1.45; color:#e3bbff; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden } #rcWhisper small { font-size:12.5px; color:#aeb8c6 }
