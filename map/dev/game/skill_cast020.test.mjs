@@ -1480,7 +1480,15 @@ test('旋刃：兩筆各從刀尖起筆，低中高無筆刷，收招、換檔�
           assert.equal(scene.children.length,2)
           scene.children.forEach(({visible,geometry:g},j)=>{
             assert.ok(visible && g.drawRange.count<=g.index.count)
-            for(const k of [0,1])assert.ok(new T.Vector3().fromBufferAttribute(g.attributes.position,k).distanceTo(blades[j].tip)<1e-6)
+            const vertex=k=>new T.Vector3().fromBufferAttribute(g.attributes.position,k)
+            const mid=k=>vertex(k).lerp(vertex(k+1),.5)
+            const end=g.attributes.position.count-2
+            assert.ok(mid(0).distanceTo(blades[j].tip)<1e-6)
+            assert.ok(vertex(0).distanceTo(vertex(1))>.25)
+            assert.ok(vertex(end).distanceTo(vertex(end+1))<.08)
+            const tail=mid(end),head=mid(0)
+            assert.ok(Math.abs(head.x*tail.x+head.z*tail.z)<1e-5)
+            for(let n=2;n<=end;n+=2)assert.ok(mid(n).distanceTo(mid(n-2))<.06)
           })
         }
         if(hz===30)fx.interrupt()
@@ -1529,4 +1537,39 @@ test('破盾倒數讀戰鬥狀態，停格、提早回家、死亡都不留下�
     assert.equal(scene.children[0].visible,false)
   }
   marks.dispose()
+
+test('旋刃：命中停頓保留筆長，折返從當格刀尖重起，不接上反向的舊尾',async()=>{
+  const {withWhirl}=await import('../render/fx_tw_whirl.mjs')
+  const engine={...T,TextureLoader:class {load(){return new T.Texture()}}}
+  const scene=new T.Scene(),center=new T.Vector3(-185,15,124)
+  const old=globalThis.document
+  globalThis.document={}
+  try{
+    const fx=withWhirl({update(){},dispose(){}},engine,scene,{tier:3})
+    const c={id:'twWhirl',t:.14,S:R.NEW.twWhirl,time:{k:1}}
+    fx.cue('start',c)
+    function draw(a,tail,dt=1/60){
+      c.t+=dt
+      const at=b=>new T.Vector3(Math.sin(b),1,Math.cos(b)).add(center)
+      const blades=[a,a+1.6].map(b=>({tip:at(b)}))
+      fx.update(dt,blades,center)
+      if(tail==null)return
+      for(const [i,mesh] of scene.children.entries()){
+        assert.ok(mesh.visible)
+        const p=mesh.geometry.attributes.position
+        const v=j=>new T.Vector3().fromBufferAttribute(p,j)
+        const mid=j=>v(j).lerp(v(j+1),.5)
+        assert.ok(mid(0).distanceTo(blades[i].tip)<.00002)
+        assert.ok(mid(p.count-2).distanceTo(at(tail+i*1.6))<.00002)
+      }
+    }
+    draw(2.5,null,0)
+    for(const a of [3,3.5,4.1,4.6])draw(a,Math.max(2.5,a-Math.PI/2))
+    for(let i=0;i<10;i++)draw(4.6,4.6-Math.PI/2,.001)
+    draw(4.2,4.6)
+    fx.dispose()
+  }finally{
+    if(old===undefined)delete globalThis.document
+    else globalThis.document=old
+  }
 })
