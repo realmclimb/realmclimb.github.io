@@ -349,6 +349,9 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
       tip.setAttribute('role','status')
       tip.style.cssText = 'position:fixed;right:14px;top:clamp(8px,18vh - 82px,70px);box-sizing:border-box;width:min(314px,46vw);padding:10px 14px;color:#fff3d5;background:#251d19eb;border:1px solid #d6af65;border-radius:6px;pointer-events:none;z-index:85;font:15px/1.6 sans-serif'
       tip.append('畫面較吃力，已自動調整部分效果；',document.createElement('br'),'可在選單改用較低畫質')
+      // 右上角是時鐘，提示往左讓開，不蓋住時間。
+      const dial = document.getElementById('rcClock')?.getBoundingClientRect?.()
+      if (dial?.width) tip.style.right = Math.round(innerWidth-dial.left+12)+'px'
       document.body.append(tip)
       setTimeout(()=>tip.remove(),6000)
     }

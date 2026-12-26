@@ -30,7 +30,7 @@ function bootstrap(hostname) {
     createElement: () => ({}),
     head: { append() {} },
   }
-  return runInNewContext(code + ';({aliases:JSON.parse(rcMap.textContent).imports,rcVersioned,rcMusicVersions})', {
+  return runInNewContext(code + ';({aliases:JSON.parse(rcMap.textContent).imports,rcVersioned,rcMusicVersions,rcSkillFiles})', {
     location: { hostname },
     document,
   })
@@ -47,6 +47,22 @@ test('首頁、更新紀錄不保存，網站所有實體路徑均未收到長�
       assert.doesNotMatch(policy(p), /immutable|max-age=[1-9]/, p)
     }
 })
+test('技能音效逐檔核對版本章、Pages 改寫和快取，舊站仍用查詢版', () => {
+  const cf = bootstrap(pages), old = bootstrap(github)
+  assert.ok(Object.keys(cf.rcSkillFiles).length)
+  for (const [key, hash] of Object.entries(cf.rcSkillFiles)) {
+    const file = 'sfx/' + key + '.mp3'
+    const bytes = readFileSync(new URL(file, root))
+    assert.equal(hash, createHash('sha256').update(bytes).digest('hex').slice(0, 10), file)
+    const src = file + '?v=' + hash
+    const path = '/' + cf.rcVersioned(src)
+    assert.equal(old.rcVersioned(src), src)
+    assert.equal(path, '/sfx/rcv-' + hash + '~' + key + '.mp3')
+    assert.ok(rewrite.includes('/sfx/rcv-:hash~* /sfx/:splat 200'), path)
+    assert.match(policy(path), /immutable/)
+  }
+})
+
 test('新站模組維持相同目錄與內容章，舊站沿用查詢版。未蓋章的網址原樣保留', () => {
   const cf = bootstrap(pages),
     old = bootstrap(github)

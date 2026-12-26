@@ -104,6 +104,20 @@ ${c.conds.length ? `<h4>${c.tier ? '升階需要' : '學習條件'}</h4><ul clas
 <div class="act">${c.need && c.tier ? `<p class="lack">${c.need}才能施放</p>` : ''}${A?.kind === 'max' ? `<p class="full">${A.text}</p>` : A ? `<button type="button" class="go" data-learn="${c.id}"${A.kind === 'go' ? '' : ' disabled'}>${A.text}${A.n ? orb(A.orb, '×' + A.n) : ''}</button>${A.why ? `<p class="why">${A.why}</p>` : ''}` : ''}${c.tier && c.live ? `<p class="tip">${c.slot ? '已放在' + c.slot : '按住圖示拖到快捷列，或點「放上快捷列」'}</p>${c.slot ? '' : `<button type="button" class="put" data-put="${c.id}">放上快捷列</button>`}` : ''}</div>`
 }
 
+// 兩張圖集先載好、解好，第一次打開視窗才不會一排黑圈。網址從樣式表讀，版本章只有一份
+let warmed
+export function warmArt(root, load = u => { const i = new Image(); i.src = u; return i.decode().then(() => i) }) {
+  return (warmed ||= Promise.all(['a1', 'a2'].map(async c => {
+    const e = document.createElement('i')
+    e.className = 'art ' + c
+    root.append(e)
+    const u = getComputedStyle(e).backgroundImage.match(/url\("?([^")]+)/)?.[1]
+    e.remove()
+    if (!u) throw Error('樣式還沒到')
+    return load(u)
+  })).catch(() => { warmed = null; return null }))
+}
+
 /* host（呼叫端要給的）：
    state() 見 card()，另外可帶 extra：獨特頁籤的招式卡片、bar：{ now 現在設定哪一套, to 另一套 }
    learn(id) 學會或升一階｜drag(事件, id) 開始拖到快捷列｜put(id) 放上快捷列｜close() 關閉｜swapBar() 換設定另一套快捷列 */
