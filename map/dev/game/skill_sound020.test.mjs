@@ -83,3 +83,23 @@ test('畫面時間未更新時，遊戲已推進的三箭仍分三聲',()=>{
   }
   assert.deepEqual(keys,['bow/shot','bow/shot','bow/shot'])
 })
+
+test('演出接點只取同人同次同段，取消、晚到或重送不補播',t=>{
+  let now=1000
+  t.mock.method(Date,'now',()=>now)
+  const p={id:'a',X:0,Y:0},r={peer:'a',x:0,y:0},log=[]
+  const m=skillMix(k=>log.push(k))
+  const rows=[[1,4,now,'bow/shot',.58,1],[2,4,now,'beastHit',.55,1]]
+  const beats={1:'arrow1',2:'hit1'}
+  m.read(p,rows,false,0,now,beats)
+  now+=400
+  m.pump([p],p,now)
+  m.sync(r,4,'arrow0',p);m.sync({...r,peer:'b'},4,'arrow1',p);m.sync(r,3,'arrow1',p)
+  assert.deepEqual(log,[])
+  m.sync(r,4,'arrow1',p)
+  m.read(p,rows,false,0,now,beats)
+  m.sync(r,4,'arrow1',p)
+  m.read(p,[[3,4,now,null,0,1]],false,0,now)
+  m.sync(r,4,'hit1',p)
+  assert.deepEqual(log,['bow/shot'])
+})

@@ -27,8 +27,8 @@ export const events = {
 }
 export function skillAudio(play,send){
   let firstChain
-  const emit=(key,vol,rate,cast)=>{
-    send?.(cast,key,vol,rate)
+  const emit=(key,vol,rate,cast,beat)=>{
+    send?.(cast,key,vol,rate,beat)
     play(key,vol,rate)
     return true
   }
@@ -39,11 +39,17 @@ export function skillAudio(play,send){
     if(name==='cancel'){send?.(c.cast,null);return true}
     if(name==='chain')firstChain=c.cast
     if(name==='contact'&&id==='chainBolt'&&firstChain===c.cast){firstChain=null;return true}
+    // 段號跟著實際離弦、刀光、盾牌閃光與雷擊。取消仍按施放號清理。
+    let beat
+    if(id==='bowTriple')beat=name==='shot'?'arrow'+d.hit.i:'hit'+i
+    if(id==='twFlurry')beat='slash'+(name==='swing'?d:c.i)
+    if(id==='gsGuard')beat=name==='block'?'block'+c.blocks:name==='cast'?'raise':'counter'
+    if(id==='chainBolt')beat=name==='chain'?'bolt':name==='miss'?'miss':'jump'+c.jump
     if(name==='impact'){
       const [res,crit,strong]=d
-      if(res==='armor')return emit('block/weapon',.55,1,c.cast)
+      if(res==='armor')return emit('block/weapon',.55,1,c.cast,beat)
       const soft=id==='bowRain'||id==='twFlurry'||id==='bowTriple'
-      return emit('beastHit',soft?.55:res==='kill'?1.05:strong||crit?1:.9,res==='kill'?.9:crit?1.08:1.04,c.cast)
+      return emit('beastHit',soft?.55:res==='kill'?1.05:strong||crit?1:.9,res==='kill'?.9:crit?1.08:1.04,c.cast,beat)
     }
     const value=events[id]?.[name]
     const key=Array.isArray(value)?value[i]:value
@@ -55,7 +61,7 @@ export function skillAudio(play,send){
       last[slot].mask|=1<<i
     }
     const soft=id==='twFlurry'&&i<5 || id==='bowTriple' || id==='bowRain'&&name==='land'
-    return emit(key,name==='contact'?.66:name==='block'?.52:soft?.58:.82,1,c.cast??c.hit?.cast)
+    return emit(key,name==='contact'?.66:name==='block'?.52:soft?.58:.82,1,c.cast??c.hit?.cast,beat)
   }
 }
 
@@ -82,7 +88,7 @@ export function skillMix(recording,frame=()=>globalThis.document?.timeline?.curr
     peer.offset=peer.skew < -50 || peer.skew > 180 ? peer.skew-50 : 0
   }
   // 只收實際派發的聲音，不從可補播的動畫推算。獨立序號與快照首包水位。
-  function read(peer,rows,first,dist,now){
+  function read(peer,rows,first,dist,now,beats){
     if(!Array.isArray(rows))return
     for(const row of rows.slice(-16)){
       if(!Array.isArray(row)||row.length!==6)continue
@@ -99,19 +105,29 @@ export function skillMix(recording,frame=()=>globalThis.document?.timeline?.curr
       // 房間會合併同一批更新，保留段間距。過期或時鐘異常時寧可略過。
       const age=now-at-(peer.offset||0)
       if(age>350||age< -100||pending.length>=96)continue
-      pending.push({peer,cast,key,vol,rate,due:now-age+220})
+      const beat=beats?.[seq]
+      pending.push({peer,cast,key,vol,rate,due:now-age+220,beat:typeof beat==='string'?beat:null})
+    }
+  }
+  function sync(r,cast,beat,P){
+    for(let i=0;i<pending.length;){
+      const q=pending[i]
+      if(q.peer.id!==r.peer||q.cast!==cast||q.beat!==beat){i++;continue}
+      pending.splice(i,1)
+      const d=Math.hypot(r.x-P.X,r.y-P.Y)
+      if(d<range&&Date.now()-q.due<600)play(q.key,q.vol*Math.pow(1-d/range,1.6),q.rate)
     }
   }
   function pump(players,P,now){
     for(let i=0;i<pending.length;){
       const q=pending[i],d=Math.hypot(q.peer.X-P.X,q.peer.Y-P.Y)
-      if(!players.includes(q.peer)||!(d<range)||now-q.due>130){pending.splice(i,1);continue}
-      if(now<q.due){i++;continue}
+      if(!players.includes(q.peer)||!(d<range)||now-q.due>(q.beat?600:130)){pending.splice(i,1);continue}
+      if(q.beat||now<q.due){i++;continue}
       pending.splice(i,1)
       play(q.key,q.vol*Math.pow(1-d/range,1.6),q.rate)
     }
     // 同一張畫面可能跨過數次遊戲更新，不能用停住的動畫時鐘合併下一格的箭。
     played.clear()
   }
-  return {play,read,pump,clock,clear(){pending.length=0}}
+  return {play,read,pump,clock,sync,clear(){pending.length=0}}
 }

@@ -69,7 +69,7 @@ export function archery(host){
   return {get fx(){return fx},prepare,drain,pose,hide,dispose,get live(){return tails.length>0||fx.mesh.visible||arrows.some(a=>a.visible)}}
 }
 
-export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
+export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old,sound){
   const {T}=host,S=NEW[id],time=timing(id,{atkSpeed:1/k}),origin=[r.x,r.y,Math.PI-r.f]
   const rig=old?.rig||archery(host)
   old?.dispose(!!old.rig)
@@ -77,7 +77,12 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
   const act=r.mix.clipAction(clip)
   let stopAt=0,elapsed=-1,pose,cut=false,begun=false,rows,mark,readOnce=false,held=S.hold?.max||0
   const expiry=S.cast*k+(S.hold?.max||0)+(S.delay||0)+(S.n-1)*time.gap+(S.shape.range||0)/(S.shape.speed||1)+2.5
-  const shot=layers.remoteBow(rig.fx,{id,serial,k,origin,pose:()=>pose,held})
+  let lastRelease=-Infinity
+  const fx=id==='bowTriple'&&sound?{...rig.fx,
+    hit(n,p,info){rig.fx.hit(n,p,info);sound('hit'+info.shot)},
+    shot(n,q,pos){rig.fx.shot(n,q,pos);lastRelease=elapsed;sound('arrow'+q.hit.i)}
+  }:rig.fx
+  const shot=layers.remoteBow(fx,{id,serial,k,origin,pose:()=>pose,held})
   const near=m=>m?.g&&Math.hypot(m.X-r.x,m.Y-r.y)<(S.shape.range||S.shape.dist)+8
   return {
     rig,id,serial,fx:rig,posing:false,released:false,
@@ -120,6 +125,19 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
         stopAt=shot.fired;shot.limit(stopAt)
       }
       if(elapsed<0)return true
+      // 旁聽頁卡格後不可一次追播三箭，否則 60 ms 的同音間隔會吞掉下一箭。
+      // 只移動旁聽端弓姿勢和離弦的共同時鐘，施放端與傷害照舊。
+      if(id==='bowTriple'&&sound&&shot.fired<(stopAt||S.n)&&elapsed<time.cast){
+        const next=time.at+shot.fired*time.gap
+        if(elapsed>=next){
+          if(elapsed-lastRelease<.06)elapsed=next-1e-5
+          else if(elapsed-next>Math.max(0,time.gap-.065)){
+            const excess=elapsed-next
+            at+=excess*1000
+            elapsed=next
+          }
+        }
+      }
       if(!begun){
         begun=this.posing=true;r.cur?.fadeOut(.05)
         act.reset().setLoop(T.LoopOnce,1).fadeIn(.05).play();act.timeScale=0;r.cur=act

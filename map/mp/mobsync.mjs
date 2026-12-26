@@ -362,23 +362,24 @@ export function createMobSync(room, world) {
     return true
   }
   // 音效另用可忽略欄位，絕不擠掉 e72 的命中與取消。只傳最近的短事件。
-  const sounds=[],sentFrame=new Set()
+  const sounds=[],beats={},sentFrame=new Set()
   let soundSeq=0
-  function sound(cast,key,vol=0,rate=1){
+  function sound(cast,key,vol=0,rate=1,beat){
     if(!connected||!room.connected()||!players.some(a=>a.remote&&Math.hypot(P.X-a.X,P.Y-a.Y)<80))return
     if(key&&sentFrame.has(key))return
     if(key)sentFrame.add(key)
     const now=Date.now()
-    while(sounds.length&&(sounds.length>=16||now-sounds[0][2]>350))sounds.shift()
+    while(sounds.length&&(sounds.length>=16||now-sounds[0][2]>350))delete beats[sounds.shift()[0]]
     sounds.push([++soundSeq,cast,now,key,vol,rate])
-    room.presence({sound20:sounds.slice()})
+    if(beat)beats[soundSeq]=beat
+    room.presence({sound20:sounds.slice(),soundBeat20:{...beats}})
   }
   function readSounds(mix,a,pr){
     const now=Date.now()
     if(mix&&Number.isSafeInteger(pr.soundClock20))mix.clock(a,pr.soundClock20,now)
     if(a.id!==me&&pr.sound20!==a.soundRows){
       a.soundRows=pr.sound20
-      if(mix)mix.read(a,pr.sound20,!a.soundReady,Math.hypot(pr.s[0]-P.X,pr.s[1]-P.Y),now)
+      if(mix)mix.read(a,pr.sound20,!a.soundReady,Math.hypot(pr.s[0]-P.X,pr.s[1]-P.Y),now,pr.soundBeat20)
     }
     a.soundReady=true
   }

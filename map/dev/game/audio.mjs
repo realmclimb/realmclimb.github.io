@@ -962,8 +962,13 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     prepare(...events) {
       if (!ready || !effectsOn() || !ctx()) return
       for (const ev of events) {
-        const file = cues[ev]?.file
-        if (file) buf(file).catch(() => {})
+        const cue = cues[ev], e = cue || resolve(ev)
+        if (!e) continue
+        for (const part of [...(cue?.pick || [e]), ...(e.layers || [])]) {
+          const g = typeof part === 'string' ? part : part.g
+          const file = part.file || idx.sprites[idx.sounds[g]?.sp]?.file
+          if (file) buf(file).catch(() => {})
+        }
       }
     },
     play,
