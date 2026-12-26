@@ -86,6 +86,7 @@ try:
             ev('draw(true)'); p.click('#ccUI .tools button >> text=比較'); p.wait_for_function('()=>!ccPair.hidden', timeout=120000); p.wait_for_timeout(500); shot('比較')
             ck('比較兩張不同', ev("(()=>{const i=ccPair.querySelectorAll('img');return i[0].src.length>5000&&i[0].src!==i[1].src})()")); p.keyboard.press('Escape'); ev('idle()'); ck('比較完角色是現在的樣子', ev("C.S.hairG===1&&ccPair.hidden"))
             ev("go(3,'nose:ear')"); r = p.locator('#ccPage input[type=range]').first; r.focus(); [p.keyboard.press('ArrowRight') for _ in range(5)]; ev('idle()'); ck('鍵盤調滑桿，靠近中間不會卡住', ev('D.S.ear') == 5 and ev('C.S.earSize') > 1, ev('D.S.ear'))
+            p.wait_for_timeout(4000); ck('看耳朵時轉到側面', abs(ev('D.view.yaw') - 1.02) < .02, ev('D.view.yaw')); shot('耳朵')
             y = ev('__dbg.cam.yaw'); p.mouse.move(300, 400); p.mouse.down(); p.mouse.move(420, 400, steps=4); p.mouse.up(); p.wait_for_timeout(1500); ck('拖曳轉動', abs(ev('__dbg.cam.yaw') - y) > .3, [y, ev('__dbg.cam.yaw')])
             ev('go(0)'); p.wait_for_timeout(2500); d = ev('__dbg.cam.dist'); p.mouse.wheel(0, -900); p.wait_for_timeout(600); [p.mouse.wheel(0, -120) for _ in range(6)]; p.wait_for_timeout(1500); ck('滾輪拉近', ev('__dbg.cam.dist') < d - 1, [d, ev('__dbg.cam.dist')])
             # 站定後鏡頭不能跟著呼吸抖
@@ -109,9 +110,9 @@ try:
             bot = subprocess.Popen(['node', str(MP / 'bot.mjs'), f'ws://127.0.0.1:{PORT}/room/realmclimb-08', '分身', ev('localStorage.rc_look')], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
             x, y = ev('[__dbg.P.X,__dbg.P.Y]'); 
             p.wait_for_function('()=>Number.isInteger(window.__mobSync?.version)', timeout=120000)
-            bot.stdin.write(json.dumps({'mv': ev('__mobSync.version'), 'lv': 3, 's': [x + 1.6, y, 1, 0, 'Idle', 0, 1, 0, 0]}) + '\n'); bot.stdin.flush()
+            bot.stdin.write(json.dumps({'mv': ev('__mobSync.version'), 'lv': 3, 's': [x + 1.6, y, ev('__dbg.P.y'), 0, 'Idle', 0, 1, 0, 0]}) + '\n'); bot.stdin.flush()
             p.wait_for_function('()=>[...RCMP.remotes.values()].some(r=>r.cc)', timeout=120000); l = ev('[...RCMP.remotes.values()][0].cc.look'); ck('別人身上的欄位一樣', all(l.get(k2) == v for k2, v in k.items()), {a: [l.get(a), v] for a, v in k.items() if l.get(a) != v})
-            ev("()=>{const d=__dbg,P=d.P,r=[...RCMP.remotes.values()][0];P.head=Math.PI;r.root&&(r.root.rotation.y=0);d.shot={p:[P.X+.8,P.Y-3.4,P.y+1.45],t:[P.X+.8,P.Y,P.y+1.05],fov:30}}"); shot('自己和別人眼中')
+            ev("()=>{const d=__dbg,P=d.P,r=[...RCMP.remotes.values()][0];P.head=Math.PI;r.root&&(r.root.rotation.y=0);d.shot={p:[P.X+.8,P.Y-3.4,P.y+1.45],t:[P.X+.8,P.Y,P.y+1.05],fov:30}}"); p.wait_for_timeout(9000); print('分身', ev('(()=>{const r=[...RCMP.remotes.values()][0];return [r.x,r.y,r.root.visible,r.root.position.toArray(),__dbg.hero.position.toArray()]})()')); shot('自己和別人眼中')
         ck('沒有程式錯誤', not errs, errs[:4]); b.close()
 finally:
     if bot: bot.kill()
