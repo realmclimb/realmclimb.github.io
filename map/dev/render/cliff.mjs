@@ -485,6 +485,12 @@ export function valleyPlan({gridH}) {
       (Math.abs(s.x-858.46)<.02&&Math.abs(s.y-1004.36)<.02)
     if(buried.some(([x,y])=>Math.abs(s.x-x)<.02&&Math.abs(s.y-y)<.02))slots.splice(i,1)
   }
+  // 12-26 製作人：界門兩側到岩壁之間沒封，走過去會看到地圖切平的邊。用同一種岩塊把門框兩邊接到谷壁；碰撞在 index.html 的 SOLID.GW。排在最後，不動前面的亂數
+  let n=0
+  for(const side of [-1,1])for(let row=0;row<4;row++)for(let k=0;k<4;k++,n++){
+    slots.push({side:0,row:11,x:925+side*([33.5,43,52.5,62][k]+(row%2?-1.5:1.5)),y:1090.5-[0,.8,2.6,5][k]+row+(n*7%5-2)*.25,
+      z:14.2+row*10.4+(n*3%4-1.5)*.4,yaw:-side*[.04,.12,.3,.5][k],w:14.8+n%3*.6,h:15.6+n%4*.5,depth:5.2+n%3*.4,lean:.07,turn:0,mirror:n%2===0,tint:n*37%10/10-.5})
+  }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }

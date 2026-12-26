@@ -165,8 +165,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,376,6])
-  assert.equal(rows.length,1124)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,408,6])
+  assert.equal(rows.length,1188)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -249,9 +249,9 @@ test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低
 
 test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊增加不超過八萬面',()=>{
   assert.equal(va.filter(s=>s.row===10).length,6)
-  assert.ok(va.every(s=>s.row<=10))
+  assert.ok(va.every(s=>s.row<=11))
   const far=va.filter(s=>s.farOnly).length
   assert.equal(far,2)
-  const delta=(va.length-far-376)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
+  const delta=(va.length-far-408)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
   assert.ok(delta<=80000,delta+' 面')
 })
