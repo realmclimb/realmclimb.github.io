@@ -78,7 +78,7 @@ const FEEL = { calm: () => ({}), smile: (s) => ({ mouth: s.mouth === 3 ? 7 : 3, 
 // 各部位的鏡頭：看的範圍（全身、頭、頭到胸口）、轉多少、俯角。距離不寫死，由 frame() 依身高、頭的大小、髮型算
 const SHOT = { full: ['body', .22, .05], face: ['head', .16, .03], eyes: ['head', .08, .02], mouth: ['head', .2, .02], ear: ['head', 1.02, .04], hair: ['head', .5, .1], skin: ['bust', .2, .04] }
 export const FOV = 27
-const TAN = Math.tan(FOV * Math.PI / 360), MARGIN = { top: .08, bottom: .15, side: .07 }   // 下面多留：工具列在那裡
+const TAN = Math.tan(FOV * Math.PI / 360), MARGIN = { top: .095, bottom: .15, side: .07 }   // 下面多留：工具列在那裡
 
 /* 剛好裝得下的鏡頭：dots＝[離身體中軸多遠, 離地多高]，水平用中軸半徑，所以轉到哪一面都不會切到，轉的時候距離也不會變。
    aspect＝角色這一側的寬高比。回傳 {d, y}：距離、鏡頭看的高度 */
