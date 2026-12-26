@@ -23,7 +23,7 @@ const hook = registerHooks({
     if (url !== loader) return result
     const source = result.source.toString(), anchor = 'tryMove,walkSlide,jam,heroFloor,'
     if (source.split(anchor).length !== 2) throw Error('請核對離線地圖的匯出位置')
-    const extra = 'rollTravel,tryMoveSwept,gravity(dt){let stTxt="",v=0;const rca=()=>{},splash=()=>{},wadeFx=()=>{};\n' + body + '\n},'
+    const extra = 'rollTravel,tryMoveSwept,gravity(dt){let stTxt="",v=0,l=0;const rca=()=>{},splash=()=>{},wadeFx=()=>{};\n' + body + '\n},'
     result.source = source.replace(anchor, () => anchor + '${' + JSON.stringify(extra) + '}')
     return result
   }

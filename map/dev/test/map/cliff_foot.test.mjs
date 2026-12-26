@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {wallPlan,valleyPlan,talusPlan,contour,cliffFoot} from '../../render/cliff.mjs'
+import {ropeFold,wallPlan,valleyPlan,talusPlan,contour,cliffFoot} from '../../render/cliff.mjs'
 
 const file=(s,b=false)=>readFileSync(new URL('../../../'+s,import.meta.url),b?undefined:'utf8')
 const read=(s,b)=>file('m/'+s,b)
@@ -57,7 +57,7 @@ function project(s,p,after){
     const m=t+1.25*sin(q*.206+t*.115)+.65*sin(q*.411-t*.223)+.42*cos(q*.62)
     const [g,b,top]=profile(l,m)
     const fold=(2.3*(.5+.5*sin(l*.113+sin(m*.055+l*.021)*1.4))+3.1*(.5+.5*sin(l*.047+1.7+m*.018)))*ss(20,36,m)
-    x=l+600;y=g+2.6+(-3.65+.19*sin(l*.49-m*.28)+.21*cos(l*.32+m*.42))*ss(0,.8,b)-fold-D;z=min(m,top)
+    x=l+600;y=g+2.6+(-3.65+.19*sin(l*.49-m*.28)+.21*cos(l*.32+m*.42))*ss(0,.8,b)-ropeFold(fold,l+600,m)-D;z=min(m,top)
   }else{
     const out=D*u-H*v
     x=s.x+c*X+d*out;y=s.y+d*X-c*out;z=s.z+H*u+D*v
@@ -123,7 +123,7 @@ for(const [i,s] of all.entries()){
 const top=rows.filter(r=>!r.lod).sort((a,b)=>b.b.peak-a.b.peak)
 
 // 谷西步道中心與左右 2.6 m。沿路每 25 cm 取一條橫線。
-const trail=[[876,1009.5],[842,984],[836,975],[831,967],[820,958]],walk=[]
+const trail=[[876,1009.5],[848,988.5],[840,979.5],[832,969.5],[822,962.5],[810,959.5],[785,954.8]],walk=[]
 for(let i=1;i<trail.length;i++){
   const [x,y]=trail[i-1],dx=trail[i][0]-x,dy=trail[i][1]-y,l=hypot(dx,dy),n=Math.ceil(l/.25)
   for(let j=0;j<=n;j++)for(let k=-10;k<=10;k++){
@@ -165,8 +165,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,408,6])
-  assert.equal(rows.length,1188)
+  assert.deepEqual([cw.length,va.length,pillars.length],[188,410,6])
+  assert.equal(rows.length,1208)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -249,9 +249,9 @@ test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低
 
 test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊增加不超過八萬面',()=>{
   assert.equal(va.filter(s=>s.row===10).length,6)
-  assert.ok(va.every(s=>s.row<=11))
+  assert.ok(va.every(s=>s.row<=12))
   const far=va.filter(s=>s.farOnly).length
-  assert.equal(far,2)
+  assert.equal(far,0)
   const delta=(va.length-far-408)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
   assert.ok(delta<=80000,delta+' 面')
 })

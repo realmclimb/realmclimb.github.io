@@ -21,7 +21,7 @@ export function walk(w, [x0, y0, h0, x1, y1], { near = .6, slack = 2.2, each } =
 export const STEP = 4
 export function resample(L, step = STEP) { const o = []; let need = 0; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let t = need; for (; t < l; t += step) o.push([a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]); need = t - l } const e = L[L.length - 1]; if (o.length && Math.hypot(e[0] - o[o.length - 1][0], e[1] - o[o.length - 1][1]) > .8) o.push([e[0], e[1]]); return o }
 // 界門谷西側鋪開的山徑（cliff.mjs 岩塊讓開兩側 2.6 公尺的那條）
-export const VALLEY = [[868.6, 1004], [842, 984], [836, 975], [831, 967], [820, 958]]
+export const VALLEY = [[868.6, 1004], [848, 988.5], [840, 979.5], [832, 969.5], [822, 962.5], [810, 959.5], [785, 954.8]]
 // 民居門廊：模型內座標，[門前要站的位置, 街上的起點距離]
 export const DOORS = { A21A: [[0, 1.9, 3.2]], A21B: [[0, 3.3, 2.4]], A21C: [[.1, 2.8, 2]], A16: [[0, 1.9, 3.5]], A14: [[1, 2.9, 2]], A07: [[0, 4.8, 2.4]] }
 export const ANGLES = [['正面', 0], ['左斜', .6], ['右斜', -.6]]

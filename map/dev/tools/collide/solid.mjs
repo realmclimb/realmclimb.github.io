@@ -154,7 +154,8 @@ async function cliffs(w, mesh) {
       const ground = -300 - (f[0] * 256 + f[1]) * (255 / 512)
       let inset = mix(2.6, -1.05 + .19 * Math.sin(qx * .49 - qy * .28) + .21 * Math.cos(qx * .32 + qy * .42), ss(0, .8, f[2]))
       const rise = ss(20, 36, qy), wa = qx * .113 + Math.sin(qy * .055 + qx * .021) * 1.4, wb = qx * .047 + 1.7 + qy * .018
-      inset -= (2.3 * (.5 + .5 * Math.sin(wa)) + 3.1 * (.5 + .5 * Math.sin(wb))) * rise
+      const fold = (2.3 * (.5 + .5 * Math.sin(wa)) + 3.1 * (.5 + .5 * Math.sin(wb))) * rise
+      inset -= w.lib.ropeFold ? w.lib.ropeFold(fold, qx + 600, qy) : fold
       p.z += ground - inset - (550 - s.y)
       foot(s, p, M, lx, ly)
     })
