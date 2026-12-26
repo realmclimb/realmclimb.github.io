@@ -147,3 +147,19 @@ test('獨特不分組、不顯示取得方式，五種武器看同一招', async
     assert.doesNotMatch(root.innerHTML,/全服唯一|任務|稀有|基礎|等級|data-learn|data-sub/)
   }
 })
+
+test('技能圖集先載好：兩張都從樣式表讀網址，載不到下次可再試', async () => {
+  const { warmArt } = await import('./skill_window.mjs')
+  const kept = [globalThis.document, globalThis.getComputedStyle], got = [], left = []
+  globalThis.document = { createElement: () => ({ remove() { left.pop() } }) }
+  const root = { append: e => left.push(e) }
+  try {
+    globalThis.getComputedStyle = () => ({ backgroundImage: 'none' })
+    assert.equal(await warmArt(root, async u => got.push(u)), null)
+    left.length = 0
+    globalThis.getComputedStyle = e => ({ backgroundImage: `url("/ui/${e.className.slice(-2)}.png?v=1")` })
+    await warmArt(root, async u => got.push(u))
+    assert.deepEqual(got, ['/ui/a1.png?v=1', '/ui/a2.png?v=1'])
+    assert.equal(left.length, 0)
+  } finally { [globalThis.document, globalThis.getComputedStyle] = kept }
+})
