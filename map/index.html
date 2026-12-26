@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="6f10b10df557">
-<meta name="rc-published" content="1798297335246">
+<meta name="rc-build" content="76c16c4575dd">
+<meta name="rc-published" content="1798299081095">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -9576,11 +9576,12 @@ function walkSlide(dx,dy,dt){
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
 // 惠斯崖瀑布旁的崖壁凹凸，掉下來偶爾會夾在岩架或石縫裡。在這片崖壁中段推了 2.5 秒還離不開半公尺，就回到掉下去之前站的地方
-const CLIFFJAM={t:0,X:0,Y:0,safe:[550,914]}
+// 只送真的從崖頂掉下來的：到過崖下空地或潭裡就不算，不會在瀑布腳推牆被送上崖頂
+const CLIFFJAM={t:0,X:0,Y:0,top:false,safe:[550,914]}
 function cliffJam(dt,push){const c=CLIFFJAM,zone=P.X>536&&P.X<608&&P.Y>884&&P.Y<910&&P.y>8&&(P.y<66||P.Y<905&&P.y<68)
- if(!zone||P.swim||P.climb){c.t=0;if(!zone&&P.onG&&!P.swim&&!P.climb&&!CB.dead&&P.X>500&&P.X<640&&P.Y>906&&P.y>66)c.safe=[P.X,P.Y];return}
+ if(!zone||P.swim||P.climb){c.t=0;if(!zone&&P.onG&&!P.swim&&!P.climb&&!CB.dead&&P.X>500&&P.X<640&&P.Y>906&&P.y>66)c.safe=[P.X,P.Y];if(P.y>66)c.top=true;else if(!zone&&(P.onG||P.swim))c.top=false;return}
  if(Math.hypot(P.X-c.X,P.Y-c.Y)>1.2){c.X=P.X;c.Y=P.Y;c.t=0;return}
- if(push&&(c.t+=dt)>2.5){c.t=0;teleport(...c.safe)}}
+ if(push&&c.top&&(c.t+=dt)>2.5){c.t=0;teleport(...c.safe)}}
 // 瀑布那段水是直直落下的，不能游：走進去就跟崖邊一樣掉下去（12-26 製作人）
 const inFall=(X,Y)=>{if(X<535||X>600||Y<868||Y>915)return false;const s=waterAt(X,Y);if(s<-1e8)return false;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const t=waterAt(X+a,Y+b);if(t>-1e8&&Math.abs(t-s)>.9)return true}return false}
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12||inFall(X,Y)?-1e9:s}
@@ -9589,21 +9590,25 @@ function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12||inFall(X,Y)?-1e9:s
 const FALLRIDE={on:false,v:0,side:0}
 function fallRide(dt){
  const F=FALLRIDE,a=RIV[0].P[2],b=RIV[0].P[3],pool=waterAt(569,875);
+ const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,dx0=P.X-a[0],dy0=P.Y-a[1],along=dx0*u+dy0*v,side=dy0*u-dx0*v
  if(!F.on){
   // 潭邊那一小段水簾只剩幾公尺高、岸石又露出水面，站在那裡不算進瀑布
-  if(P.climb||CB.dead||!inFall(P.X,P.Y)||P.y<pool+6||waterAt(P.X,P.Y)<pool+6||P.y>waterAt(P.X,P.Y)+1.2&&P.y<a[2])return false;
+  // 崖腰（離潭 12 公尺以上、崖頂 2 公尺以下）：突出水面的岩塊和水簾兩側四公尺內也算，不留站得住的岩架
+  const mid=P.y>pool+12&&P.y<a[2]-2&&along>-1&&along<l&&Math.abs(side)<L(a[3],b[3],along/l)/2+5.5
+  if(P.climb||CB.dead||!mid&&(!inFall(P.X,P.Y)||P.y<pool+6||waterAt(P.X,P.Y)<pool+6||P.y>waterAt(P.X,P.Y)+1.2&&P.y<a[2]))return false;
   F.on=true;P.rest={X:569,Y:875,y:pool-SW_D};F.v=Math.max(3,-P.vy);HFREE.go=HFREE.hold=null;cliffJam(0)
-  const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l
-  F.side=CL((P.Y-a[1])*u-(P.X-a[0])*v,-5,5)
+  F.side=CL(side,-5,5)
  }
  if(CB.dead||P.climb||Math.abs(P.X-565)>45||Math.abs(P.Y-890)>40){P.rest=null;return F.on=false}   // 途中被搬到別處（傳送、換回存檔位置）就放手
  F.v=Math.min(24,F.v+24*dt);P.y-=F.v*dt;P.vy=-F.v;P.onG=P.swim=false
- const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,t=CL((a[2]+1-P.y)/(a[2]-b[2]),0,1),k=SS(.6,1,t)
+ const t=CL((a[2]+1-P.y)/(a[2]-b[2]),0,1),k=SS(.6,1,t)
  // 水簾面往外讓 0.6 公尺；最後一段收到水深兩公尺的潭心
  const x=L(a[0]+(b[0]-a[0])*t+u*.6-v*F.side,569,k),y=L(a[1]+(b[1]-a[1])*t+v*.6+u*F.side,875,k)
  const dx=x-P.X,dy=y-P.Y,d=Math.hypot(dx,dy),m=Math.min(d,(14+F.v*.6)*dt)
  if(d>1e-4){P.X+=dx/d*m;P.Y+=dy/d*m}
- if(P.y<=pool-.3){F.on=false;P.rest=null;P.X=569;P.Y=875;P.y=pool-SW_D;P.vy=0;P.swim=P.onG=true;splash(P.X,P.Y,pool,1)}
+ // 到水面時還沒到水深處就貼著水面漂過去，不一格跳到潭心
+ if(P.y<=pool-.3&&d-m>.3&&(pool-gridH(P.X,P.Y)<2||solidHit(P.X,P.Y,pool-SW_D))){P.y=Math.max(pool-.3,gridH(P.X,P.Y));F.v=3;return true}
+ if(P.y<=pool-.3){F.on=false;P.rest=null;P.y=pool-SW_D;P.vy=0;P.swim=P.onG=true;splash(P.X,P.Y,pool,1)}
  return true
 }
 const BACKMAX=.28   // 按著前進時，陷住被推出、沿來路退，一共最多往後這麼多公尺；用完就在站得穩的地方停住
