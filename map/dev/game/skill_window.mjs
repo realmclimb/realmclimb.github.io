@@ -107,7 +107,7 @@ ${c.conds.length ? `<h4>${c.tier ? '升階需要' : '學習條件'}</h4><ul clas
 // 兩張圖集先載好、解好，第一次打開視窗才不會一排黑圈。網址從樣式表讀，版本章只有一份
 let warmed
 export function warmArt(root, load = u => { const i = new Image(); i.src = u; return i.decode().then(() => i) }) {
-  return (warmed ||= Promise.all(['a1', 'a2'].map(c => {
+  return (warmed ||= Promise.all(['a1', 'a2'].map(async c => {
     const e = document.createElement('i')
     e.className = 'art ' + c
     root.append(e)
