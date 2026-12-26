@@ -202,5 +202,7 @@ s2 = stamped(s2)
 # 戰鬥區塊的來源檔也要同步（注入後兩邊才一致）
 CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = stamped(re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb))
 if '--check' in sys.argv:
+    import subprocess
+    subprocess.run([sys.executable, str(MAP / 'dev/build/release.py'), str(MAP), '--check'], check=True)
     ok = s2 == s and cb2 == cb; print('最新' if ok else '需要重新蓋章'); sys.exit(0 if ok else 1)
 IDX.write_text(s2, encoding='utf-8'); CB.write_text(cb2, encoding='utf-8'); print('模組', len(imap), '個已蓋版本章')
