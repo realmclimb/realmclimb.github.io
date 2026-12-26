@@ -9952,7 +9952,7 @@ function step(dt){
  }else{
  for(let k=0;k<6;k++){const cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=tz+dist*sp;if(cz>gridH(CL(cx,0,1200),CL(cy,0,1100))+.6||dist<2)break;dist*=.8}
   // 12-11 鏡頭碰撞：從頭部往鏡頭方向每 0.2 m 查一次碰撞資料（建築格子、道具），碰到就把鏡頭拉到牆前 0.45 m；拉近立刻、放遠每秒 4 m 慢慢回，不會一閃一閃
-  if(cam.dist<80||CB.dead){const ux=-Math.sin(vyaw)*cp,uy=-Math.cos(vyaw)*cp;let hit=dist;for(let q=.6;q<dist;q+=.2){if(solidAt(tx+ux*q,ty+uy*q,tz+sp*q,1)||P.climb&&window.__dbg?.cliffs?.inside?.(tx+ux*q,ty+uy*q,tz+sp*q)){hit=Math.max(1,q-.45);break}}camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
+  if(cam.dist<80||CB.dead){const ux=-Math.sin(vyaw)*cp,uy=-Math.cos(vyaw)*cp;let hit=dist;for(let q=.6;q<dist;q+=.2){if(solidAt(tx+ux*q,ty+uy*q,tz+sp*q,1)||P.climb&&P.y<Math.max(P.climb.sh,P.climb.eh)-2.5&&window.__dbg?.cliffs?.inside?.(tx+ux*q,ty+uy*q,tz+sp*q)){hit=Math.max(1,q-.45);break}}camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
  let cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=Math.max(tz+dist*sp,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6,waterAt(cx,cy)+.38);   // 鏡頭也不能沉到水面下：從水底看，水面是透明的，會像站在乾地上
  camera.position.copy(E(cx,cy,cz));camera.lookAt(E(tx,ty,tz));sky.position.copy(camera.position)}
  talkCam(dt);
