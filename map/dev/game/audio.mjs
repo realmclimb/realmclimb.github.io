@@ -7,6 +7,7 @@
 // - 開關：沿用右下 ♪（rcMus）與設定裡的音效開關（sfxOn）。
 
 import { fadeSeconds, playbackRange } from './music_loop.mjs'
+import { accents } from './skill_sound020.mjs'
 import { cues } from './cues.mjs'
 
 const BASE = new URL('../../../assets/audio/', import.meta.url).href
@@ -102,6 +103,19 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     return bufs[file]
   }
 
+  // 只預解碼發布清單已有的檔案，逐一進行，不阻擋進場，不在命中後補播。
+  const layers = new Map()
+  async function loadLayers() {
+    for (const key of Object.keys(accents)) {
+      const hash = globalThis.rcSkillFiles?.[key]
+      if (!/^[a-f0-9]{10}$/.test(hash)) continue
+      const file = '~/sfx/' + key + '.mp3?v=' + hash
+      try {
+        await buf(file)
+        layers.set(key, {file, gap:0})
+      } catch {} // 部署途中仍使用原聲
+    }
+  }
   async function init() {
     try {
       const r = await fetch(BASE + 'audio-index.json')
@@ -109,6 +123,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
       // 先載核心音效（揮劍、打擊、介面），其餘用到再載
       await Promise.all(Object.values(idx.sprites).filter((s) => s.core).map((s) => buf(s.file)))
       ready = true
+      void loadLayers()
     } catch (e) {
       console.warn('音效庫載入失敗，改用合成音', e)
     }
@@ -258,6 +273,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   function play(ev, vol = 1, rate = 1) {
     if (!ready || !effectsOn()) return false
     enabled = true
+    if (Object.hasOwn(accents, ev)) return layers.has(ev) && playCue(ev, layers.get(ev), vol, rate)
     if (Object.hasOwn(cues, ev)) return playCue(ev, cues[ev], vol, rate)
     const e = resolve(ev)
     if (!e) return false
@@ -970,6 +986,13 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
           if (file) buf(file).catch(() => {})
         }
       }
+    },
+    // 千羽走獨立的開信演出，保留原本的 talent 和逐鶴事件。負責派發的只有施放者。
+    letter(seq,send) {
+      const key='thousand_cranes', vol=accents[key][2]
+      if (!globalThis.rcSkillFiles?.[key]) return
+      send?.(seq,key,vol,1)
+      play(key,vol)
     },
     play,
     stop,
