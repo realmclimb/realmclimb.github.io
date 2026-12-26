@@ -1,5 +1,7 @@
+import { wardFeet } from './ward_feet.mjs'
 // 盾與獸都已擺好當格姿勢才量。每片盾按橫向 4 cm 分欄取外緣，避免把兩翼當成平牆。
 export function wardContact(T,scene,panels,pivot,group){
+  let feet
   const front=new Float32Array(81),v=new T.Vector3(),mat=new T.Matrix4(),bones=[]
   const tracked=new Set(),offsets=new Map(),local=new T.Matrix4()
   let top=0,rise=1,aerial=false,active=false,near=false,settle=0,remaining=Infinity,travel=0,rings=[]
@@ -121,7 +123,7 @@ export function wardContact(T,scene,panels,pivot,group){
     const swing=reach+length-distance-2.5*Math.max(0,until-lead)
     return Math.max(0,counter,c.st==='recover'?0:swing)
   }
-  function show(mobs,dt,saved,tier){
+  function show(mobs,dt,saved,tier,floor,undo){
     if(tier&&tier!=='ultra'&&tier!=='extreme'){clear();return}
     const o=group.position,sin=Math.sin(group.rotation.y),cos=Math.cos(group.rotation.y)
     let margin=Infinity
@@ -204,10 +206,22 @@ export function wardContact(T,scene,panels,pivot,group){
       g.position.z+=cos*r.value
       g.updateMatrixWorld(true)
     }
+    if(floor&&undo)for(const m of tracked){
+      if(!m.g?.visible||m.cb?.st==='dead'||!['wolf','boar','lynx','marsh'].includes(m.sp))continue
+      // 斜坡上根節點也隨退讓升降，保留原動作的跳躍高度。臺階落差不套到腿上。
+      const p=m.g.position,base=saved.get(m.g)
+      if(base){
+        const dy=floor(p.x,p.z)-floor(base.x,base.z)
+        if(Math.abs(dy)<.6*Math.hypot(p.x-base.x,p.z-base.z))p.y+=dy
+      }
+      feet??=wardFeet(T)
+      feet(m,dt,floor,undo)
+    }
     if(!active&&!settle&&!offsets.size)clear()
   }
   function clear(){
     for(const r of offsets.values())if(r.rig?.wardStep===r)delete r.rig.wardStep
+    feet=null
     active=aerial=near=false;settle=0;tracked.clear();offsets.clear();scene.userData.wardViews?.delete(show)
   }
   return {
