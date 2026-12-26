@@ -2,7 +2,7 @@
 export function wardContact(T,scene,panels,pivot,group){
   const front=new Float32Array(81),v=new T.Vector3(),mat=new T.Matrix4(),bones=[]
   const tracked=new Set(),offsets=new Map(),local=new T.Matrix4()
-  let active=false,near=false,settle=0,remaining=Infinity,travel=0,rings=[]
+  let aerial=false,active=false,near=false,settle=0,remaining=Infinity,travel=0,rings=[]
   const points=new WeakMap(),parts=new WeakMap(),dir=new T.Vector3(),inverse=new T.Matrix4()
   // 每個骨架只找一次受力關節。根節點、髖、著地腳不參與格擋退讓。
   function anchors(sk){
@@ -122,7 +122,7 @@ export function wardContact(T,scene,panels,pivot,group){
     if(tier&&tier!=='ultra'&&tier!=='extreme'){clear();return}
     const o=group.position,sin=Math.sin(group.rotation.y),cos=Math.cos(group.rotation.y)
     let margin=Infinity
-    near=false
+    aerial=near=false
     if(active||settle>0)for(const m of mobs){
       const g=m.g
       if(!g?.visible||!m.cb||m.cb.st==='dead')continue
@@ -146,6 +146,7 @@ export function wardContact(T,scene,panels,pivot,group){
         }
       }
       if(active){
+        if(Math.abs(side)<1.2&&m.cb.moves?.[m.cb.mv]?.shape==="leap"&&(m.cb.st==="wind"||m.cb.st==="strike"))aerial=true
         const actual=contact(m,sin,cos,saved)
         const ahead=anticipate(m.cb,d,side)
         const pace=m.cb.moves?.[m.cb.mv]?.shape==='leap' ? .0498 : .049
@@ -181,9 +182,10 @@ export function wardContact(T,scene,panels,pivot,group){
     if(!active&&!settle&&!offsets.size)clear()
   }
   function clear(){
-    active=near=false;settle=0;tracked.clear();offsets.clear();scene.userData.wardViews?.delete(show)
+    active=aerial=near=false;settle=0;tracked.clear();offsets.clear();scene.userData.wardViews?.delete(show)
   }
   return {
+    get aerial(){return aerial},
     get near(){return near},
     set(on,time=Infinity,room=0,marks=[]){
       travel=room;rings=marks

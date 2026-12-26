@@ -371,7 +371,7 @@ export function createWard(T,scene,opt){
   }
   // 三片展開（含展開過衝）後的半寬 1.24，最前 1.55，兩翼內緣 .62。
   // 從近往外取樣整個掃掠區，不能只驗盾面，否則會跨過薄圍欄。
-  let fit=null,room=null,brace=0
+  let fit=null,room=null,brace=0,tilt=0
   function clearance(s,sin,cos,depth){
     const {x,y,z}=s.p
     if(room && room.x===x && room.z===z && room.y===y && room.yaw===s.yaw && room.depth>=depth)return room
@@ -440,10 +440,12 @@ export function createWard(T,scene,opt){
       // 近身時把盾下緣收近、上緣向外傾。先沿用整片盾的牆面掃掠，縮小時照舊。
       brace=now<.05?1:Math.max(0,Math.min(1,brace+(contact.near?1:-1)*dt*9))
       const k=(fit??1)===1?brace:0
-      pivot.rotation.x=k*.12
+      // 撲擊先收盾頂，沿同一角度重算劍尖安全距離。
+      tilt=sat(tilt+(contact.aerial?1:-1)*dt*6)
+      pivot.rotation.x=k*(.12-.44*tilt)
       pivot.scale.z=pivot.scale.x*(1-.92*k)
       if(k>0){
-        const lip=q=>forward(q)+.105-.62*.08-(q.y-s.p.y-pivot.position.y)*Math.tan(.12)
+        const lip=q=>forward(q)+.105-.62*.08-(q.y-s.p.y-pivot.position.y)*Math.tan(pivot.rotation.x)
         const z=Math.max(.35,lip(s.tip),s.root?lip(s.root):0)
         pivot.position.z+=(z-pivot.position.z)*k
       }
@@ -504,7 +506,7 @@ export function createWard(T,scene,opt){
     else contact.clear()
     finished=false
     last=notified=marks.length=0
-    room=fit=null;brace=0;pivot.rotation.x=0
+    room=fit=null;tilt=brace=0;pivot.rotation.x=0
     pivot.visible=true;pivot.scale.setScalar(1.95)
     pivot.position.set(0,0,0)
     group.visible=false
