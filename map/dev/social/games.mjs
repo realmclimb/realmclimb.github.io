@@ -112,17 +112,16 @@ export async function games({a,b,d,g,run,client,token,url,drill}){
    console.log('revoked, no revival, fresh invite accepted',from,to)
   }
   await challenge(x,y)
+  await x.waitForFunction(()=>!RC_FRIEND.state().contacts.length)
+  assert.ok((await x.evaluate(code=>RC_FRIEND.add(code),code)).ok)
+  await y.waitForFunction(()=>RC_FRIEND.state().contacts.length>0,null,{timeout:35000})
+  assert.ok((await y.evaluate(()=>RC_FRIEND.accept(RC_FRIEND.state().contacts[0]))).ok)
   await x.close()
   const legacyA=await open(a,'4db8c329','A19.1')
   const legacyB=await open(b,'6ca97338','B19.2')
-  const acode=await y.evaluate(()=>RC_FRIEND.state().code)
-  const conn=await client()
-  try{assert.ok((await run(a,{op:'add',code:acode,ts:Date.now(),nonce:crypto.randomUUID()},conn)).ok)}finally{await conn.end()}
-  await y.waitForFunction(()=>RC_FRIEND.state().contacts.length>0,null,{timeout:35000})
-  assert.ok((await y.evaluate(()=>RC_FRIEND.accept(RC_FRIEND.state().contacts[0]))).ok)
   await challenge(legacyA,legacyB)
   assert.equal(logs.filter(([who])=>who==='C').length,0)
-  assert.ok(logs.some(([who,data])=>who==='A'&&data.online?.length))
+  assert.ok(logs.some(([who,data])=>who==='A'&&(data.online?.length||data.patch?.contact?.status==='friend'&&data.patch.peer)))
   console.log('C: 0 friend frames, A received B online. Legacy and current game checks OK')
  }finally{await browser.close();for(const s of servers)s.close()}
 }

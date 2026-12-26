@@ -30,7 +30,8 @@ create table public.direct_messages (
 create index on public.direct_messages(thread,id);
 create table public.social_limits (
  actor uuid references public.social_profiles on delete cascade, nonce uuid,
- kind text not null, revoked_peer uuid, at_time timestamptz not null default now(), primary key(actor,nonce)
+ kind text not null, revoked_peer uuid, notice_peer uuid, notify_peer boolean not null default false,
+ delivered boolean not null default false, at_time timestamptz not null default now(), primary key(actor,nonce)
 );
 create index on public.social_limits(actor,kind,at_time);
 create index on public.social_limits(at_time);
@@ -51,6 +52,15 @@ create index on public.social_limits(actor,revoked_peer,at_time desc) where revo
 create function public.social_route(actor uuid, targets uuid[], nearby uuid default null) returns jsonb
 language plpgsql security definer set search_path=pg_catalog as $$
 begin
+ -- Private room cache, bounded by the friend cap. Never return this to a client.
+ if targets is null then
+  return (select coalesce(jsonb_object_agg(p.uid,p.handle),'{}') || jsonb_build_object(actor,(select handle from public.social_profiles where uid=actor))
+    from public.friendships f join public.social_profiles p
+      on p.uid=case when f.sender=actor then f.recipient else f.sender end
+    where actor in(f.sender,f.recipient) and f.status='accepted'
+      and not exists(select from public.social_blocks where
+        (owner_id=actor and target=p.uid) or (owner_id=p.uid and target=actor)));
+ end if;
  -- A verified target on an older client may never have opened social state.
  if nearby is not null and nearby<>actor and nearby=any(targets) then
   insert into public.social_profiles(uid) select id from auth.users where id=nearby on conflict(uid) do nothing;
@@ -69,6 +79,39 @@ begin
 end $$;
 revoke all on function public.social_route(uuid,uuid[],uuid) from public,anon,authenticated;
 grant execute on function public.social_route(uuid,uuid[],uuid) to service_role;
+
+-- Only a successful, committed mutation can wake the other account. Consume its
+-- existing replay record once; neither the recipient nor a status comes from WS.
+create function public.social_notice(actor uuid,event_id uuid) returns jsonb
+language plpgsql security definer set search_path=pg_catalog as $$
+declare
+ dest uuid; action text; tell boolean; f public.friendships;
+ h1 uuid; h2 uuid; present boolean; pair jsonb;
+begin
+ update public.social_limits l set delivered=true
+ where l.actor=social_notice.actor and l.nonce=event_id and not l.delivered
+   and l.notice_peer is not null and l.at_time>now()-interval '5 minutes'
+ returning l.notice_peer,l.kind,l.notify_peer into dest,action,tell;
+ if not found then return null; end if;
+ select handle into h1 from public.social_profiles where uid=actor;
+ select handle into h2 from public.social_profiles where uid=dest;
+ if h1 is null or h2 is null then return null; end if;
+ select * into f from public.friendships where
+   ((sender=actor and recipient=dest) or (sender=dest and recipient=actor))
+   and (status='accepted' or status='pending' and changed>now()-interval '7 days')
+   and not exists(select from public.social_blocks where
+     (owner_id=actor and target=dest) or (owner_id=dest and target=actor));
+ present:=found;
+ select jsonb_agg(jsonb_build_object('handle',h,'contact',
+    case when present then jsonb_build_object('id',f.id,'handle',h,
+      'status',case when f.status='accepted' then 'friend' when f.sender=u then 'outgoing' else 'incoming' end,
+      'changed',f.changed,'unread',(select count(*) from public.direct_messages where thread=f.id and recipient=u and not seen)) end)
+      order by i) into pair from (values(1,actor,h2),(2,dest,h1)) v(i,u,h);
+ return jsonb_build_object('target',dest,'pair',pair,'notify',tell,
+   'withdraw',action='block','blocked',exists(select from public.social_blocks where owner_id=actor and target=dest));
+end $$;
+revoke all on function public.social_notice(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.social_notice(uuid,uuid) to service_role;
 
 create function public.social(p jsonb) returns jsonb language plpgsql security definer
  set search_path=pg_catalog set rc.dm_stop='190000' as $$
@@ -178,9 +221,13 @@ begin
   return result;
  elsif op='read' then
   update public.direct_messages set seen=true where thread=edge.id and recipient=me and not seen and id<=(p->>'through')::bigint;
-  return success;
+  return jsonb_build_object('ok',true,'unread',(select count(*) from public.direct_messages where thread=edge.id and recipient=me and not seen));
  else return denied; end if;
  if op not in ('add','send') then insert into public.social_limits(actor,nonce,kind,revoked_peer,at_time) values(me,n,op,case when op in ('block','unblock') then other_id end,clock_timestamp()); end if;
+ update public.social_limits l set notice_peer=other_id,
+   notify_peer=op in ('add','accept','remove','decline','send') or
+     (op='block' and coalesce(edge.status in ('accepted','pending'),false))
+ where l.actor=me and l.nonce=n;
  return success;
 exception when data_exception then return denied;
 end $$;

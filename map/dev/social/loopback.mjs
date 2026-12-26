@@ -37,18 +37,32 @@ const wait=async fn=>{
  assert.fail('timeout '+fn)
 }
 export async function loopback({q,run,client,a,b,d,g}){
+ const load=process.env.RC_TRAFFIC?await import('./traffic.mjs'):null
+ const stats=load?.meter()
+ function response(kind,row){
+  stats?.count('db.'+kind,row)
+  return Response.json(row)
+ }
+ // The host is normally called concurrently. Serialize use of this single PG fixture connection.
+ let dbQueue=Promise.resolve()
+ const query=(...args)=>dbQueue=dbQueue.catch(()=>{}).then(()=>q(...args))
  const original=global.fetch
  global.WebSocketRequestResponsePair=class{}
  global.fetch=async(url,options)=>{
   if(url===local+'/auth/v1/.well-known/jwks.json')return Response.json({keys:[{...jwk,kid:'test'}]})
+  if(url===local+'/rest/v1/rpc/social_notice'){
+   const {actor,event_id}=JSON.parse(options.body)
+   return response('notice',(await query('select public.social_notice($1,$2) r',[actor,event_id]))[0].r)
+  }
   assert.equal(url,local+'/rest/v1/rpc/social_route')
   const {actor,targets,nearby}=JSON.parse(options.body)
-  return Response.json((await q('select public.social_route($1,$2,$3) r',[actor,targets,nearby]))[0].r)
+  return response('route',(await query('select public.social_route($1,$2,$3) r',[actor,targets,nearby]))[0].r)
  }
  const server=new WebSocketServer({host:'127.0.0.1',port:0})
  await once(server,'listening')
- const env={SUPABASE_URL:local,SOCIAL_SERVICE_KEY:'local',SOCIAL_ENABLED:'1',AUTH_MODE:'required'}
+ const env={SUPABASE_URL:local,SOCIAL_SERVICE_KEY:crypto.randomUUID(),SOCIAL_ENABLED:'1',AUTH_MODE:'required'}
  const ctx={getWebSockets:()=>[...server.clients],setWebSocketAutoResponse(){}}
+ if(load)env.MAX_PEERS='50'
  let relay=new Room(ctx,env)
  const codes=[]
  const change=mode=>{
@@ -60,6 +74,16 @@ export async function loopback({q,run,client,a,b,d,g}){
   }
  }
  server.on('connection',ws=>{
+  if(stats){
+   ws.on('message',raw=>{
+    if(String(raw).includes('"e":"rc.friend.1"'))stats.count('ws.in',String(raw))
+   })
+   const send=ws.send.bind(ws)
+   ws.send=(data,...args)=>{
+    if(String(data).includes('"from":"@social"'))stats.count('ws.out',String(data))
+    return send(data,...args)
+   }
+  }
   ws.serializeAttachment=data=>{ws.attachment=structuredClone(data)}
   ws.deserializeAttachment=()=>structuredClone(ws.attachment)
   ws.on('message',raw=>(ws.previous||relay).webSocketMessage(ws,String(raw)))
@@ -78,7 +102,11 @@ export async function loopback({q,run,client,a,b,d,g}){
   const api=ctrl.api
   const start=()=>ctrl.start({auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:async(_,args)=>{
    const conn=await client()
-   try{return {data:await run(uid,args.p,conn)}}finally{await conn.end()}
+   try{
+    const data=await run(uid,args.p,conn)
+    stats?.count('db.'+args.p.op,data)
+    return {data}
+   }finally{await conn.end()}
   }},uid)
   const page={api,room,start,get last(){return last},close(){ctrl.reset();room.destroy()}}
   pages.push(page)
@@ -88,6 +116,7 @@ export async function loopback({q,run,client,a,b,d,g}){
   return page
  }
  try{
+  if(load)return await load.traffic({q,relay,stats,open,wait})
   if(OldRoom){
    const {cutover}=await import('./cutover.mjs')
    await (await import('./games.mjs')).games({a,b,d,g,run,client,token,url:'ws://127.0.0.1:'+server.address().port,
@@ -112,14 +141,14 @@ export async function loopback({q,run,client,a,b,d,g}){
   await wait(()=>relay.members().every(x=>relay.positions?.has(x.ws)))
   assert.equal(relay.pub(relay.members().find(x=>x.a.peer==='a1').a,{uid:b}).uid,'a1')
   assert.equal((await x.api.add({peer:'b1'})).ok,true)
-  await y.start()
+  await wait(()=>y.api.state().contacts[0]?.status==='incoming')
   assert.equal((await y.api.accept(y.api.state().contacts[0])).ok,true)
-  await x.start()
-  assert.equal(x.last.online.length,1)
+  await wait(()=>x.api.state().contacts[0]?.status==='friend')
   assert.equal(x.api.state().contacts[0].online,true)
   const who=x.api.state().contacts[0]
   assert.equal((await x.api.invite(who)).ok,true)
   assert.equal((await x.api.send(who,'hello')).ok,true)
+  await wait(()=>y.api.state().contacts[0]?.unread===1&&dup.api.state().contacts[0]?.unread===1)
   assert.equal((await z.api.history(who)).ok,false)
   assert.equal(z.last,undefined)
   z.room.social({seq:42,uid:b})
