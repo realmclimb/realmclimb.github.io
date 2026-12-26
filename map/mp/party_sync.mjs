@@ -43,8 +43,9 @@ export function transfer(t,to){
   t.term++
   t.inv=[]
 }
-export function reconcile(t,me,peers,now){
-  const party=p=>peers.get(p)?.pty
+export function reconcile(t,me,peers,now,version){
+  const status=p=>version(peers.get(p))
+  const party=p=>status(p)===1?peers.get(p)?.pty:null
   const joined=p=>party(p)?.id===t.id
   const capable=p=>p===me||joined(p)&&party(p).v===2
   const old=t.ld
@@ -52,12 +53,14 @@ export function reconcile(t,me,peers,now){
   for(const p of t.away.keys())if(!t.m.includes(p))t.away.delete(p)
   for(const p of t.m){
     if(p===me)continue
-    if(!peers.has(p)){
+    if(!status(p)){
       if(!t.away.has(p))t.away.set(p,now)
     }else t.away.delete(p)
   }
   if(t.until&&now>=t.until)return 'expired'
   // 重連先等名單，不讓舊隊長在別人的首包前搶回權限。
+  if(t.until&&t.m.some(p=>p!==me&&status(p)<0&&peers.get(p).pty?.id===t.id)&&
+     !t.m.some(joined))return 'incompatible'
   if(t.until&&!t.m.some(p=>p!==me&&joined(p)))return 'wait'
   let source=party(old)
   const returning=!!t.until
@@ -90,7 +93,7 @@ export function reconcile(t,me,peers,now){
     transfer(t,next);dirty=true
   }
   if(t.ld===me){
-    const keep=t.m.filter(p=>p===me||joined(p)||!peers.has(p)&&now-t.away.get(p)<grace)
+    const keep=t.m.filter(p=>p===me||joined(p)||!status(p)&&now-t.away.get(p)<grace)
     if(keep.length!==t.m.length){t.m=keep;dirty=true}
   }
   return dirty?'change':'keep'

@@ -842,7 +842,7 @@ export function createMobSync(room, world) {
     })
   }
   return {
-    tick,
+    version, tick,
     skill, visual,
     shots: fx.shots,
     crane: senba?.submit,

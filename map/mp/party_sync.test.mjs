@@ -11,10 +11,10 @@ function squad(count=3){
   let now=100000
   const all={}
   for(const peer of 'abcdefg'){
-    const pr={pv20:rules.vitals(H)},remotes=new Map()
+    const pr={mv:15,pv20:rules.vitals(H)},remotes=new Map()
     const room={peerId:peer,presence:patch=>Object.assign(pr,structuredClone(patch))}
     const vm=runInNewContext(block+';({api:window.RC_PARTY,drop(){connected=false;ptOffline()},up(){connected=true},ptTick,partyPeers})',{
-      ...rules,reconcileParty:rules.reconcile,H,room,remotes,connected:true,window:{dispatchEvent(){}},
+      ...rules,reconcileParty:rules.reconcile,H,room,remotes,connected:true,window:{__mobSync:{version:15},dispatchEvent(){}},
       CustomEvent:class{},setInterval:()=>1,clearInterval(){},Date:{now:()=>now},myLv:()=>7,myName:()=>peer})
     all[peer]={...vm,peer,pr,remotes}
   }
@@ -114,4 +114,41 @@ test('兩人隊只剩接任者，過期釋放舊隊長的位置但不解散',()=
   const {a,b,pump,check}=squad(2)
   a.drop();pump();pump(60001);check('b','b','b')
   assert.ok(b.api.invite('c').ok)
+})
+test('發邀請等版本，拒絕異版；收邀請等版本且不吞序號',()=>{
+  const {a,b,pump}=squad(1)
+  delete b.pr.mv;pump()
+  assert.equal(a.api.invite('b').ok,false)
+  b.pr.mv=14;pump()
+  assert.equal(a.api.invite('b').msg,'雙方遊戲版本不同，請更新後再組隊。')
+  b.pr.mv=15;pump();assert.ok(a.api.invite('b').ok)
+  delete a.pr.mv;pump();assert.equal(b.api.state().incoming.length,0)
+  a.pr.mv=15;pump();assert.equal(b.api.state().incoming.length,1)
+  b.remotes.get('a').mv=14
+  assert.equal(b.api.accept('a'),false)
+  assert.equal(b.pr.pans,undefined)
+})
+test('異版舊端的邀請不入列，未知的接受回覆等版本再確認',()=>{
+  const {a,b,c,pump,check}=squad(1)
+  c.pr.mv=13;c.pr.pinv=[{to:'b',id:'x',n:1}];pump()
+  assert.equal(b.api.state().incoming.length,0)
+  a.api.invite('b');pump();b.api.accept('a')
+  delete b.pr.mv;pump()
+  check('a','a','a')
+  b.pr.mv=15;pump();check('ab','a','ab')
+})
+test('接受後才發現異版，隊長不入列',()=>{
+  const {a,b,pump}=squad(1)
+  a.api.invite('b');pump();b.api.accept('a');b.pr.mv=14;pump()
+  assert.equal(a.api.state().members.length,0)
+})
+test('重連未知版本不接任，異版不能復位或接任',()=>{
+  const {a,b,c,pump,check}=squad()
+  b.drop();pump();delete b.pr.mv;b.up();pump()
+  assert.equal(a.api.state().members[1].online,false)
+  assert.equal(a.api.promote('b').ok,false)
+  b.pr.mv=13;pump();check('ac','a','ac')
+  a.drop();pump();a.pr.mv=14;a.up();pump()
+  check('c','c','c')
+  assert.equal(c.api.promote('a').ok,false)
 })

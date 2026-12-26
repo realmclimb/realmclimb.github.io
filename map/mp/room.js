@@ -180,7 +180,7 @@ export function createRoom(opts = {}) {
           o.entry.sayBase = null;
           // 重入前對方可能已經移動。保留身分、隊伍和聊天，等新姿勢與野獸心跳再顯示。
           if (transport?.name === 'ws' && o.entry.presence.g === 'm1')
-            o.entry.presence = { ...o.entry.presence, s: null, b72: null, w72: null };
+            o.entry.presence = { ...o.entry.presence, mv: null, s: null, b72: null, w72: null };
         }
       }
       setConnected(true); rawSend('q', { p: peerId, to: '*' }, nOthers()); schedule();

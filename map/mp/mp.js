@@ -610,6 +610,12 @@ window.RC_CHAT = {
    - pans：[{to, id, ok, n, t}]——我對邀請的回覆清單（保留 15 秒）。逐筆帶序號，同一個送出週期內接受又婉拒別人也不會互相覆蓋（Astra #185 審查）。隊長看到 ok 才把人加進名單。
    - 到期清理（邀請 60 秒、等待隊長確認 8 秒、隊長離線）由本機每秒計時器處理，不依賴別人的 presence 事件。 */
 const publishVitals=publisher()
+const MV_BAD='雙方遊戲版本不同，請更新後再組隊。'
+const MV_WAIT='等待雙方遊戲版本，請稍後再試。'
+function ptVersion(r){
+  const mine=window.__mobSync?.version
+  return !Number.isInteger(mine)||!Number.isInteger(r?.mv)?0:r.mv===mine?1:-1
+}
 const PARTY_MAX = 6, INV_MS = 60000, ANS_MS = 15000
 const PT = { inherited:false, term:0, away:new Map(), until:0, modern:false, id: '', ld: '', m: [], inv: [], n: 0, ans: 0, answers: [], last: null, timer: 0, incoming: new Map(), seen: new Set(), done: new Set(), wait: 0 }
 const myPeer = () => (room && room.peerId) || ''
@@ -661,7 +667,7 @@ function ptFind(who) {
   return ''
 }
 function memberInfo(peer) {
-  const me=peer===myPeer(),r=remotes.get(peer),online=connected&&(me||!!r)
+  const me=peer===myPeer(),r=remotes.get(peer),online=connected&&(me||!!r&&ptVersion(r)===1||!!r&&!PT.m.includes(peer))
   const [x,y]=me?[H.P.X,H.P.Y]:online&&r.lastS?r.lastS:[]
   return {peer,name:ptName(peer),online,lv:me?myLv():online?r.lv??null:null,
     ...describe(H,me?vitals(H):online?r.pv20:null,x,y)}
@@ -688,6 +694,8 @@ window.RC_PARTY = {
     const me = myPeer(), peer = ptFind(who)
     if (!peer) return { ok: false, msg: '找不到線上玩家「' + String(who || '').trim() + '」' }
     if (peer === me) return { ok: false, msg: '不能邀請自己' }
+    const version=ptVersion(remotes.get(peer))
+    if(version!==1)return {ok:false,msg:version?MV_BAD:MV_WAIT}
     if (PT.id && PT.ld !== me) return { ok: false, msg: '只有隊長可以邀請' }
     if (PT.m.includes(peer)) return { ok: false, msg: ptName(peer) + ' 已經在隊伍裡' }
     if (PT.m.length + PT.inv.length >= PARTY_MAX) return { ok: false, msg: '隊伍已滿（上限 ' + PARTY_MAX + ' 人）' }
@@ -704,6 +712,11 @@ window.RC_PARTY = {
     if (PT.id && PT.m.length > 1) { ptEmit('change', { msg: '你已經在隊伍裡，請先離開目前的隊伍再接受邀請' }); return false }
     // 對方已撤回或過期的邀請不能接受（Astra #185 審查）
     const r = remotes.get(from), live = r && Array.isArray(r.pinv) && r.pinv.some(q => q && q.to === myPeer() && q.id === v.id)
+    const version=ptVersion(r)
+    if(version!==1){
+      if(version)PT.incoming.delete(from)
+      ptEmit('change',{msg:version?MV_BAD:MV_WAIT});return false
+    }
     PT.incoming.delete(from)
     if (!live || Date.now() - v.at > INV_MS) { ptEmit('change', { msg: '這個邀請已經失效' }); return false }
     if (PT.id && PT.ld === myPeer()) PT.inv = []
@@ -719,6 +732,8 @@ window.RC_PARTY = {
     if(!connected||!PT.id||PT.wait||PT.until||PT.ld!==myPeer())return {ok:false,msg:'只有隊長可以移交'}
     const q=remotes.get(peer)?.pty
     if(peer===myPeer()||!PT.m.includes(peer)||q?.id!==PT.id)return {ok:false,msg:'請選擇在線隊員'}
+    const version=ptVersion(remotes.get(peer))
+    if(version!==1)return {ok:false,msg:version?MV_BAD:MV_WAIT}
     if(q.v!==2)return {ok:false,msg:'對方版本不支援接任隊長'}
     transfer(PT,peer);ptSend();ptEmit('change')
     return {ok:true,msg:'已移交隊長'}
@@ -746,6 +761,23 @@ function partyPeers(list) {
   for (const p of list) {
     if (p.isMe) continue
     const pr = p.presence || {}, from = p.peer, r = remotes.get(from); if (!r) continue
+    const version=ptVersion(r)
+    if(version!==1){
+      // 未收到版本時保留序號，下一次 presence 才處理。
+      if(version<0&&PT.incoming.delete(from))ptEmit('change',{msg:MV_BAD})
+      if(version<0){
+        const had=PT.inv.length
+        PT.inv=PT.inv.filter(v=>v.to!==from)
+        let notify=had!==PT.inv.length
+        if(notify)dirty=true
+        for(const v of Array.isArray(pr.pinv)?pr.pinv:[]){
+          if(v?.to!==me||PT.seen.has(from+':'+v.n))continue
+          PT.seen.add(from+':'+v.n);notify=true
+        }
+        if(notify)ptEmit('change',{msg:MV_BAD})
+      }
+      continue
+    }
     for (const v of Array.isArray(pr.pinv) ? pr.pinv : []) {
       if (!v || v.to !== me || typeof v.id !== 'string') continue
       const key = from + ':' + v.n; if (PT.seen.has(key)) continue
@@ -769,13 +801,19 @@ function partyPeers(list) {
     }
   }
   for (const [from, v] of PT.incoming) if (now - v.at > INV_MS || !remotes.has(from)) { PT.incoming.delete(from); ptEmit('change') }
+  if(PT.id&&PT.ld!==me&&remotes.has(PT.ld)){
+    const version=ptVersion(remotes.get(PT.ld))
+    if(version<0){ptReset(MV_BAD);return}
+    if(!version)return
+  }
   if(PT.id&&!PT.wait&&!PT.modern&&PT.m.includes(me)){
     if(remotes.get(PT.ld)?.pty?.id===PT.id)PT.until=0
     else if(PT.until&&!PT.m.some(p=>remotes.get(p)?.pty?.id===PT.id))return
     else PT.modern=true
   }
   if(PT.id&&!PT.wait&&PT.modern&&PT.m.includes(me)){
-    const result=reconcileParty(PT,me,remotes,now)
+    const result=reconcileParty(PT,me,remotes,now,ptVersion)
+    if(result==='incompatible'){ptReset(MV_BAD);return}
     if(result==='wait')return
     if(result==='removed'||result==='expired'){ptReset('已離開隊伍');return}
     if(result==='change'){dirty=true;ptEmit('change')}
@@ -823,7 +861,7 @@ function onPeers(list) {
     if (rearmed) r.armIn = arm;
     if (pr.s !== r.lastS) { r.lastS = pr.s; ingest(r, pr.s); }
     else if (rearmed) ingestAct(r, pr.s, performance.now());
-    r.pv20=pr.pv20; r.pty = pr.pty; r.pinv = pr.pinv;
+    r.mv=pr.mv; r.pv20=pr.pv20; r.pty = pr.pty; r.pinv = pr.pinv;
     receiveChat(r, p.sayBase, pr.say, showChat)
   }
   for (const [id, r] of remotes) if (!seen.has(id)) { removeRemote(r); remotes.delete(id); const i = RL.indexOf(r); if (i >= 0) RL.splice(i, 1); }
