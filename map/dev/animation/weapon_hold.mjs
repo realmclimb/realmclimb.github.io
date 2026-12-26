@@ -445,7 +445,29 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       reach(0, palmL, hit.setFromMatrixPosition(o.matrixWorld).addScaledVector(aim, place), w)
       return true
     },
+    // 各處的單格上限疊起來，掌心還是離杖：各關節在自己的上限 most 內一節一節把掌心帶回杖身，可以沿杖滑幾公分
+    pullIn(from, most) {
+      if (!clip.both || pinch < 1 || place === null) return false
+      const o = gear[0].o, size = arms[3].matrixWorld.getMaxScaleOnAxis(), pull = [0.5, 1, 1, 0.5], palm = arms[3].quaternion.clone()
+      let moved = false
+      aim.set(0, 0, 1).transformDirection(o.matrixWorld); rod.setFromMatrixPosition(o.matrixWorld); arms[0].updateWorldMatrix(true, true)
+      for (let i = 0; i < 18; i++) for (const j of i < 6 ? [2, 1, 0] : [2, 1, 0, 3]) { // 前幾輪不動手腕
+        hit.copy(palmL).applyMatrix4(arms[3].matrixWorld)
+        P.copy(rod).addScaledVector(aim, T.MathUtils.clamp(A.copy(hit).sub(rod).dot(aim), place - 0.09 * size, place + 0.09 * size))
+        if (hit.distanceTo(P) < (moved ? 0.003 : 0.02) * size) return moved
+        moved = true
+        E.setFromMatrixPosition(arms[j].matrixWorld); A.copy(hit).sub(E).normalize(); B.copy(P).sub(E).normalize()
+        q.identity().slerp(turn.setFromUnitVectors(A, B), pull[j]).multiply(arms[j].getWorldQuaternion(par))
+        arms[j].quaternion.copy(arms[j].parent.getWorldQuaternion(par).invert().multiply(q))
+        const a = from[j].angleTo(arms[j].quaternion), cap = j ? most : most * 0.8
+        if (a > cap) arms[j].quaternion.slerpQuaternions(from[j], q.copy(arms[j].quaternion), cap / a)
+        if (j === 3) { const b = palm.angleTo(arms[3].quaternion); if (b > 0.2) arms[3].quaternion.slerpQuaternions(palm, q.copy(arms[3].quaternion), 0.2 / b) }
+        arms[j].updateWorldMatrix(false, true)
+      }
+      return moved
+    },
     clean: null, // 動作片段這一格的手臂，還沒和上一個動作混合
+    get strung() { return strung }, // 弦手正搭在弦上
     cast: false, loose: false, // 這段施法兩手全程握著杖；左手會離開杖
     raw: null, // 這一格收回手腕之前的手臂
     // 隱藏後再出現：釘住的杖尾、讓開量、拉弦進度都重來
