@@ -140,7 +140,7 @@ export function createCaster(host, data) {
   const sound = audio ? undefined : (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
   let localOptions
-  const make = (create) => create(T, host.scene, localOptions={ height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  const make = (create) => create(T, host.scene, localOptions={ wardInvalid:()=>host.hand()!=='gs'||CB.hp<=0||CB.dead, height: host.height, rocks: host.rocks, light: host.light, night: host.night, body: () => host.root(), tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
@@ -416,8 +416,10 @@ export function createCaster(host, data) {
     if(!repeat){
       const n=c.blocks=Math.min(255,(c.blocks||0)+1)
       if(!c.t)W.cue('start',c)
-      fx.cue('guardPulse',c,n,host.hero().position,host.hero().rotation.y)
-      if(out)host.visual(c.id,c.cast,4,n)
+      const angle=Math.round(Math.atan2(Math.sin(P.head-fromAngle),Math.cos(P.head-fromAngle))*1000)
+      const pulse=angle?[n,angle]:n
+      fx.cue('guardPulse',c,pulse,host.hero().position,host.hero().rotation.y)
+      if(out)host.visual(c.id,c.cast,4,pulse)
     }
     return true
   }
@@ -469,7 +471,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const at = now(), old = r.show20
     if (phase !== 0) {
       const q=loading.get(r)
-      if(q && q.serial===serial && q.id===id && q.more.length<3)q.more.push([phase,arg,at])
+      if(q && q.serial===serial && q.id===id && q.more.length<(id==='gsGuard'?12:3))q.more.push([phase,arg,at])
       if (old?.serial === serial && old.id === id) old.read(phase, arg, at)
       return
     }
@@ -520,6 +522,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const c={id,S,time,t:0,over:false}
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let pulses=0,shown=0
+    const blocks=id==='gsGuard'?new Map():null
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
     if(preview)c.target=preview
@@ -531,8 +534,12 @@ export function receiver(host, data, now = () => performance.now()) {
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > expiry * 1000 + 500) return
-        if(phase===4 && id==='gsGuard' && uint(value,255)){
-          pulses=Math.max(pulses,value)
+        if(phase===4 && blocks){
+          const pair=Array.isArray(value),n=pair?value[0]:value
+          if(!uint(n,255)||n<=shown||blocks.has(n))return
+          if(pair&&(value.length!==2||!Number.isInteger(value[1])||Math.abs(value[1])>1250))return
+          pulses=Math.max(pulses,n)
+          blocks.set(n,value)
           return
         }
         if(phase===3 && !mark && id==='twBack'){
@@ -580,8 +587,10 @@ export function receiver(host, data, now = () => performance.now()) {
           fx.cue('start', c, null, r.g.position, r.f)
         }
         if(pulses>shown && t<time.at){
+          for(const n of [...blocks.keys()].sort((a,b)=>a-b))
+            fx.cue('guardPulse',c,blocks.get(n),r.g.position,r.f)
           shown=pulses
-          fx.cue('guardPulse',c,shown,r.g.position,r.f)
+          blocks.clear()
         }
         if(id!=='twBack' && mark && !marked && t>=time.at){
           marked=true
