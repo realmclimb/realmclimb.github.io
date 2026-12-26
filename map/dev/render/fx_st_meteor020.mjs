@@ -1,9 +1,9 @@
-// 隕火，超高與極致。四段：雲渦與火圈 → 隕石拖火墜落 → 砸地爆開 → 焦坑、餘火與濃煙。
+// 隕火，超高與極致。四段：雲渦與火圈 → 隕石拖火墜落 → 砸地爆開 → 焦坑、餘火與碎岩。
 // 只管畫面；落點、延遲與半徑用規則的 s.target、S.delay、S.shape.r。
 import {inkAtlas,inkGLSL,inkBurst} from './fx_ink020.mjs'
-import {flatV,NOISE,groundV,rayV,dustV} from './fx_gs_sky020.mjs'
+import {flatV,NOISE,groundV,rayV} from './fx_gs_sky020.mjs'
 const sat=x=>Math.min(1,Math.max(0,x)), ease=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)}
-export const METEOR={size:1.2,high:8.6,back:.95,end:2.3}
+export const METEOR={size:1.2,high:8.6,back:1.62,end:2.3}
 const FIRE=`
 vec3 fireTone(float h){ // 0 暗紅 → 1 白黃
   vec3 c=mix(vec3(.30,.02,.01),vec3(.95,.20,.02),smoothstep(0.,.35,h)); c=mix(c,vec3(1.,.55,.08),smoothstep(.30,.62,h)); return mix(c,vec3(1.12,1.02,.66),smoothstep(.62,1.,h)); }
@@ -64,10 +64,9 @@ const tailV=`uniform vec3 head,vel; uniform float len,wide; varying vec2 st; voi
   vec4 a=viewMatrix*vec4(head,1.), b=viewMatrix*vec4(head+vel,1.); vec2 d=b.xy-a.xy; float l=length(d); d=l<1e-4?vec2(0.,1.):d/l; vec2 n=vec2(-d.y,d.x);
   vec3 q=mix(a.xyz,(viewMatrix*vec4(head+vel*len,1.)).xyz,uv.x); q.xy-=d*wide*.52*(1.-uv.x); q.xy+=n*(uv.y-.5)*2.*wide; gl_Position=projectionMatrix*vec4(q,1.); }`
 const tailF=NOISE+FIRE+`
-varying vec2 st; uniform float t,k,smoke; void main(){ float u=st.x,v=st.y;
+varying vec2 st; uniform float t,k; void main(){ float u=st.x,v=st.y;
   float w=mix(.60,1.,smoothstep(0.,.35,u))*sqrt(clamp(u*7.,0.,1.))*(1.-.45*u);
   float n=fb(vec2(u*4.2-t*7.,v*2.6+u*1.3)), m=fb(vec2(u*9.-t*13.,v*5.6+3.)); float d=abs(v+(n-.5)*.55*u)/max(.02,w);
-  if(smoke>.5){ float a=(1.-smoothstep(.45,1.,d+.8*(n-.42)))*smoothstep(.22,.55,u)*(1.-smoothstep(.62,1.,u+.25*(m-.5))); vec3 c=mix(vec3(.11,.08,.08),vec3(.38,.30,.28),smoothstep(.35,.75,n)); c+=vec3(.75,.20,.04)*(1.-smoothstep(.25,.60,u))*.7; gl_FragColor=vec4(c,a*.74*k); return; }
   float h=1.18-d*.78-u*.92+(m-.5)*(.35+.9*u)+(n-.5)*.5; float a=smoothstep(.02,.26,h)*(1.-smoothstep(.86,1.,u)); gl_FragColor=vec4(fireTone(h*.92),a*k); }`
 // 直立火舌（火圈、焦坑）
 const tongueV=`attribute vec4 seat,look; uniform float t,grow; varying vec2 st; varying float sd,al; void main(){ st=vec2(uv.x*2.-1.,uv.y); sd=look.x; float age=t-look.y; al=smoothstep(0.,.12,age)*(1.-smoothstep(look.z*.6,look.z,age))*grow;
@@ -75,10 +74,6 @@ const tongueV=`attribute vec4 seat,look; uniform float t,grow; varying vec2 st; 
 const tongueF=NOISE+FIRE+`varying vec2 st; varying float sd,al; uniform float t; void main(){ if(al<=0.)discard; float y=st.y,n=fb(vec2(st.x*1.5+sd*31.,y*2.3-t*4.2)); float x=st.x+(n-.5)*1.1*y; float w=(1.-y)*(.55+.45*sqrt(clamp(y*5.,0.,1.))); float h=1.05-abs(x)/max(.03,w)*.62-y*.62+(n-.5)*.7; float a=smoothstep(.18,.42,h)*smoothstep(0.,.06,y); gl_FragColor=vec4(fireTone(h*.95),a*al); }`
 const rayF=inkGLSL+FIRE.replace(/float fb[^\n]*\n?/,'').replace(/`$/,'')+`
 varying vec2 st; varying float row,al,tint; void main(){ if(al<=0.)discard; vec4 s=inkLong(vec2(mix(.10,1.,st.x),st.y),row); vec4 c=inkTone(s,vec3(1.15,1.05,.70),mix(vec3(1.,.50,.06),vec3(.96,.26,.03),tint),vec3(.55,.08,.02)); gl_FragColor=vec4(c.rgb,c.a*al*smoothstep(0.,.12,st.x)); }`
-const smokeF=NOISE+`
-varying vec2 st; varying float k,sd; uniform float day; void main(){ if(k<=0.||k>=1.)discard; vec2 p=(st-.5)*2.; float r=length(p), f=.55*n2(p*1.9+sd*9.+vec2(0.,-k*1.4))+.45*n2(p*4.6-sd*5.-vec2(0.,k*2.2));
-  float a=smoothstep(1.,.18,r+.95*(f-.45))*smoothstep(0.,.10,k)*(1.-smoothstep(.40,1.,k))*.62; vec3 c=mix(vec3(.10,.085,.085),vec3(.46,.40,.38),smoothstep(-.5,.8,p.y*.7+f-.35))*mix(.55,1.,day); c=mix(c,vec3(1.,.36,.07),(1.-smoothstep(0.,.30,k))*smoothstep(.2,-.7,p.y)*.85); gl_FragColor=vec4(c,a); }`
-
 export function createMeteor(T,scene,{tier=3,camera=null,height=null}={}){
   let g=null,live=null,P
   const seed=n=>{let s=n;return()=>((s=s*16807%2147483647)/2147483647)}
@@ -100,13 +95,12 @@ export function createMeteor(T,scene,{tier=3,camera=null,height=null}={}){
     const cu={t:{value:0},open:{value:0}},cloud=add(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),mat(flatV,cloudF,cu),6);cloud.scale.setScalar(8.4)
     const gu={t:{value:-1},wind:{value:0},R:{value:4.5},span:{value:12},day,seed:{value:3}},gg=new T.PlaneGeometry(1,1,28,28).rotateX(-Math.PI/2),ground=add(gg,mat(groundV,groundF,gu,{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),4)
     const tu={head:{value:new T.Vector3()},vel:{value:new T.Vector3(0,1,0)},len:{value:5.6},wide:{value:1.75},t:time,k:{value:1}},tail=new T.PlaneGeometry(1,1,10,1)
-    const smokeTail=add(tail,mat(tailV,tailF,{...tu,len:{value:8.5},wide:{value:2.3},smoke:{value:1}}),7),fireTail=add(tail,mat(tailV,tailF,{...tu,smoke:{value:0}}),9)
-    const nr=hi?30:18,ru={ink:{value:inkAtlas(T)},t:gu.t,mode:{value:0},power:{value:1}},rays=add(inst(nr,i=>{const e=(i+.5)/nr*2-1;return [[e*1.45+(R1()-.5)*.18,(2.7+3.*R1())*(1.-.35*Math.abs(e)),.55+.75*R1(),.3+.5*R1()],[Math.floor(R1()*4),R1(),.05*R1(),.40+.30*R1()]]},['ray','look']),mat(rayV,rayF,ru),7)
+    const fireTail=add(tail,mat(tailV,tailF,tu),9)
+    const nr=hi?30:18,ru={ink:{value:inkAtlas(T)},t:gu.t,mode:{value:0},power:{value:1}},rays=add(inst(nr,i=>{const e=(i+.5)/nr*2-1;return [[e*1.27+(R1()-.5)*.27,(1.5+3.9*R1())*(1.-.35*Math.abs(e)),.55+.75*R1(),.3+.5*R1()],[Math.floor(R1()*4),R1(),.05*R1(),.40+.30*R1()]]},['ray','look']),mat(rayV,rayF,ru),7)
     const nf=hi?34:20,edge={t:time,grow:{value:0}},ring=add(inst(nf,i=>{const a=(i+.6*R1())/nf*6.283;return [[Math.sin(a)*4.25,.03,Math.cos(a)*4.25,.22+.62*R1()**2],[R1(),0,99,.26+.24*R1()]]},['seat','look']),mat(tongueV,tongueF,edge),9)
-    const nb=hi?22:13,bl={t:gu.t,grow:{value:1}},blaze=add(inst(nb,i=>{const a=R1()*6.283,d=.3+2.6*Math.sqrt(R1()),x=Math.sin(a)*d,z=Math.cos(a)*d;return [[x,.03,z>.15&&Math.abs(x)<1.7?-z*.8:z,(1.9-.45*d)*(.5+.6*R1())+.25],[R1(),.02+.10*R1(),1.0+1.1*R1(),.55+.6*R1()]]},['seat','look']),mat(tongueV,tongueF,bl),9)
-    const ns=hi?20:12,smoke=add(inst(ns,i=>[[i*2.4+R1(),.7+1.5*R1(),1.8+2.9*R1(),0],[R1(),.12+.6*i/ns,1.1+.55*R1(),1.5+1.5*R1()]],['puff','look']),mat(dustV,smokeF,{t:gu.t,day}),6)
+    const nb=hi?22:13,bl={t:gu.t,grow:{value:1}},blaze=add(inst(nb,i=>{const a=R1()*6.283,d=.3+2.6*Math.sqrt(R1()),x=Math.sin(a)*d,z=Math.cos(a)*d;return [[x,.03,z>.15&&x<.35?-z*.8:z,(1.9-.45*d)*(.5+.6*R1())+.25],[R1(),.02+.10*R1(),1.0+1.1*R1(),.55+.6*R1()]]},['seat','look']),mat(tongueV,tongueF,bl),9)
     const HOT=[[1.15,1.05,.72],[1.,.50,.06],[.70,.12,.02]],embers=[inkBurst(T,scene,HOT,{n:hi?26:16,size:[.75,.14],speed:4.6,life:.8,seed:23,order:11}),inkBurst(T,scene,HOT,{n:hi?18:10,size:[.34,.10],speed:3.2,life:1.3,seed:67,order:11})]
-    P={ball,bu,fly,nest,cloud,cu,ground,gg,gu,tu,smokeTail,fireTail,rays,ring,edge,blaze,smoke,embers,time,day}
+    P={ball,bu,fly,nest,cloud,cu,ground,gg,gu,tu,fireTail,rays,ring,edge,blaze,embers,time,day}
   }
   const hit=new T.Vector3(),pos=new T.Vector3(),q0=new T.Quaternion(),dir=new T.Vector3()
   function lay(p){const {gg,ground,gu}=P,a=gg.attributes,w=gu.span.value;ground.position.copy(p);for(let i=0;i<a.position.count;i++){const x=(a.uv.getX(i)-.5)*w,z=(.5-a.uv.getY(i))*w,y=height?.(p.x+x,p.z+z);a.position.setXYZ(i,x,(Number.isFinite(y)&&Math.abs(y-p.y)<1.6?y-p.y:0)+.06,z)}a.position.needsUpdate=true}
@@ -120,22 +114,24 @@ export function createMeteor(T,scene,{tier=3,camera=null,height=null}={}){
       if(live!==s){hide();live=s;s.laid=null;s.boom=false;s.cam=cam?Math.atan2(cam.position.x-p.x,cam.position.z-p.z):s.yaw+1.6;P.gu.seed.value=1+(Math.abs(p.x*5.1+p.z*2.3)%40)}
       g.visible=true; if(!s.laid||s.laid.distanceToSquared(p)>.0025){s.laid=(s.laid||new T.Vector3()).copy(p);lay(p)}
       const cs=Math.sin(s.cam),cc=Math.cos(s.cam),S=METEOR.size
-      hit.set(p.x-cs*METEOR.back,p.y+.62,p.z-cc*METEOR.back); dir.set(cc*.62-cs*.30,1,-cs*.62-cc*.30).normalize()
+      // 以施放時的視線把隕石放在目標右後方，圈和地裂仍在實際命中點。
+      const flank=1.48
+      hit.set(p.x-cs*METEOR.back+cc*flank,p.y+.52,p.z-cc*METEOR.back-cs*flank); dir.set(cc*.62-cs*.30,1,-cs*.62-cc*.30).normalize()
       P.time.value+=dt; P.day.value=day; P.gu.t.value=t;P.gu.wind.value=wind;P.gu.R.value=R
       const far=METEOR.high*(1-drop**1.55), falling=drop>0&&t<0
       pos.copy(hit).addScaledVector(dir,far)
-      P.ball.visible=drop>0&&t<1.15; P.ball.position.copy(pos); const sink=ease(.45,1.15,t); if(t>=0)P.ball.position.y-=sink*1.7
+      P.ball.visible=drop>0&&t<1.15; P.ball.position.copy(pos); const sink=ease(.12,.83,t); if(t>=0)P.ball.position.y-=sink*1.7
       P.ball.scale.setScalar(S*(falling?ease(0,.14,drop):1)); if(t<0)P.ball.rotation.set(P.time.value*2.1,P.time.value*3.2,.4); P.bu.heat.value=t<0?1:1-.75*ease(.15,1.,t)
-      for(const m of [P.smokeTail,P.fireTail]){m.visible=drop>.02&&t<.22;const u=m.material.uniforms;u.head.value.copy(pos);u.vel.value.copy(dir);u.k.value=t<0?ease(.02,.22,drop):1-ease(0,.22,t)}
+      for(const m of [P.fireTail]){m.visible=drop>.02&&t<.22;const u=m.material.uniforms;u.head.value.copy(pos);u.vel.value.copy(dir);u.k.value=t<0?ease(.02,.22,drop):1-ease(0,.22,t)}
       P.cloud.position.copy(hit).addScaledVector(dir,METEOR.high*.62);P.cloud.position.y=p.y+4.9;P.cloud.rotation.set(.40,s.cam,0,'YXZ');P.cu.t.value=P.time.value+3;P.cu.open.value=ease(0,.5,wind)*(1-ease(.05,.8,t));P.cloud.visible=P.cu.open.value>.004
       const F=P.fly,N=P.nest
       P.ring.position.set(p.x,p.y,p.z);P.ring.scale.set(R/4.5,1,R/4.5);P.edge.grow.value=ease(.15,.6,wind)*(1-ease(0,.18,t));P.ring.visible=P.edge.grow.value>.004
-      P.rays.position.set(hit.x,p.y+.05,hit.z);P.rays.visible=t>=0&&t<.8;P.blaze.position.set(hit.x,p.y,hit.z);P.blaze.rotation.y=N.m.rotation.y=s.cam;P.blaze.visible=P.smoke.visible=t>=0;P.smoke.position.set(hit.x-cs*.6,p.y+.2,hit.z-cc*.6)
+      P.rays.position.set(hit.x,p.y+.05,hit.z);P.rays.visible=t>=0&&t<.8;P.blaze.position.set(hit.x,p.y,hit.z);P.blaze.rotation.y=N.m.rotation.y=s.cam;P.blaze.visible=t>=0
       if(t>=0&&!s.boom){s.boom=true;pos.set(hit.x,p.y+.8,hit.z);for(const c of P.embers)c.fire(pos,s.cam)}
       for(const c of P.embers)c.step(dt)
-      F.m.visible=t>=0&&t<1.5;N.m.visible=t>=0;F.m.position.copy(p);N.m.position.set(hit.x,p.y,hit.z)
-      if(F.m.visible){F.list.forEach((f,i)=>{const air=2*f.up/11,h=Math.min(t,air),k=1-ease(air+.1,air+.55,t);F.spot.setXYZW(i,Math.sin(f.a)*(.7+f.v*h),f.up*h-5.5*h*h+.07,Math.cos(f.a)*(.7+f.v*h),f.s*k*Math.min(1,.3+t*12));q0.setFromAxisAngle(f.ax,f.w*h);F.turn.setXYZW(i,q0.x,q0.y,q0.z,q0.w)});F.spot.needsUpdate=F.turn.needsUpdate=true;F.u.heat.value=.85*(1-ease(.15,.9,t))}
-      if(N.m.visible){N.list.forEach((f,i)=>{const up=ease(0,.16,t)*(1-ease(1.55,2.25,t));const X=Math.sin(f.a)*f.d,Z=Math.cos(f.a)*f.d;N.spot.setXYZW(i,X,f.s*(up*1.05-.75),Z>.1&&Math.abs(X)<1.5?-Z*.7:Z,f.s*(.4+.6*up));q0.setFromAxisAngle(f.ax,f.w);N.turn.setXYZW(i,q0.x,q0.y,q0.z,q0.w)});N.spot.needsUpdate=N.turn.needsUpdate=true;N.u.heat.value=.95-.8*ease(.3,1.6,t)}
+      F.m.visible=t>=0&&t<1.5;N.m.visible=t>=0;F.m.position.set(p.x-cs*1.15,p.y,p.z-cc*1.15);F.m.rotation.y=s.cam;N.m.position.set(hit.x,p.y,hit.z)
+      if(F.m.visible){F.list.forEach((f,i)=>{const air=2*f.up/11,h=Math.min(t,air),k=1-ease(air+.1,air+.55,t);F.spot.setXYZW(i,Math.sin(f.a)*(.7+f.v*h),f.up*h-5.5*h*h+.07,Math.cos(f.a)*(.7+f.v*h)*(Math.cos(f.a)>0&&Math.abs(Math.sin(f.a))<.56?-.52:1),f.s*k*Math.min(1,.3+t*12));q0.setFromAxisAngle(f.ax,f.w*h);F.turn.setXYZW(i,q0.x,q0.y,q0.z,q0.w)});F.spot.needsUpdate=F.turn.needsUpdate=true;F.u.heat.value=.85*(1-ease(.15,.9,t))}
+      if(N.m.visible){N.list.forEach((f,i)=>{const up=ease(0,.16,t)*(1-ease(1.55,2.25,t));const X=Math.sin(f.a)*f.d,Z=Math.cos(f.a)*f.d;N.spot.setXYZW(i,X,f.s*(up*1.05-.75),Z>.1&&X<.1?-Z*.7:Z,f.s*(.4+.6*up));q0.setFromAxisAngle(f.ax,f.w);N.turn.setXYZW(i,q0.x,q0.y,q0.z,q0.w)});N.spot.needsUpdate=N.turn.needsUpdate=true;N.u.heat.value=.95-.8*ease(.3,1.6,t)}
       return true
     },
     dispose(){hide();if(!g)return;scene.remove(g);g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});for(const c of P.embers)c.dispose();g=null}
