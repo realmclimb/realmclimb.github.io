@@ -1209,9 +1209,11 @@ function syncHair(r, dt) {
   window.F1.update(c, h, dt || 1 / 60);
 }
 
+// 別人正在攻擊、蓄力或放技能：攻擊片段是逐格對時的（ts 0、只播一次）
+const remoteActing = root => { const r = RL.find(o => o.root === root), a = r?.anim; return !!r && !!(r.show20?.posing || a?.n === H.heavyClip || (a?.once && a.ts === 0)); };
 let cosmeticsWear;
 function syncCloak(r) {
-  if (cosmeticsWear === undefined) cosmeticsWear = createWear(H.THREE);
+  if (cosmeticsWear === undefined) cosmeticsWear = createWear(H.THREE, location.search, { ...window.__wearModels, changed: () => { for (const o of RL) if (o.root && o.sex && o.cosmetics) syncCloak(o); }, acting: remoteActing });
   cosmeticsWear?.apply(r.root, r.sex, r.cosmetics, r.cc.hairObj, r.cloak === 'cloak_wolf', r.cc.look.hair);
   const hair = r.sex === 'f' && r.cc.look.hair === 8 ? r.cc.hairObj : null;
   window.__cloak?.apply(r.root, r.sex, r.cloak === 'cloak_wolf', hair);
