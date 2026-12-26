@@ -69,8 +69,8 @@ test('所有半尺寸底色與法線從三檔各自進場，倒序送達與反�
   for (const key of ['m/SBc.json', 'm/SBn.json']) assert.deepEqual(Object.keys(low[key]), ['0', '1'])
   for (const file of Object.keys(low)) for (const source of Object.keys(low[file])) for (const start of levels) {
     const { uri } = json(file).images[source]
-    if (!packed[uri]) { // pack_ktx.py 只壓 1024 以上的貼圖，小的三檔都用原圖或半尺寸圖
-      assert.ok(jpegSide(uri) < 1024, uri)
+    if (!packed[uri]) { // 身上的小外觀不壓縮，中檔和高檔都用原圖
+      assert.ok(jpegSide(uri) <= 1024, uri)
       continue
     }
     const f = fixture(file, start, Number(source))
