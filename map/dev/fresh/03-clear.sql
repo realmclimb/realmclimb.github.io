@@ -67,10 +67,35 @@ begin
  then raise exception '存檔世代不同，請重新整理。'; end if;
  return rc_save20.player_save_v(p_patch,p_key,p_sv,p_base,p_dev);
 end $$;
-create function public.player_set(p_data jsonb) returns void language plpgsql set search_path=pg_catalog as $$
-begin raise exception '存檔世代不同，請重新整理。'; end $$;
-create function public.player_update(p_patch jsonb) returns void language plpgsql set search_path=pg_catalog as $$
-begin raise exception '存檔世代不同，請重新整理。'; end $$;
+-- 萬獸原野與登界共用 players。只允許前者 register / snapshot 的頂層欄位。
+-- 回傳可替換的欄位，讓 set 在同一個 upsert 內保留登界世代、角色、位置。
+create function rc_save20.field_keys(payload jsonb) returns text[]
+language plpgsql set search_path=pg_catalog as $$
+declare keys constant text[] := array[
+ 'uid','created','v','xv','name','look','lv','exp','stats','pts','gold','inv',
+ 'kills','deaths','ex','ex2','ex3','bag','qs','ld','sk','sl','gift','gq','kc',
+ 'tr7','h6','b7','m7','pk','x8','updated'];
+begin
+ if auth.uid() is null or not exists(select from auth.users where id=auth.uid())
+ or jsonb_typeof(payload) is distinct from 'object' or payload='{}'::jsonb
+ then raise exception '存檔世代不同，請重新整理。'; end if;
+ if (payload - keys)<>'{}'::jsonb then raise exception '存檔世代不同，請重新整理。'; end if;
+ return keys;
+end $$;
+revoke all on function rc_save20.field_keys(jsonb) from public,anon,authenticated,service_role;
+create function public.player_set(p_data jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+declare keys text[] := rc_save20.field_keys(p_data);
+begin
+ insert into public.players as p(user_id,data) values(auth.uid(),p_data)
+ on conflict(user_id) do update set data=(p.data - keys) || excluded.data;
+end $$;
+create function public.player_update(p_patch jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+begin
+ perform rc_save20.field_keys(p_patch);
+ perform rc_save20.player_update(p_patch);
+end $$;
 revoke all on function public.player_save_v(jsonb,text,bigint,bigint,text),public.player_set(jsonb),public.player_update(jsonb) from public,anon;
 grant execute on function public.player_save_v(jsonb,text,bigint,bigint,text),public.player_set(jsonb),public.player_update(jsonb) to authenticated;
 create policy generation20_insert on public.players as restrictive for insert to authenticated with check(false);

@@ -41,6 +41,7 @@ drop function public.player_save_v(jsonb,text,bigint,bigint,text),public.player_
 alter function rc_save20.player_save_v(jsonb,text,bigint,bigint,text) set schema public;
 alter function rc_save20.player_set(jsonb) set schema public;
 alter function rc_save20.player_update(jsonb) set schema public;
+drop function rc_save20.field_keys(jsonb);
 drop schema rc_save20;
 notify pgrst,'reload schema';
 commit;

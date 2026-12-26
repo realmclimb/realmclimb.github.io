@@ -61,19 +61,43 @@ try{
  await q(restore)
  assert.deepEqual(await count(),full)
  await fail(restore,/不是待還原/)
+ await q('begin;set local role authenticated')
+ await q(`select player_set('{"map1":{"sv":1}}');select player_update('{"lv":3}')`)
+ assert.deepEqual((await q('select player_get() as d')).rows[0].d,{map1:{sv:1},lv:3})
+ await q('rollback')
  console.log('含好友與隱藏任務還原、拒絕重複執行通過')
  await q(clear)
  for(const g of [false,true]){
   await character(g)
+  const field={uid:37,created:'2026-12-01',v:2,name:g?'山雀':'溪流',lv:1,stats:{},ex3:[],x8:{}}
+  const read=async()=> (await q('select player_get() as d')).rows[0].d
+  const set=()=>c.query('select player_set($1::jsonb)',[JSON.stringify(field)])
+  const update=()=>c.query('select player_update($1::jsonb)',[JSON.stringify({v:2,name:field.name,lv:2,exp:15})])
+  if(!g){await set();await update();assert.deepEqual(await read(),{...field,lv:2,exp:15})}
   for(const path of ["player_set('{}')","player_update('{}')","player_save_v('{}','map1',1,0,'')","player_save_v('{\"generation\":20,\"map1\":{}}','map1',1,0,'')"])
    await fail('select '+path,/請重新整理/)
+  for(const rpc of ['player_set','player_update']){
+   for(const key of ['map1','map1pos','generation']){
+    await fail(`select ${rpc}('{"name":"舊","${key}":null}')`,/請重新整理/)
+   }
+  }
   await fail("insert into players(user_id) values(auth.uid())",/row-level security/)
   await q(`select player_save_v('{"generation":20,"map1":{"generation":20,"cid":"x","sv":1,"ls":{}}}','map1',1,0,'d');
    select player_save_v('{"generation":20,"map1pos":{"generation":20,"cid":"x","sv":1,"t":2,"dev":"d"}}','map1',null,1,'d')`)
   assert.equal((await q("select count(*) n from players where data ? 'map1pos' and data ? 'map1'")).rows[0].n,'1')
+  const both=await read()
+  if(!g)assert.equal(both.lv,2)
+  const map={generation:20,map1:both.map1,map1pos:both.map1pos}
+  await set()
+  assert.deepEqual(await read(),{...field,...map})
+  await update()
+  assert.deepEqual(await read(),{...field,...map,lv:2,exp:15})
+  await fail(`select player_set('{"map1":{"sv":99}}')`,/請重新整理/)
+  await fail(`select player_update('{"map1":{"sv":99}}')`,/請重新整理/)
+  assert.deepEqual(await read(),{...field,...map,lv:2,exp:15})
   await q('reset role')
  }
  await fail(restore,/已有新資料/)
  assert.equal((await q('select count(*) n from names')).rows[0].n,'2')
- console.log('舊寫入被拒，訪客與 Google 替身取回舊名、新建角色、存位置、拒絕覆蓋新資料通過')
+ console.log('登界舊寫入被拒，萬獸原野建角、存讀及共存，訪客與 Google 替身取回舊名、新建角色、存位置、拒絕覆蓋新資料通過')
 }finally{await c.end();await db.stop()}
