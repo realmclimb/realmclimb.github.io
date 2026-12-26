@@ -9934,6 +9934,9 @@ function step(dt){
  // 鏡頭跟著倒下的高度，避免近距離只看見角色頭頂或被重生按鈕遮住。
  const fallView=CB.dead?SS(.75,2.3,CB.deadT):0;
  if(!FREE.on&&(FREE.yaw||FREE.pitch)){const k=Math.exp(-dt*7);FREE.yaw=ang(FREE.yaw)*k;FREE.pitch*=k;if(Math.abs(FREE.yaw)<.002&&Math.abs(FREE.pitch)<.002)FREE.yaw=FREE.pitch=0}   /* 放開滾輪＋左鍵：鏡頭回到背後 */
+ // 12-26 攀繩：鏡頭在崖壁那一側時平順轉到旁邊。原本下繩一過崖邊，鏡頭從 7 公尺一格縮到貼臉
+ if(P.climb&&!first&&cam.dist<80){const rp=ROPES.find(r=>r.cable===P.climb.cable);if(rp){const wall=Math.atan2(rp.b[0]-rp.a[0],rp.b[1]-rp.a[1]),off=ang(cam.yaw+Math.PI-wall),e=1.78-Math.abs(off);   // off：鏡頭方位和崖壁方向的夾角，1.78 約 102 度
+  if(e>0)cam.yaw+=(off<0?-1:1)*Math.min(e,Math.min(2.4,.4+P.climb.t*4,e*5+.12)*dt)}}
  const pitch=L(CL(cam.pitch+(first?0:FREE.pitch),-.2,1.45),CL(cam.pitch,.32,1),fallView),vyaw=cam.yaw+(first?0:FREE.yaw);
  const cp=Math.cos(pitch),sp=Math.sin(pitch);const tx=P.X,ty=P.Y,tz=P.y+L(camTZ,.42,fallView);
  let dist=L(cam.dist,CL(cam.dist,3.8,7),fallView);
