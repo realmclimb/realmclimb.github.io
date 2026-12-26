@@ -970,7 +970,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='e666f4f30619be6f'
+const TERRAIN_KEY='facb51dd43cf58fd'
 let terrainStore, terrainBytes
 // 僅用於顯示。中央差分會把崖腳低側的陡度平均掉，兩個半格還可能朝不同方向傾斜。
 // 用同一份索引所對應的兩個三角面算岩色，另存一個頂點值，快取命中也要執行。不改 AW（植被、原本的岩色）或 G（走面）。
@@ -1011,7 +1011,7 @@ function buildTerrain(){
   const X=a[0]+(b[0]-a[0])*t,Y=a[1]+(b[1]-a[1])*t,l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;XR.push([X,Y]);planBridge(X-ux*14,Y-uy*14,X+ux*14,Y+uy*14,6,L(c[2],d[2],u)+1.2)}}
  autoBridges(ROUTES.ring.P);autoBridges(ROUTES.fall.P);
  for(const b of bridgePlans)gradeBanks(...b);
- gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],160,218.5,19.8,10);gradeRoad(ROUTES.ring.P[18],ROUTES.ring.P[17],-32,8,10,21.2);   // 伯恩溪口橋兩頭：路順順降到橋面
+ gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],160,218.5,19.8,10);gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],247,283,10,20.6);   // 伯恩溪口橋兩頭：路順順降到橋面
  // 水門兩端各整平跨過落地線的格點。高度、法線、碰撞與快取都走同一份地形。
  for(const x of [604,700]){
   const h=gridH(x,592)
