@@ -15,20 +15,21 @@ for n, token in {
     12: "const DEF=",
     27: "const HAIRS=",
     57: "const drawPlain=",
-    74: "const loadGLB=",
-    84: "async function prepare",
-    157: "const skinIdx",
-    186: "headBind=",
-    213: "const al=",
-    224: "scalpWeights",
-    309: "function hairDepth",
-    325: "function hairDet",
-    360: "async function setHair",
-    426: "function earAux",
-    435: "function defNormals",
-    442: "function deform",
-    444: "D.tuckSrc",
-    472: "computeBoundingSphere",
+    63: "const NQ=",
+    110: "const loadGLB=",
+    120: "async function prepare",
+    193: "const skinIdx",
+    225: "headBind=",
+    252: "const al=",
+    263: "scalpWeights",
+    348: "function hairDepth",
+    364: "function hairDet",
+    405: "async function setHair",
+    471: "function earAux",
+    480: "function defNormals",
+    487: "function deform",
+    489: "D.tuckSrc",
+    517: "computeBoundingSphere",
 }.items():
     if token not in take(n):
         raise ValueError(f"請核對 cc.js 第 {n} 行的 {token}")
@@ -42,48 +43,52 @@ let S;
     + take(4, 12)
     + take(27).split(";window.HAIRS")[0]
     + ";\n"
-    + take(18).split(",locked=")[0]
-    + ";\n"
+    + take(13).split("let S=")[0]
+    + "\n"
+    + take(18)
     + take(19, 22)
     + take(28, 57)
+    + take(63, 64)
+    # 近身影子小圖只照自己，別人身上照舊用大影子圖。
+    + "const nearShade=()=>{};\n"
 )
-s += take(72, 74).replace(
+s += take(108, 110).replace(
     "f.slice(0,f.lastIndexOf('/')+1),ok,no",
     """f.slice(0,f.lastIndexOf('/')+1),gl=>{release();ok(gl)},e=>{release();no(e)}""",
 ).replace(
     "loader.parse",
     """const release=()=>{for(const b of j.buffers||[])if(b.uri?.startsWith('blob:'))URL.revokeObjectURL(b.uri)};loader.parse""",
 ) + take(
-    76
+    112
 )
 # 每個性別只分析一次。貼圖與清除五官底色的取樣半徑一起縮半。
 s += (
-    take(84, 157)
+    take(120, 193)
     # 遠端建立時已有分段讓步，維持原本一次取樣。
     .replace("function sampleScalp(){const hT=", "const hT=")
     .replace("return{T:Int32Array.from(hT),P:Float32Array.from(hP),N:Float32Array.from(hN)}}", "")
     .replace("TW=img.width,TH=img.height", "TW=1024,TH=1024")
     .replace("drawImage(img,0,0)", "drawImage(img,0,0,TW,TH)")
     .replace("const R=24,Sm", "const R=12,Sm")
-    + take(171)
-    + take(186)
+    + take(210)
+    + take(225)
 )
 s += (
     """return {root,sk,H,bindMW,headBind,defData,
  scalp:{T:Int32Array.from(hT),P:Float32Array.from(hP),N:Float32Array.from(hN)},
- face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),base:px,
+ face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),K:Float32Array.from(fK),base:px,
  skinIdx:Int32Array.from(skinIdx),skinW:Float32Array.from(skinW),ref,TW,TH,cx:cx2}}
 }
 function paint(C){const F=C.face,H=C.H,r=H.r;
 """
-    + take(192, 194)
-    + take(196, 213)
+    + take(231, 233)
+    + take(235, 252)
     + """F.cx.putImageData(out,0,0);return F.cx.canvas}
 """
 )
-s += take(222, 292).replace(
+s += take(261, 331).replace(
     "window.__scT=TT.map((t,i)=>i?Math.round(t-TT[i-1]):NC);", ""
-) + take(309, 359).replace("(isPrem()||VIVALL)?1:0", "h.userData.vivid?1:0")
+) + take(348, 404).replace("(isPrem()||VIVALL)?1:0", "h.userData.vivid?1:0")
 # 失敗的圖不能留在快取裡，否則遠端重試仍會一直得到空貼圖。
 s = s.replace(
     "()=>ok(null)));return detCache[id]",
@@ -91,19 +96,19 @@ s = s.replace(
 )
 # 保留收耳和臉部形變，捨去本機編輯器的貼圖操作和已停用的胸臀滑桿。
 s += (
-    take(426, 431)
+    take(471, 476)
     .replace(";window.__earHide=ax.hide.length", "")
     .replace(";window.__earHide=0", "")
     + "}\n"
-    + take(435, 440)
-    + take(442)
-    + take(444, 445)
-    + take(449, 456)
-    + take(467, 472)
+    + take(480, 485)
+    + take(487)
+    + take(489, 490)
+    + take(494, 501)
+    + take(512, 517)
 )
 s += """return {DEF,SS,loader,earAux,prepare,loadFace,loadGLB,paint,deform,hairDet,scalpWeights,hairStrand,hairDepth,
  gradCoord,hairTint,hairShade,HRF,HNS,HEADK,RF,
- select(look){S=look;fixFace();return hairE(S.hair)[0]},
+ select(look){S=wear(look);fixFace();return hairE(S.hair)[0]},
  vivid:()=>isPrem()||VIVALL,skin:()=>hexRGB(SKIN[S.skin])}
 }
 """

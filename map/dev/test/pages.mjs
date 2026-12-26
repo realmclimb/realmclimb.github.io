@@ -273,9 +273,9 @@ for (let i = 1; i <= Number(group(/const loadingPicture=1\+Math.floor\(Math.rand
   check(home, 'ui/load' + i + '.jpg')
 for (const [, id] of group(/const HAIRS=(.*?);window.HAIRS/, text('/cc/cc.js')).matchAll(/\[(\d+),/g)) {
   if (id === '0') continue
-  check(home, 'cc/hair/hair' + id + '.png')
   if (id !== '201') check(home, 'cc/h/h' + id + '.json')
 }
+for (const [, f] of text('/dev/game/creator_cards.mjs').matchAll(/"file":"([^"]+)"/g)) check(home, 'cc/cards/' + f)   // 創角圖卡
 const cloak = '/dev/game/cloak_shapes.mjs'
 for (const sex of ['m', 'f']) {
   const v = group(new RegExp(sex + ": '([^']+)'"), text(cloak))

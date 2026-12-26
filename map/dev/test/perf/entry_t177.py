@@ -127,7 +127,7 @@ def run(ctx, url, q, speed, name):
     p.wait_for_function("!!stages.out", polling=50)
     assert not errors, errors
     print(name, "out", p.evaluate("[stages.title,stages.click,stages.out,__dbg.quality]"), errors, flush=True)
-    assert p.locator("#ccName").is_visible()
+    assert p.locator("#ccPanel").is_visible()
     if VIS:
         result = p.evaluate("pictureReady")
         (out / (name + ".webp")).write_bytes(base64.b64decode(result.pop("picture").split(",")[1]))
@@ -152,7 +152,9 @@ def run(ctx, url, q, speed, name):
         p.close()
         return
     # 進場後才啟動遠景串流。手動停格時需先送出角色並完成轉場。
+    p.click("#ccRail button:last-child")   # 名字在最後一頁
     p.fill("#ccName", "艾柏旅人")
+    p.click("#ccNext")
     p.click("#ccGo")
     p.wait_for_function("document.querySelector('#ccUI').classList.contains('out')", polling=100)
     p.evaluate("window.finishCreation()")

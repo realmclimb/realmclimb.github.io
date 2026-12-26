@@ -20,6 +20,7 @@
      ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
+import { nameService } from './name_service.mjs';
 import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { receivePose } from '../dev/animation/hero_life.mjs';
 import { followMotion } from './follow_motion.mjs';
@@ -388,6 +389,7 @@ async function cloudInit() {
   if (saver.S.paused || SV.passive) return;
   if (csv && m.ls) remember(m);
   saver.start({ base: csv, minVer: dec === 'push' ? csv + 1 : 0 });
+  if (ls.get('rc_name')) NAMES.claim(ls.get('rc_name'));
   proven();
   LOG('雲端存檔就緒', m ? '（雲端 ' + new Date(+m.t).toLocaleString() + '）' : '（雲端還沒有存檔）');
 }
@@ -1391,7 +1393,9 @@ window.__mpTick = tick;
 
 /* ============================== 啟動 ============================== */
 /* 測試／除錯用：等到雲端已同步（或失敗）才回傳 */
-window.RCMP = { get cloudNote() { return awayNote(); }, baseline: () => baseline(), confirmNew: name => confirmNew(name), get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, cloud: SV.err, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
+/* 角色名字：創角時檢查與登記；每次開頁接上雲端後再登記一次（先玩再連上的人補登記，也讓伺服器知道訪客還在玩） */
+const NAMES = nameService({ client: () => (OFF || away === 'gone' ? null : SV.client), log: LOG });
+window.RCMP = { nameCheck: NAMES.check, nameClaim: NAMES.claim, get cloudNote() { return awayNote(); }, baseline: () => baseline(), confirmNew: name => confirmNew(name), get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, cloud: SV.err, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
 if (!OFF) {
   /* 雲端存檔與連線同時開始（不擋遊戲；失敗＝單機，進度照樣存在本機） */
   /* 第一次連不上雲端（離線開頁、伺服器暫時掛掉）：依錯誤性質排重試（cloud_retry.mjs）；回到前景、網路恢復、玩家按重試就馬上檢查一次。

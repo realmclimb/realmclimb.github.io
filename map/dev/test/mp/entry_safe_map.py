@@ -35,6 +35,7 @@ def enter(p, create=False):
     if create:
         p.wait_for_function("window.__mpHost&&!document.querySelector('#ccUI').hidden&&getComputedStyle(cc_load).display!=='grid'")
         p.wait_for_timeout(1500)
+        p.click('#ccRail button:last-child')   # 名字在最後一頁
         p.fill('#ccName', '新旅人')
         p.wait_for_function("()=>{if(!localStorage.rc_name)ccGo.click();return localStorage.rc_name==='新旅人'}", polling=1500)
     p.wait_for_function("window.__mpHost&&(!document.querySelector('#load')||document.querySelector('#load').classList.contains('out'))&&!document.body.classList.contains('ccm')&&window.__grow")

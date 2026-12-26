@@ -10,13 +10,14 @@ const HAIRC_OLD=['#231d1a','#4a3326','#7a4f35','#a8784f','#cfaa72','#e6d8b8','#b
 const PREMC=['#ff4f9a','#ffb0d0','#c48cff','#8456ff','#4f7dff','#86ccff','#3fdccc','#79e070','#ffe05a','#ffa640','#ff4a3c','#b0103c','#f3f0ff','#1b1d3a'],ALLC=HAIRC.concat(PREMC);
 const GPRE=[['薰紫→天藍',12,15,.55,.6],['櫻粉→薰紫',11,12,.5,.6],['玫瑰→櫻粉',10,11,.55,.55],['火焰→金黃',20,18,.5,.55],['銀白→冰藍',22,15,.55,.6],['墨黑→寶藍',0,14,.62,.45],['湖水→寶藍',16,14,.5,.6],['金黃→蜜橘',18,19,.5,.6]];
 const EYEC=['#a8693a','#3b2416','#6b4423','#3c6e8f','#3f7a4e','#7a8a96','#a0522d','#5e3a7a','#c08a2c'];
-const DEF={sex:'m',hair:0,hairColor:1,height:1,head:1,shoulder:1,nose:1,noseH:1,noseW:1,face:0,beardA:1,beardColor:1,mark:0,beard:0,makeup:0,bust:1,hip:1,skin:0,eye:13,eyeColor:0,eyeSize:1,eyeGap:1,eyeY:0,eyeTilt:0,brow:12,browColor:1,browY:0,browSize:1,mouth:5,mouthY:0,mouthSize:1,hairColorP:12,hairG:0,hairC2:15,hairGP:.55,hairGS:.6};
+/* 12-27 外觀第 2 版：顏色存 #rrggbb（色票＋細調的結果，編號也收）；髮型存編號 hid（增減款式不會錯位），hair 只是清單位置；拿掉胸、臀、一般髮色、高級款鎖定；加耳朵大小、眉毛角度（表情用） */const CV=(A,c)=>typeof c==='string'&&/^#[0-9a-f]{6}$/.test(c)?c:A[c]||A[0];const DEF={v:2,sex:'m',hid:null,hair:0,height:1,head:1,shoulder:1,nose:1,noseH:1,noseW:1,face:0,beardA:1,beardColor:1,mark:0,beard:0,makeup:0,earSize:1,browTilt:0,skin:0,eye:13,eyeColor:0,eyeSize:1,eyeGap:1,eyeY:0,eyeTilt:0,brow:12,browColor:1,browY:0,browSize:1,mouth:5,mouthY:0,mouthSize:1,hairColorP:1,hairG:0,hairC2:11,hairGP:.52,hairGS:.55};
 const HAIRS={m:[[1,'清爽短髮'],[4,'側分短髮'],[6,'長瀏海'],[7,'平頭短髮'],[8,'中分短髮'],[21,'狼尾短髮'],[22,'刺蝟短髮'],[23,'油頭後梳'],[24,'低馬尾長髮'],[25,'浪人高髻'],[0,'光頭'],[101,'風捲緞髮']/* 12-09 晚：製作人決定不當高級款，歸一般款 */],f:[[2,'層次短髮'],[3,'低髮髻'],[5,'高馬尾'],[9,'雙包包頭'],[10,'短雙馬尾'],[11,'高丸子頭'],[12,'皇冠編髮'],[131,'及肩半紮公主頭'],[14,'精靈長直髮'],[15,'側分及下巴短髮'],[201,'冠編長髮',2]/* 代理B F1 */,[0,'光頭']]};
+const wear=o=>{const T=Object.assign({},DEF,o);if(T.hid!=null){const i=HAIRS[T.sex==='f'?'f':'m'].findIndex(e=>e[0]===T.hid);T.hair=i<0?0:i}return T};
 const hairE=i=>HAIRS[S.sex][i]||HAIRS[S.sex][0];
 const HQ0=new URLSearchParams(location.search),VRW=+(HQ0.get('vrw')??0)/* 12-11 代理C：鮮豔模式邊緣光改成純同色（原混白 .35 會把背光的髮梢洗成灰濁；?vrw=.35 可比較） */,VA=(HQ0.get('va')||'.16,.46').split(',').map(Number),VF=+(HQ0.get('vf')??.3),VL=+(HQ0.get('vl')??.4);/* 鮮豔模式光線：環境光下／上、相機補光保留比例、受光面提亮 */
-const isPrem=()=>!!hairE(S.hair)[2]||/gradtest/.test(location.search);/* 12-10：高級髮型才有鮮豔色盤、漸層、鮮豔上色 */
+const isPrem=()=>true;
 const VIVALL=!/novivid/.test(location.search);/* 12-10 製作人定案：一般髮型也用鮮豔上色（?novivid＝舊畫法，比較用） */
-const hairRootHex=()=>isPrem()?ALLC[S.hairColorP]:HAIRC[S.hairColor];
+const hairRootHex=()=>CV(ALLC,S.hairColorP);
 /* 五官擺放（以頭為單位：r＝頭殼半寬，從鼻尖量起） */
 const LAY={eyeY:.38,eyeX:.50,eyeW:.78,browY:.76,browX:.55,browW:.62,mouthY:-.19,mouthW:.50,noseW:.36};/* 12-09 照目標臉量：眼睛在下巴上 0.85、眉 1.23、鼻 0.47、嘴 0.28（單位＝頭殼半寬） */
 
@@ -47,6 +48,9 @@ function drawImgTint(x,im,W,H,flip,test,col,base){x.clearRect(0,0,W,H);x.save();
 const drawEye=(x,style,iris,flip)=>{const im=FIMG.eye[style];if(im)drawImgTint(x,im,256,192,flip,(mx,mn,l)=>mx-mn>45&&l>70&&l<205,iris,118)/* 新眼睛（12-04 GPT）：虹膜是棕色漸層，依亮度換成瞳色；深色外框、眼白、高光不動 */};
 const drawBrow=(x,style,col)=>{const im=FIMG.brow[style];if(im)drawImgTint(x,im,256,96,false,()=>true,col,42)/* 新眉毛是單色深棕，整條依亮度換成眉色 */};
 const drawPlain=(x,k,id,W,H,flip)=>{x.clearRect(0,0,W,H);const im=FIMG[k][id];if(!im)return;x.save();if(flip){x.translate(W,0);x.scale(-1,1)}x.drawImage(im,0,0,W,H);x.restore()};
+const NQ=new URLSearchParams(location.search),NV=(k,d)=>(NQ.get(k)||d).split(',').map(Number),SKH=NV('skh','.55,.33'),SKD=NV('skd','.8,.4')
+,HBL=NV('hbl','.2,.19'),HGR=NV('hgr','1.6'),HWT=NV('hwt','.22'),HSH=NV('hsh','.5,.22,.52');
+const nearShade=()=>{};
 const loader=new THREE.GLTFLoader();if(window.MeshoptDecoder)loader.setMeshoptDecoder(MeshoptDecoder);
 function d2blob(u){const i=u.indexOf(',');const mt=u.slice(5,u.indexOf(';'));const bin=atob(u.slice(i+1));const a=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);return URL.createObjectURL(new Blob([a],{type:mt}))}
 const loadGLB=f=>CCX.json(f).then(j=>new Promise((ok,no)=>{for(const b of j.buffers||[])if(b.uri&&b.uri.startsWith('data:'))b.uri=d2blob(b.uri);const release=()=>{for(const b of j.buffers||[])if(b.uri?.startsWith('blob:'))URL.revokeObjectURL(b.uri)};loader.parse(JSON.stringify(j),f.slice(0,f.lastIndexOf('/')+1),gl=>{release();ok(gl)},e=>{release();no(e)})}));
@@ -95,14 +99,14 @@ async function prepare(sex){const t0=performance.now();
  const id=cx2.getImageData(0,0,TW,TH),px=id.data;
  const un=UV.normalized?(UV.array instanceof Uint16Array?65535:255):1,U=i=>UV.getX(i)/un*TW,Vv=i=>UV.getY(i)/un*TH;
  // 臉部 texel：頭的正面三角形
- const I=geo.index.array,fT=[],fX=[],fY=[];{const seen=new Uint8Array(TW*TH);
+ const I=geo.index.array,fT=[],fX=[],fY=[],fK=[];/* fK：五官只畫在頭的前半邊。離鼻尖 0.86 個頭殼半寬以內全畫，到 1.03（耳朵前緣）淡完；沒有這層，嘴和鬍子會穿到後腦勺 */{const seen=new Uint8Array(TW*TH);
   for(let t=0;t<I.length;t+=3){if(!(t&63)&&performance.now()>=deadline){await pause();deadline=performance.now()+5}const a=I[t],b=I[t+1],c=I[t+2];
    const nzm=(NW[a*3+2]+NW[b*3+2]+NW[c*3+2])/3,ym=(W[a*3+1]+W[b*3+1]+W[c*3+1])/3,xm=Math.abs((W[a*3]+W[b*3]+W[c*3])/3-cx),hm=Math.min(hw[a],hw[b],hw[c]);
    if(hm<.5||nzm<(ym<noseY+r*.4?-.5:.25)||ym>noseY+r*1.05||xm>r*.92)continue;/* 12-09：鼻子以下連臉側、下顎底面也算臉（鬍子的鬢角、下巴底才畫得到） */
    const ax=U(a),ay=Vv(a),bx=U(b),by=Vv(b),qx=U(c),qy=Vv(c),den=(by-qy)*(ax-qx)+(qx-bx)*(ay-qy);if(Math.abs(den)<1e-9)continue;
    const x0=Math.max(0,Math.floor(Math.min(ax,bx,qx))-1),x1=Math.min(TW-1,Math.ceil(Math.max(ax,bx,qx))+1),yy0=Math.max(0,Math.floor(Math.min(ay,by,qy))-1),yy1=Math.min(TH-1,Math.ceil(Math.max(ay,by,qy))+1);const tol=-1.5/Math.sqrt(Math.abs(den));
    for(let y=yy0;y<=yy1;y++)for(let x=x0;x<=x1;x++){const sx=x+.5,sy=y+.5;const l1=((by-qy)*(sx-qx)+(qx-bx)*(sy-qy))/den,l2=((qy-ay)*(sx-qx)+(ax-qx)*(sy-qy))/den,l3=1-l1-l2;if(l1<tol||l2<tol||l3<tol)continue;
-    const k=y*TW+x;if(seen[k])continue;seen[k]=1;fT.push(k);fX.push(l1*W[a*3]+l2*W[b*3]+l3*W[c*3]);fY.push(l1*W[a*3+1]+l2*W[b*3+1]+l3*W[c*3+1])}}}
+    const k=y*TW+x;if(seen[k])continue;seen[k]=1;fT.push(k);fX.push(l1*W[a*3]+l2*W[b*3]+l3*W[c*3]);fY.push(l1*W[a*3+1]+l2*W[b*3+1]+l3*W[c*3+1]);fK.push(1-SS(.86,1.03,(nz-l1*W[a*3+2]-l2*W[b*3+2]-l3*W[c*3+2])/r))}}}
  // 頭部全部 texel（髮下頭皮上髮色用）：位置＋法線
  const hT=[],hP=[],hN=[];{const seen=new Uint8Array(TW*TH);
   for(let t=0;t<I.length;t+=3){if(!(t&63)&&performance.now()>=deadline){await pause();deadline=performance.now()+5}const a=I[t],b=I[t+1],c=I[t+2];if(hw[a]<.5||hw[b]<.5||hw[c]<.5)continue;if((W[a*3+1]+W[b*3+1]+W[c*3+1])/3<noseY-r*.2)continue;
@@ -133,12 +137,12 @@ async function prepare(sex){const t0=performance.now();
  head.updateMatrixWorld(true);const headBind=new THREE.Matrix4().copy(head.matrixWorld).invert(),headBindS=new THREE.Vector3().setFromMatrixScale(head.matrixWorld).x;
 return {root,sk,H,bindMW,headBind,defData,
  scalp:{T:Int32Array.from(hT),P:Float32Array.from(hP),N:Float32Array.from(hN)},
- face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),base:px,
+ face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),K:Float32Array.from(fK),base:px,
  skinIdx:Int32Array.from(skinIdx),skinW:Float32Array.from(skinW),ref,TW,TH,cx:cx2}}
 }
 async function paint(C){let deadline=performance.now()+5;const F=C.face,H=C.H,r=H.r;
  const out=new ImageData(new Uint8ClampedArray(F.base),F.TW,F.TH),o=out.data;
- const tc=hexRGB(SKIN[S.skin]),k0=tc[0]/F.ref[0],k1=tc[1]/F.ref[1],k2=tc[2]/F.ref[2];
+ const tc=hexRGB(CV(SKIN,S.skin)),k0=tc[0]/F.ref[0],k1=tc[1]/F.ref[1],k2=tc[2]/F.ref[2];
  for(let n=0;n<F.skinIdx.length;n++){if(!(n&8191)&&performance.now()>=deadline){await pause();deadline=performance.now()+5}const i=F.skinIdx[n]*4,w=F.skinW[n];o[i]=o[i]*(1+(k0-1)*w);o[i+1]=o[i+1]*(1+(k1-1)*w);o[i+2]=o[i+2]*(1+(k2-1)*w)}
  if(C.scalpW&&C.hairObj){const hc=hexRGB(hairRootHex()).map(x=>x*SPA[3]),Sc=C.scalp,w=C.scalpW;for(let q=0;q<w.length;q++){let a=w[q];if(a<=0)continue;a=a<SPA[0]?0:a>SPA[1]?1:(a-SPA[0])/(SPA[1]-SPA[0]);a=a*a*(3-2*a)*SPA[2];if(a<=0)continue;/* 12-10：頭皮上色邊緣：中等柔和＋最多 85% 不透明（太軟像噴槍、太硬像貼紙） */const i=Sc.T[q]*4;o[i]=o[i]*(1-a)+hc[0]*a;o[i+1]=o[i+1]*(1-a)+hc[1]*a;o[i+2]=o[i+2]*(1-a)+hc[2]*a}}
  const cvOf=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});draw(x);return x.getImageData(0,0,w,h)};
@@ -148,16 +152,16 @@ async function paint(C){let deadline=performance.now()+5;const F=C.face,H=C.H,r=
  const mk=MARK[S.mark];if(mk&&FIMG.mark[S.mark]){const w=r*mk[2]*mk[5]/mk[4],im=FIMG.mark[S.mark],h=w*im.height/im.width;
   for(const sg of mk[3]?[-1,1]:[1]){const x=mk[3]?sg*Math.abs(mk[0]):mk[0];parts.push({x:X(x),y:Y(mk[1]),w,h,rot:0,mode:1,img:cv(256,Math.round(256*h/w),c=>drawPlain(c,'mark',S.mark,256,Math.round(256*h/w),mk[3]&&sg>0))})}}
  if(S.makeup&&S.sex==='f')for(const sg of[-1,1]){const w=ew*1.35;parts.push({x:X(sg*eg),y:Y(ey),w,h:w*.75,rot:sg*S.eyeTilt*.25,mode:1,img:cv(256,192,c=>drawPlain(c,'makeup',S.makeup,256,192,sg>0))})}
- const bd=BEARD[S.beard];if(bd&&S.sex==='m'){const w=r*bd[0]*512/bd[2],byk=LAY.mouthY+S.mouthY*.03+bd[1];parts.push({x:X(0),y:Y(byk),w,h:w,rot:0,mode:S.beard===1?1:0,img:cv(256,256,c=>{drawPlain(c,'beard',S.beard,256,256);const d=c.getImageData(0,0,256,256),q=d.data,[cr,cg,cb]=hexRGB(HAIRC[S.beardColor??1]),A=S.beardA;for(let i=0;i<q.length;i+=4){if(!q[i+3])continue;if(S.beard===1){for(let j=0;j<3;j++)q[i+j]=128+(q[i+j]-128)*1.8*A;continue}const k=(q[i]+q[i+1]+q[i+2])/3/75;q[i]=Math.min(255,cr*k*1.15);q[i+1]=Math.min(255,cg*k*1.15);q[i+2]=Math.min(255,cb*k*1.15);q[i+3]=Math.min(255,q[i+3]*A)}/* 12-09 修「鬍子蓋到鼻子」：這張臉鼻子到嘴只有 0.19 頭寬，美術的八字鬍太厚、上緣高過鼻頭。做法：嘴巴以上的部分往嘴巴壓扁（中間壓 2 倍、兩側鬢角幾乎不動），再把鼻頭一小圈的鬍子淡掉；鼻子改在鬍子之後畫 */const s2=256/w,myc=128-(my-byk)*s2,ncy=128+byk*s2+.02*s2,src=new Uint8ClampedArray(q),K=2.0,sg=.30*s2;for(let y=0;y<256&&y<myc;y++)for(let x=0;x<256;x++){const kx=1+(K-1)*Math.exp(-(((x-128)/sg)**2)),sy=myc-(myc-y)*kx,y0=Math.floor(sy),t=sy-y0,i=(y*256+x)*4;if(y0<0||y0>=255){q[i+3]=0;continue}const a=(y0*256+x)*4,b=a+1024;for(let k=0;k<4;k++)q[i+k]=src[a+k]*(1-t)+src[b+k]*t}for(let y=0;y<256;y++)for(let x=0;x<256;x++){const e=Math.hypot((x-128)/(.12*s2),(y-ncy)/(.10*s2));if(e>=1.1)continue;const m=SS(.7,1.1,e),i=(y*256+x)*4;if(S.beard===1){for(let k=0;k<3;k++)q[i+k]=128+(q[i+k]-128)*m}else q[i+3]*=m}c.putImageData(d,0,0)})})}/* 鬍子跟髮色；鬍渣是比例層，濃淡加強 1.8 倍 *//* 鬍子跟髮色 */
+ const bd=BEARD[S.beard];if(bd&&S.sex==='m'){const w=r*bd[0]*512/bd[2],byk=LAY.mouthY+S.mouthY*.03+bd[1];parts.push({x:X(0),y:Y(byk),w,h:w,rot:0,mode:S.beard===1?1:0,img:cv(256,256,c=>{drawPlain(c,'beard',S.beard,256,256);const d=c.getImageData(0,0,256,256),q=d.data,[cr,cg,cb]=hexRGB(CV(HAIRC,S.beardColor??1)),A=S.beardA;for(let i=0;i<q.length;i+=4){if(!q[i+3])continue;if(S.beard===1){for(let j=0;j<3;j++)q[i+j]=128+(q[i+j]-128)*1.8*A;continue}const k=(q[i]+q[i+1]+q[i+2])/3/75;q[i]=Math.min(255,cr*k*1.15);q[i+1]=Math.min(255,cg*k*1.15);q[i+2]=Math.min(255,cb*k*1.15);q[i+3]=Math.min(255,q[i+3]*A)}/* 12-09 修「鬍子蓋到鼻子」：這張臉鼻子到嘴只有 0.19 頭寬，美術的八字鬍太厚、上緣高過鼻頭。做法：嘴巴以上的部分往嘴巴壓扁（中間壓 2 倍、兩側鬢角幾乎不動），再把鼻頭一小圈的鬍子淡掉；鼻子改在鬍子之後畫 */const s2=256/w,myc=128-(my-byk)*s2,ncy=128+byk*s2+.02*s2,src=new Uint8ClampedArray(q),K=2.0,sg=.30*s2;for(let y=0;y<256&&y<myc;y++)for(let x=0;x<256;x++){const kx=1+(K-1)*Math.exp(-(((x-128)/sg)**2)),sy=myc-(myc-y)*kx,y0=Math.floor(sy),t=sy-y0,i=(y*256+x)*4;if(y0<0||y0>=255){q[i+3]=0;continue}const a=(y0*256+x)*4,b=a+1024;for(let k=0;k<4;k++)q[i+k]=src[a+k]*(1-t)+src[b+k]*t}for(let y=0;y<256;y++)for(let x=0;x<256;x++){const e=Math.hypot((x-128)/(.12*s2),(y-ncy)/(.10*s2));if(e>=1.1)continue;const m=SS(.7,1.1,e),i=(y*256+x)*4;if(S.beard===1){for(let k=0;k<3;k++)q[i+k]=128+(q[i+k]-128)*m}else q[i+3]*=m}c.putImageData(d,0,0)})})}/* 鬍子跟髮色；鬍渣是比例層，濃淡加強 1.8 倍 *//* 鬍子跟髮色 */
  parts.push({x:X(0),y:Y(0),w:r*LAY.noseW,h:r*LAY.noseW,rot:0,mode:1,img:cv(128,128,c=>drawPlain(c,'nose',S.nose,128,128))});/* 鼻子畫在鬍子之後 */
  {const w=r*LAY.mouthW*S.mouthSize;parts.push({x:X(0),y:Y(my),w,h:w/2,rot:0,mode:1,img:cv(256,128,c=>drawPlain(c,'mouth',S.mouth,256,128))})}
- for(const sg of[-1,1])parts.push({x:X(sg*eg),y:Y(ey),w:ew,h:ew*.75,rot:sg*S.eyeTilt*.25,img:cv(256,192,x=>drawEye(x,S.eye,EYEC[S.eyeColor],sg>0))});
- const by=LAY.browY+S.browY*.08+S.eyeY*.05;for(const sg of[-1,1])parts.push({x:X(sg*LAY.browX*S.eyeGap),y:Y(by),w:r*LAY.browW*S.browSize,h:r*LAY.browW*.375*S.browSize,rot:0,img:cv(256,96,x=>{if(sg>0){x.translate(256,0);x.scale(-1,1)}drawBrow(x,S.brow,HAIRC[S.browColor])})});
+ for(const sg of[-1,1])parts.push({x:X(sg*eg),y:Y(ey),w:ew,h:ew*.75,rot:sg*S.eyeTilt*.25,img:cv(256,192,x=>drawEye(x,S.eye,CV(EYEC,S.eyeColor),sg>0))});
+ const by=LAY.browY+S.browY*.08+S.eyeY*.05;for(const sg of[-1,1])parts.push({x:X(sg*LAY.browX*S.eyeGap),y:Y(by),w:r*LAY.browW*S.browSize,h:r*LAY.browW*.375*S.browSize,rot:sg*(S.browTilt||0),img:cv(256,96,x=>{if(sg>0){x.translate(256,0);x.scale(-1,1)}drawBrow(x,S.brow,CV(HAIRC,S.browColor))})});
  for(const p of parts){const c=Math.cos(p.rot),s=Math.sin(p.rot),iw=p.img.width,ih=p.img.height,d=p.img.data,R=Math.hypot(p.w,p.h)/2;
-  for(let n=0;n<F.T.length;n++){if(!(n&2047)&&performance.now()>=deadline){await pause();deadline=performance.now()+5}const dx=F.X[n]-p.x,dy=F.Y[n]-p.y;if(dx>R||dx<-R||dy>R||dy<-R)continue;const u=(dx*c+dy*s)/p.w+.5,v=.5-(-dx*s+dy*c)/p.h;if(u<0||u>=1||v<0||v>=1)continue;
+  for(let n=0;n<F.T.length;n++){if(!(n&2047)&&performance.now()>=deadline){await pause();deadline=performance.now()+5}if(!F.K[n])continue;const dx=F.X[n]-p.x,dy=F.Y[n]-p.y;if(dx>R||dx<-R||dy>R||dy<-R)continue;const u=(dx*c+dy*s)/p.w+.5,v=.5-(-dx*s+dy*c)/p.h;if(u<0||u>=1||v<0||v>=1)continue;
    const fx=u*iw-.5,fy=v*ih-.5,x0=Math.max(0,Math.floor(fx)),y0=Math.max(0,Math.floor(fy)),x1=Math.min(iw-1,x0+1),y1=Math.min(ih-1,y0+1),ax=CL(fx-x0,0,1),ay=CL(fy-y0,0,1);
    const S4=k=>{const a=d[(y0*iw+x0)*4+k],b=d[(y0*iw+x1)*4+k],e=d[(y1*iw+x0)*4+k],f=d[(y1*iw+x1)*4+k];return(a*(1-ax)+b*ax)*(1-ay)+(e*(1-ax)+f*ax)*ay};
-   const al=S4(3)/255;if(al<=0)continue;const i=F.T[n]*4;if(p.mode)for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1+al*(S4(k)/128-1));else for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1-al)+S4(k)*al}}/* mode 1＝比例層：皮膚乘上圖的明暗比例，任何膚色都自然 */
+   const al=S4(3)/255*F.K[n];if(al<=0)continue;const i=F.T[n]*4;if(p.mode)for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1+al*(S4(k)/128-1));else for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1-al)+S4(k)*al}}/* mode 1＝比例層：皮膚乘上圖的明暗比例，任何膚色都自然 */
 F.cx.putImageData(out,0,0);return F.cx.canvas}
 /* 個別髮型：額頭正面不畫髮色的高度（頭殼半寬，從鼻子算）；中分露額頭的髮型要拉高，不然分線旁會有一塊黑影 */
 const SCALPF={};
@@ -220,14 +224,14 @@ function lin2oklab(r,g,b){const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459
 function oklab2lin(L,A,B){const l=Math.pow(L+.3963377774*A+.2158037573*B,3),m=Math.pow(L-.1055613458*A-.0638541728*B,3),s=Math.pow(L-.0894841775*A-1.291485548*B,3);
  return[Math.max(0,4.0767416621*l-3.3077115913*m+.2309699292*s),Math.max(0,-1.2684380046*l+2.6097574011*m-.3413193965*s),Math.max(0,-.0041960863*l-.7034186147*m+1.707614701*s)]}
 let _lutK='',_lut=null;
-function gradLUT(){const k=[S.hairColorP,S.hairC2,S.hairGP,S.hairGS].join();if(k===_lutK)return _lut;_lutK=k;_lut=new Float32Array(768);
- const h2=x=>{const c=hexRGB(x).map(v=>srgb2lin(v/255));return lin2oklab(c[0],c[1],c[2])},A=h2(ALLC[S.hairColorP]),B=h2(ALLC[S.hairC2]),w=Math.max(.04,S.hairGS),c0=S.hairGP-w/2;
+function gradLUT(){const k=[CV(ALLC,S.hairColorP),CV(ALLC,S.hairC2),S.hairGP,S.hairGS].join();/* 用顏色當鍵 */if(k===_lutK)return _lut;_lutK=k;_lut=new Float32Array(768);
+ const h2=x=>{const c=hexRGB(x).map(v=>srgb2lin(v/255));return lin2oklab(c[0],c[1],c[2])},A=h2(CV(ALLC,S.hairColorP)),B=h2(CV(ALLC,S.hairC2)),w=Math.max(.04,S.hairGS),c0=S.hairGP-w/2;
  for(let i=0;i<256;i++){let x=(i/255-c0)/w;x=Math.min(1,Math.max(0,x));x=x*x*(3-2*x);const c=oklab2lin(A[0]+(B[0]-A[0])*x,A[1]+(B[1]-A[1])*x,A[2]+(B[2]-A[2])*x);_lut[i*3]=c[0];_lut[i*3+1]=c[1];_lut[i*3+2]=c[2]}
  return _lut}
 /* 漸層座標：底模綁定座標的高度，頭頂＝0、這款頭髮最低點＝1（每款各自算，短髮也有完整漸層） */
-function gradCoord(C,geo){if(geo.userData.gt)return geo.userData.gt;const Pa=geo.attributes.position,n=Pa.count,mw=C.bindMW,v=new THREE.Vector3(),y=new Float32Array(n);let lo=9;
- for(let i=0;i<n;i++){v.fromBufferAttribute(Pa,i).applyMatrix4(mw);y[i]=v.y;if(v.y<lo)lo=v.y}
- const top=C.H.top-.01,den=Math.max(.05,top-lo);for(let i=0;i<n;i++)y[i]=Math.min(1,Math.max(0,(top-y[i])/den));return geo.userData.gt=y}
+function gradCoord(C,geo){if(geo.userData.gt)return geo.userData.gt;const Pa=geo.attributes.position,n=Pa.count,mw=C.bindMW,v=new THREE.Vector3(),y=new Float32Array(n);/* 12-27 漸層起迄改用大部分頭髮的上下緣（最高 6%、最低 16% 以內）：短髮最低的一根在後頸，拿它當髮尾會看不到第二個顏色 */
+ for(let i=0;i<n;i++){v.fromBufferAttribute(Pa,i).applyMatrix4(mw);y[i]=v.y}const q=Float32Array.from(y).sort(),top=q[Math.min(n-1,Math.floor(n*.94))],lo=q[Math.floor(n*.16)],den=Math.max(.04,top-lo);
+ for(let i=0;i<n;i++)y[i]=Math.min(1,Math.max(0,(top-y[i])/den));return geo.userData.gt=y}
 /* 12-09 髮色層次（使用者：單色像油漆）：越靠近頭皮的頭髮越暗、外層越亮，只改顏色深淺，不加髮絲紋、不加光澤 */
 const HDK=[.72,.36];/* 12-10：有了縫隙陰影貼圖，內層壓暗改輕（原 .58/.52 會讓貼頭皮的髮片變黑） */
 async function hairDepth(C,geo){let deadline=performance.now()+5;if(geo.userData.dep)return geo.userData.dep;const Pa=geo.attributes.position,n=Pa.count,mw=C.bindMW,v=new THREE.Vector3(),CS=.02,key=(x,y,z)=>x*73856093^y*19349663^z*83492791;
@@ -253,11 +257,11 @@ function hairStrand(C,geo){if(geo.attributes.hairT)return;const Pa=geo.attribute
   t.addScaledVector(nv,-t.dot(nv));if(t.lengthSq()<1e-6)t.set(0,-1,0);t.normalize().transformDirection(inv);out[i*3]=t.x;out[i*3+1]=t.y;out[i*3+2]=t.z}
  geo.setAttribute('hairT',new THREE.BufferAttribute(out,3))}
 function hairShade(sh,h){if(!SHADE)return;const det=h.userData.det;
- const u={uViv:{value:h.userData.vivid?1:0}/* 12-11 代理C：編譯時就照目前狀態開鮮豔模式（原本固定 0，要換過一次顏色才會開） */,tDet:{value:det||WHITE1},uDet:{value:det?1:0},uKey:{value:new THREE.Vector3(0,1,0)},uKeyC:{value:new THREE.Color(0xfff1dc)}};Object.assign(sh.uniforms,u);h.userData.shadeU=u;
+ const u={uViv:{value:h.userData.vivid?1:0}/* 12-11 代理C：編譯時就照目前狀態開鮮豔模式（原本固定 0，要換過一次顏色才會開） */,tDet:{value:det||WHITE1},uDet:{value:det?1:0},uKey:{value:new THREE.Vector3(0,1,0)},uKeyC:{value:new THREE.Color(0xfff1dc)}};Object.assign(sh.uniforms,u);h.userData.shadeU=u;nearShade(sh);
  const hasFAO=!!(h.geometry&&h.geometry.attributes._aux);/* 12-12 細遮蔽（髮絲間的縫）放在頂點 _aux.w：接縫兩側共用頂點→不會有接縫亮暗線 */
  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 hairT;varying vec3 vHT;varying float vFAO;'+(hasFAO?'attribute vec4 _aux;':'')).replace('#include <project_vertex>','#include <project_vertex>\nvHT=normalize((modelViewMatrix*vec4(hairT,0.)).xyz);vFAO='+(hasFAO?'_aux.w':'0.')+';');
  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tDet;uniform float uDet,uViv;uniform vec3 uKey,uKeyC;varying vec3 vHT;varying float vFAO;')
-  .replace('#include <color_fragment>','#include <color_fragment>\nvec4 dTx=texture2D(tDet,vUv);float dtl=mix(.8,dTx.r,uDet);float kd=pow(dtl*1.25,'+HDC.toFixed(2)+')*pow(mix(1.,dTx.g,uDet),'+HAO.toFixed(2)+');kd*=pow(max(1.-vFAO*uDet,0.),'+HAO.toFixed(2)+');vec3 hBase=diffuseColor.rgb;/* 鮮豔模式：髮絲溝槽往同色系的深色走（不是乘成灰黑），髮絲凸起只微微提亮 */vec3 hDeep=hBase*.4;float hL=dot(hDeep,vec3(.2126,.7152,.0722));hDeep=max(vec3(0.),hL+(hDeep-hL)*1.3);vec3 hViv=mix(hBase,hDeep,clamp(1.-kd,0.,1.))*(1.+.18*clamp(kd-1.,0.,1.));diffuseColor.rgb=mix(hBase*kd,hViv,uViv);')
+  .replace('#include <color_fragment>','#include <color_fragment>\nvec4 dTx=texture2D(tDet,vUv);float dtl=mix(.8,dTx.r,uDet);float kd=pow(dtl*1.25,'+(HDC*HGR[0]).toFixed(2)+')*pow(mix(1.,dTx.g,uDet),'+HAO.toFixed(2)+');kd*=pow(max(1.-vFAO*uDet,0.),'+HAO.toFixed(2)+');vec3 hBase=diffuseColor.rgb;/* 鮮豔模式：髮絲溝槽往同色系的深色走（不是乘成灰黑），髮絲凸起只微微提亮 */vec3 hDeep=hBase*.4;float hL=dot(hDeep,vec3(.2126,.7152,.0722));hDeep=max(vec3(0.),hL+(hDeep-hL)*1.3);vec3 hViv=mix(hBase,hDeep,clamp(1.-kd,0.,1.))*(1.+.18*clamp(kd-1.,0.,1.));diffuseColor.rgb=mix(hBase*kd,hViv,uViv);')
   .replace('#include <aomap_fragment>',`{vec3 Vv=normalize(vViewPosition),Lk=normalize(uKey),Hh=normalize(Lk+Vv);vec3 gN=normalize(vNormal)*(gl_FrontFacing?1.:-1.);vec3 Tt=normalize(vHT-gN*dot(vHT,gN));/* 光帶用平滑的幾何法線算（法線貼圖只管細紋），光帶才會連成一條不碎 */
    float sh1=-.08+(dtl-.8)*.9,sh2=.12+(dtl-.8)*.6;vec3 T1=normalize(Tt+gN*sh1),T2=normalize(Tt+gN*sh2);
    float d1=dot(T1,Hh),d2=dot(T2,Hh),k1=pow(sqrt(max(0.,1.-d1*d1)),90.),k2=pow(sqrt(max(0.,1.-d2*d2)),10.);
@@ -272,7 +276,13 @@ function hairShade(sh,h){if(!SHADE)return;const det=h.userData.det;
      vec3 gNa=normalize(vNormal)*(gl_FrontFacing?1.:-1.);float up=dot(gNa,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))*.5+.5;
      reflectedLight.indirectDiffuse=mix(${VA[0].toFixed(2)},${VA[1].toFixed(2)},up)*BRDF_Diffuse_Lambert(diffuseColor.rgb)*3.14159;
      reflectedLight.directDiffuse-=${(HFL*(1-VF)).toFixed(2)}*nf*BRDF_Diffuse_Lambert(diffuseColor.rgb);
-     {float kl=smoothstep(.2,.9,dot(gNa,normalize(uKey)));reflectedLight.directDiffuse+=${VL.toFixed(2)}*kl*mix(diffuseColor.rgb,vec3(1.),.45*smoothstep(0.,.12,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))))*uKeyC;}/* 12-12 製作人核准：深色頭髮受光面少混白，黑髮不再發灰 */
+     {float kl=smoothstep(.2,.9,dot(gNa,normalize(uKey)));reflectedLight.directDiffuse+=${VL.toFixed(2)}*kl*mix(diffuseColor.rgb,vec3(1.),${HWT[0].toFixed(2)}*smoothstep(0.,.12,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))))*uKeyC;}/* 12-12 製作人核准：深色頭髮受光面少混白，黑髮不再發灰 */
+     /* 38b：背光面的柔和底光。跟髮色走，另加一點點中性光，黑髮也看得到髮束；不是亮帶也不是邊緣光 */
+     {float dk=1.-smoothstep(-.1,.6,dot(gNa,normalize(uKey))),dy=1.;
+     #if NUM_DIR_LIGHTS>0
+     dy=mix(.12,1.,smoothstep(.45,.85,max(directionalLights[0].color.r,directionalLights[0].color.b)));/* 夜裡跟著變暗，不然黑髮會發灰 */
+     #endif
+     reflectedLight.indirectDiffuse+=dy*dk*(${HBL[0].toFixed(3)}*diffuseColor.rgb*smoothstep(.35,.95,dtl)+${HBL[1].toFixed(3)}*vec3(.32,.31,.34)*(.45+.55*dk)/max(dk,.05)*(1.-smoothstep(.015,.12,dot(hBase,vec3(.2126,.7152,.0722))))*(.3+.7*nf)*(.3+.7*smoothstep(.35,.95,dtl)));}
      float rimV=pow(1.-max(dot(gNa,Vv),0.),2.5);vec3 lift=mix(diffuseColor.rgb,vec3(1.),${VRW.toFixed(2)});
      reflectedLight.indirectDiffuse+=rimV*.35*lift*smoothstep(.55,.9,dtl+.1);}
     #if NUM_DIR_LIGHTS>1
@@ -280,7 +290,7 @@ function hairShade(sh,h){if(!SHADE)return;const det=h.userData.det;
      reflectedLight.directDiffuse+=(.6*max(dot(gNv,rd),0.)-max(dot(normal,rd),0.))*rc*BRDF_Diffuse_Lambert(diffuseColor.rgb);}
     #endif
    }}
-  #include <aomap_fragment>`).replace('#include <tonemapping_fragment>','if(uViv>.5){vec3 cO=gl_FragColor.rgb;float mO=max(cO.r,max(cO.g,cO.b));if(mO>.72){float nO=.72+.28*(1.-exp(-(mO-.72)/.28));gl_FragColor.rgb=cO*(nO/mO);}}\n#include <tonemapping_fragment>')}
+  #include <aomap_fragment>`).replace('#include <tonemapping_fragment>','if(uViv>.5){/* 淺色髮在白天過曝：底色越亮壓越多，深色髮不動 */vec3 cO=gl_FragColor.rgb*mix(1.,'+HSH[2].toFixed(3)+',smoothstep(.08,.38,dot(hBase,vec3(.2126,.7152,.0722))));gl_FragColor.rgb=cO;float mO=max(cO.r,max(cO.g,cO.b));if(mO>'+HSH[0].toFixed(3)+'){float nO='+HSH[0].toFixed(3)+'+'+HSH[1].toFixed(3)+'*(1.-exp(-(mO-'+HSH[0].toFixed(3)+')/'+HSH[1].toFixed(3)+'));gl_FragColor.rgb=cO*(nO/mO);}}\n#include <tonemapping_fragment>')}
 function earAux(C){const g=C.sk.geometry,D=C.defData,F=C.face,ax=C.earTuck&&C.earTuck.aux||null;if(C._aux===ax)return;C._aux=ax;
  if(!C._idx0)C._idx0=g.index;const a=C._idx0.array;
  if(ax&&ax.hide){const hs=new Uint8Array(a.length/3);for(const f of ax.hide)hs[f]=1;const o=new a.constructor(a.length-ax.hide.length*3),key=new Set();let k=0;
@@ -303,7 +313,7 @@ function deform(C){const D=C.defData,H=C.H,P=C.sk.geometry.attributes.position,N
    if(S.face===1){f=1+.08*Math.sin(Math.PI*Math.min(1,t*.95));dy=.014*t*t*t}/* 圓臉：臉頰飽滿、下巴短一點 */
    else if(S.face===2){f=1+.10*Math.pow(t,1.3)*SS(.1,.55,ax);dy=.006*Math.pow(t,4)}/* 方臉：下顎角變寬 */
    else if(S.face===3){f=1-.12*Math.pow(t,1.6);dy=-.016*t*t*t*(1-SS(0,.5,ax))}/* 尖下巴：下半臉收窄、下巴尖長 */
-   x=H.cx+(x-H.cx)*(1+(f-1)*hw);y+=dy*hw;
+   x=H.cx+(x-H.cx)*(1+(f-1)*hw);y+=dy*hw;{const es=S.earSize||1;if(es!==1){const e=D.ear||(D.ear=(()=>{let sy=0,sz=0,c=0;for(let q=0;q<D.idx.length;q++){if(!(D.hw[q]>.5))continue;const a=Math.abs(D.o[q*3]-H.cx)/r,yy=(D.o[q*3+1]-H.noseY)/r;if(a>1.03&&yy>-.35&&yy<.7){sy+=D.o[q*3+1];sz+=D.o[q*3+2];c++}}return{y:sy/c,z:sz/c}})());const o=Math.abs(D.o[n*3]-H.cx)/r,w=SS(.9,1.04,o)*(1-SS(r*.42,r*.62,Math.abs(D.o[n*3+1]-e.y)))*(1-SS(r*.3,r*.5,Math.abs(D.o[n*3+2]-e.z)))*hw*(es-1);if(w){const sd=x>H.cx?1:-1,px=H.cx+sd*r*.94;x+=(x-px)*w*1.15;y+=(y-e.y)*w;z+=(z-e.z)*w}}}
    if(nh>0){const dx=(x-H.cx)/sx,dyy=(y-H.noseY+NOSEW*.3)/sy;if(nz>.3&&Math.abs(dx)<6&&Math.abs(dyy)<6){const g=Math.exp(-(dx*dx+dyy*dyy)/2),d=nh*g*hw;z+=d}}}
   if(TW){const t=TW.get(n);if(t){x+=t[0];y+=t[1];z+=t[2]}}
   X[n*3]=x;X[n*3+1]=y;X[n*3+2]=z}
@@ -313,6 +323,6 @@ function deform(C){const D=C.defData,H=C.H,P=C.sk.geometry.attributes.position,N
  P.needsUpdate=NA.needsUpdate=true;C.sk.geometry.computeBoundingSphere()}
 return {DEF,SS,loader,earAux,prepare,loadFace,loadGLB,paint,deform,hairDet,scalpWeights,hairStrand,hairDepth,
  gradCoord,hairTint,hairShade,HRF,HNS,HEADK,RF,
- select(look){S=look;fixFace();return hairE(S.hair)[0]},
+ select(look){S=wear(look);fixFace();return hairE(S.hair)[0]},
  vivid:()=>isPrem()||VIVALL,skin:()=>hexRGB(SKIN[S.skin])}
 }
