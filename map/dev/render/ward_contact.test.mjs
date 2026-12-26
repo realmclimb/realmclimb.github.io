@@ -15,30 +15,37 @@ function setup(yaw,scale,bytes){
   mesh.setAttribute('skinIndex',new T.Uint16BufferAttribute([0,0,0,0],4))
   mesh.setAttribute('skinWeight',bytes?new T.Uint8BufferAttribute([255,0,0,0],4,true):new T.Float32BufferAttribute([1,0,0,0],4))
   const g=new T.SkinnedMesh(mesh),bone=new T.Bone()
+  bone.name="neck1"
+  const foot=new T.Bone();foot.name="frontToeL"
+  g.add(foot)
   g.add(bone);g.bind(new T.Skeleton([bone]))
   const axis=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw))
   g.position.copy(group.position).addScaledVector(axis,1)
   g.rotation.y=yaw
-  const mob={g,X:4,Y:7,cb:{st:'strike',hp:50}}
+  const X=g.position.x+600,Y=550-g.position.z
+  const mob={g,X,Y,cb:{st:'strike',hp:50}}
   const contact=wardContact(T,scene,[plate],pivot,group)
   function frame(){
     const before=g.position.clone(),saved=new Map()
     for(const show of scene.userData.wardViews)show([mob],1/60,saved)
-    const depth=g.position.clone().sub(group.position).dot(axis)-.2
+    assert.ok(before.equals(g.position))
+    assert.ok(foot.getWorldPosition(new T.Vector3()).distanceTo(before)<1e-6)
+    const depth=bone.getWorldPosition(new T.Vector3()).sub(group.position).dot(axis)-.2
     for(const [o,p] of saved){o.position.copy(p);o.updateMatrixWorld(true)}
     assert.ok(before.equals(g.position))
-    assert.deepEqual([mob.X,mob.Y,mob.cb.hp],[4,7,50])
+    assert.deepEqual([mob.X,mob.Y,mob.cb.hp],[X,Y,50])
     return depth
   }
   contact.set(true,1)
-  return {frame,contact,scene}
+  return {frame,contact,scene,g,mob}
 }
 test('旋轉、平移、整數與浮點蒙皮，獸吻停在盾面外 2.5 cm，碎盾後復位',()=>{
   for(const yaw of [0,1.2,Math.PI,-.74])for(const bytes of [true,false]){
     const {frame,contact,scene}=setup(yaw,1,bytes)
     assert.ok(Math.abs(frame()-1.475)<1e-5)
     contact.set(false,0)
-    for(let i=0;i<30;i++)frame()
+    let last=1.475
+    for(let i=0;i<80;i++){const next=frame();assert.ok(Math.abs(next-last)<.05);last=next}
     assert.equal(scene.userData.wardViews.size,0)
     assert.ok(Math.abs(frame()-.8)<1e-5)
   }
@@ -49,4 +56,46 @@ test('牆邊跟隨縮小後的盾面，中斷立刻清掉，低中高不載入',
   contact.clear()
   assert.equal(scene.userData.wardViews.size,0)
   for(const grade of [0,1,2])assert.equal(wardKit(T,grade),null)
+})
+test('突進只在繪製時跟進當格座標，碎盾後偏差平順交回原動畫',()=>{
+  const {scene,mob,contact,g}=setup(0,1,false)
+  const original=g.position.clone()
+  mob.Y+=.30
+  const real=550-mob.Y
+  let last=0
+  for(let i=0;i<80;i++){
+    if(i===1)contact.set(false,0)
+    const saved=new Map()
+    for(const show of scene.userData.wardViews)show([mob],1/60,saved)
+    const delta=g.position.z-real
+    assert.ok(Math.abs(delta-last)<.05)
+    if(!i)assert.ok(Math.abs(delta-.02)<1e-6)
+    last=delta
+    for(const [o,p] of saved){o.position.copy(p);o.updateMatrixWorld(true)}
+    assert.ok(g.position.equals(original))
+    assert.equal(550-mob.Y,real)
+  }
+  assert.ok(Math.abs(last-.30)<1e-6)
+  assert.equal(scene.userData.wardViews.size,0)
+})
+test('反擊特效結束時僅已受盾影響者跟進，換檔立即解除',()=>{
+  const {scene,mob,contact,g}=setup(0,1,false)
+  const tick=(tier,list=[mob])=>{
+    const saved=new Map()
+    for(const show of scene.userData.wardViews)show(list,1/60,saved,tier)
+    for(const [o,p] of saved){o.position.copy(p);o.updateMatrixWorld(true)}
+    return saved
+  }
+  tick('extreme')
+  contact.set(false,0)
+  for(let i=0;i<48;i++)tick('extreme')
+  contact.finish()
+  const other={...mob,g:new T.Group()}
+  other.g.position.copy(g.position)
+  mob.Y+=.06;other.Y+=.06
+  const saved=tick('extreme',[other,mob])
+  assert.ok(saved.has(g))
+  assert.ok(!saved.has(other.g))
+  assert.equal(tick('high').size,0)
+  assert.equal(scene.userData.wardViews.size,0)
 })
