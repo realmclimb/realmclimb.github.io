@@ -37,7 +37,7 @@ function* hands(T, root, bones, sex, kind, body) {
         open.push(position.array[a], normal.array[a])
       }
     }
-    const wrap = (kind === 'gs' && !!j) || kind === 'st' // 拇指繞過柄扣住，不豎著
+    const wrap = kind === 'st' ? 'staff' : kind === 'gs' && !!j // 拇指繞過柄扣住，不豎著
     yield* hand.curl(radius, wrap)
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()

@@ -396,7 +396,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     if (clip.both) { // 左手握杖時拇指硬要順著杖，手腕會勾到五六十度；讓掌心留在原點，手稍微斜著握
       const held = gear[0].on && key !== 'draw' && (pinch > 0 || cup > 0)
       const freeze = () => { was_.ok = gear[0].on && pinch >= 1 && key !== 'draw'; if (was_.ok) take(was_, here(), gear[0].o.getWorldQuaternion(Q()), V().setFromMatrixPosition(gear[0].o.matrixWorld), arms[3].matrixWorld.getMaxScaleOnAxis()) }
-      if (ease.play(dt, palmL, held ? stay : null, !held && api.loose ? 98 : 0)) api.raw = raw
+      if (ease.play(dt, palmL, held ? stay : null, !held && api.loose ? 84 : 0, api.loose ? 84 : undefined)) api.raw = raw
       freeze()
       return
     }

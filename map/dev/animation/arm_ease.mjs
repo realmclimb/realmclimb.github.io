@@ -4,7 +4,7 @@ const DEG = Math.PI / 180
 const HINGE = 34 * DEG, ELBOW = 72 * DEG, STEP = 32 * DEG
 
 export function armEase(T, [arm, fore, hand], right, wristMost = 45, twistMost = 108) {
-  const WRIST = wristMost * DEG, TWIST = twistMost * DEG
+  const WRIST = wristMost * DEG
   const Q = () => new T.Quaternion(), V = () => new T.Vector3()
   const up = V().set(0, 1, 0), dir = V(), swing = Q(), roll = Q(), q = Q(), par = Q(), turn = Q()
   const S = V(), E = V(), H = V(), P = V(), A = V(), B = V(), n = V(), e = V(), near = V()
@@ -55,11 +55,12 @@ export function armEase(T, [arm, fore, hand], right, wristMost = 45, twistMost =
     return true
   }
   // push：只在伸手搭弦時給，回傳手要離開身體多少；沒給就只記錄、不介入
+  // cap：這一段的扭轉上限，沒給就用預設
   // free：手已經放開武器，不必守住握點，只把擰過頭的部分收回來
-  function play(dt, grip, push, free = 0) {
+  function play(dt, grip, push, free = 0, cap = twistMost) {
     const f = split(fore), h = split(hand), sum = f.roll + h.roll
     total = known ? total + wrap(sum - total) : wrap(sum) // 接著上一格算，過了 180 度也不跳到另一側
-    const most = free ? free * DEG : TWIST, over = total - T.MathUtils.clamp(total, -most, most)
+    const most = (free || cap) * DEG, over = total - T.MathUtils.clamp(total, -most, most)
     const out = push?.(), hit = free ? over && known : push && (out.length() > 0.002 || over || h.bend > WRIST || (f.bend > 25 * DEG && Math.abs(wrap(f.way - HINGE)) > ELBOW))
     if (hit && known) {
       busy = true

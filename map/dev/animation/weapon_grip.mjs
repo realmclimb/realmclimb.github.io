@@ -289,6 +289,18 @@ export function fingers(T, model) {
               p.z + k * (model.sex === 'm' ? 0.011 : -0.006),
             )
           }
+        // 握杖：拇指繞到杖前之後往食指壓下去，不沿著杖身翹起來
+        if (thumb === 'staff')
+          for (const e of points) {
+            const p = e.goal, a = (p.x - palm.x) * s, b = p.y - palm.y, k = e.th * ease(0.035, 0.08, e.y)
+            if (!k) continue
+            const round = ease(-1.9, -0.35, Math.atan2(b, a)) * (Math.atan2(b, a) < 1.2 ? 1 : 0), top = Math.max(0, p.z - 0.036)
+            p.z -= k * round * (0.012 + 0.55 * top)
+            // 末節再繞過去四十幾度，壓在指尖外面，從任何一側看都是扣住
+            const f = Math.atan2(b, a) + k * round * 0.85, r = Math.hypot(a, b) + k * round * 0.007
+            p.x = palm.x + s * r * Math.cos(f)
+            p.y = palm.y + r * Math.sin(f)
+          }
         // 雙刀斜握時先把指腹帶入刀柄的局部座標，再用原本的圓柱約束。
         // 近腕維持原形，食指端高於小指端，虎口跟握把軸一致。
         const axis = new V(1, 0, 0)
