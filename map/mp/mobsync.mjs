@@ -134,7 +134,7 @@ export function createMobSync(room, world) {
     timer = null
     rejoining = true
     if (players.length > 1 && !pending.size) waitUntil = performance.now() + HEARTBEAT_TIMEOUT
-    room.presence({ b72: null, w72: null, sc72: null, sound20:null, soundClock20:null })
+    room.presence({ b72: null, w72: null, sc72: null, sound20:null })
     host = ''
     lastFrame = null
     for (const m of mobs)
@@ -881,7 +881,6 @@ export function createMobSync(room, world) {
       ...(slow()?{status20:Object.keys(statuses).length?statuses:null,chilled20:Object.keys(chilled).length?chilled:null}:{}),
       ...dmg,
       sc72: requests,
-      ...(mix&&players.length>1?{soundClock20:Date.now()}:{}),
       e72: events,
       crit72: critMask,
       blade72: bladeMask,

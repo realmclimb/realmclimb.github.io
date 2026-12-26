@@ -1,3 +1,4 @@
+import {wardContact} from './ward_contact.mjs'
 // 盾牆共用不可變幾何與圖集。每位施放者各自持有時鐘、姿勢和材質。
 import {inkAtlas,inkGLSL} from './fx_ink020.mjs'
 
@@ -330,6 +331,7 @@ export function createWard(T,scene,opt){
     m.renderOrder=13;pivot.add(m);return m
   })
   const wall=pieces(kit.wall),shards=pieces(kit.shards)
+  const contact=wardContact(T,scene,wall,pivot,group)
   function stroke(layer){
     const material=new T.ShaderMaterial({vertexShader:strokeV,fragmentShader:strokeF,
       uniforms:{ink:uniform(kit.ink),layer:uniform(layer),clock:uniform(0),progress:uniform(0),opacity:uniform(1)},
@@ -369,7 +371,7 @@ export function createWard(T,scene,opt){
   }
   // 三片展開（含展開過衝）後的半寬 1.24，最前 1.55，兩翼內緣 .62。
   // 從近往外取樣整個掃掠區，不能只驗盾面，否則會跨過薄圍欄。
-  let fit=null,room=null
+  let fit=null,room=null,brace=0,tilt=0
   function clearance(s,sin,cos,depth){
     const {x,y,z}=s.p
     if(room && room.x===x && room.z===z && room.y===y && room.yaw===s.yaw && room.depth>=depth)return room
@@ -395,7 +397,7 @@ export function createWard(T,scene,opt){
   }
   function paint(B,s,dt=0){
     const t=s.age,c=s.c,now=t<0?c.t:c.time.at+t
-    if(t>=(last ? .8 : .32))return false
+    if(t>=(last ? .8 : .32)){finished=true;return false}
     const broken=last>0&&t>=0
     const close=last?0:sat((now-c.S.guard.win)/.1)
     const fade=sat(now/.09)*(last?sat((.8-t)/.33):1-close)
@@ -435,6 +437,18 @@ export function createWard(T,scene,opt){
         pivot.position.z=pivot.visible?front(fit):.12
         pivot.position.y=Math.max(pivot.position.y,lift>0?lift+.01:-.04,.98*(1-fit)-.04)
       }
+      // 近身時把盾下緣收近、上緣向外傾。先沿用整片盾的牆面掃掠，縮小時照舊。
+      brace=now<.05?1:Math.max(0,Math.min(1,brace+(contact.near?1:-1)*dt*9))
+      const k=(fit??1)===1?brace:0
+      // 撲擊先收盾頂，沿同一角度重算劍尖安全距離。
+      tilt=sat(tilt+(contact.aerial?1:-1)*dt*6)
+      pivot.rotation.x=k*(.12-.44*tilt)
+      pivot.scale.z=pivot.scale.x*(1-.92*k)
+      if(k>0){
+        const lip=q=>forward(q)+.105-.62*.08-(q.y-s.p.y-pivot.position.y)*Math.tan(pivot.rotation.x)
+        const z=Math.max(.35,lip(s.tip),s.root?lip(s.root):0)
+        pivot.position.z+=(z-pivot.position.z)*k
+      }
     }else if(broken){
       // 高幀率下可能多取到反砍前劍身已前伸的姿勢。碎塊不可退回盾牆原點。
       pivot.position.z=Math.max(pivot.position.z,.51+1.66*t)
@@ -455,6 +469,8 @@ export function createWard(T,scene,opt){
         }
       }
     }else if(fade>0)sample(wall,close?kit.close:kit.open,close?close*.1:now)
+    const travel=fit===1&&brace===1?Math.max(0,1.55-pivot.position.z-.45):0
+    contact.set(!broken&&fade>0&&pivot.visible,c.time.at-now,travel,rings,.12+.88*sat(now/.185))
     u.phase.value=now*1.17;u.hit.value=Math.min(4,last);u.broken.value=+broken
     u.opacity.value=fade;u.day.value=1-sat(opt.night?.()??0)
     layer(floor,now,fade*(t<0?1:1-.76*sat(t/.46)),t/.38)
@@ -471,6 +487,10 @@ export function createWard(T,scene,opt){
       layer(m,now,k,v)
       const size=pivot.visible?(fit??1):.4
       m.position.set(q.x*size,pivot.visible?q.y*size+pivot.position.y:q.y,(1.34-.29*q.x*q.x)*size+pivot.position.z)
+      if(brace>0&&pivot.visible){
+        const depth=(1.34-.29*q.x*q.x)*pivot.scale.z/1.95
+        m.position.z=pivot.position.z+Math.tan(pivot.rotation.x)*q.y*size+depth/Math.cos(pivot.rotation.x)
+      }
       m.scale.setScalar(.38+.84*Math.sqrt(v))
       m.rotation.z=i*1.61+.31*v
       peak=Math.max(peak,k)
@@ -480,15 +500,19 @@ export function createWard(T,scene,opt){
     B.light.col.set(0xffad43);B.light.k=(.26+Math.min(last,4)*.25+3*peak)*fade
     return true
   }
+  let finished=false
   function hide(){
+    if(finished)contact.finish()
+    else contact.clear()
+    finished=false
     last=notified=marks.length=0
-    room=fit=null
+    room=fit=null;tilt=brace=0;pivot.rotation.x=0
     pivot.visible=true;pivot.scale.setScalar(1.95)
     pivot.position.set(0,0,0)
     group.visible=false
   }
   return {paint,pulse,hide,dispose(){
-    hide();scene.remove(group);mat.dispose()
+    hide();contact.clear();scene.remove(group);mat.dispose()
     for(const m of [floor,sweep,ash,...rings])m.material.dispose()
   }}
 }
