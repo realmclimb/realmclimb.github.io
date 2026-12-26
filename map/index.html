@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="09f787557632">
-<meta name="rc-published" content="1798301420412">
+<meta name="rc-build" content="06611ae33d18">
+<meta name="rc-published" content="1798302539852">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -3066,6 +3066,8 @@ function addRockFoot(x,y,m,low,high){
  stones.disc(x,y,radius)
  // 野豬領地兩顆散石夾住獸身。保留小石原本的地被排除圈，不登記模型與碰撞。
  if(sameSite(x,y,395.3,220.6))return false
+ // 惠斯崖瀑布下橋西頭的上坡路（斜路和正西直上兩條）不擺石頭，免得走到一半頂到
+ if([[490,800],[512,853]].some(([a,b])=>{const u=a-548,v=b-853,t=CL(((x-548)*u+(y-853)*v)/(u*u+v*v),0,1);return Math.hypot(x-548-u*t,y-853-v*t)<4+radius}))return false
  for(let i=Math.floor((x-radius)/CVS);i<=Math.floor((x+radius)/CVS);i++)
  for(let j=Math.floor((y-radius)/CVS);j<=Math.floor((y+radius)/CVS);j++){
   const key=i*1000+j
