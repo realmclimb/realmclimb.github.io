@@ -74,7 +74,10 @@ void main(){
   amber+=vec3(.92,.5,.17)*(.12+seam+.24*side);
   amber+=vec3(.9,.8,.51)*smoothstep(.59,1.,seam);
   vec3 bronze=base*(.48+.63*sun+.17*day)+vec3(1.,.68,.34)*(.12+.63*side+.18*hit);
-  float a=mix(.48+.46*seam+.12*side,.94,rim);
+  // 日照下壓住透過盾的石板反光，保留受擊裂紋。夜間沿用原色。
+  amber=mix(amber,amber*vec3(.81,.62,.36)+vec3(.5,.44,.26)*smoothstep(.54,1.,seam),day);
+  bronze*=mix(vec3(1.),vec3(.48,.43,.36),day);
+  float a=mix(.48+.22*day+.46*seam+.12*side,.94,rim);
   vec3 c=mix(amber,bronze,rim);
   gl_FragColor=vec4(c+broken*vec3(.17,.08,.01),mix(min(a,.99),.84,broken));
 }`
@@ -171,12 +174,30 @@ export function wardStill(T,kit,{stage,night=false}){
   const foot=V(0,.035,.55)
   pool(foot,3.3,3.2,0x30202a,night?.38:.64)
   pool(V(0,.045,1),2.06,1.25,gold,stage===4?.22:.62)
-  for(let i=0;i<7;i++){
-    const r=1.58+.035*Math.sin(14*i),ang=t=>i*tau/7+1.43*t
-    const path=t=>polar(r+.02*Math.sin(11*t+i),ang(t),.064,.29)
-    arc(path,t=>polar(.21,ang(t),0),-2,gold,stage===4?.2:.52)
-    arc(path,t=>polar(.099,ang(t),0),i%4,white,stage===4?.22:.98)
-    arc(path,t=>polar(.019,ang(t),0),4+i%4,cream,stage===4?.41:1)
+  // 不閉合的斷筆，主筆旁分出向外的地裂。
+  const heat=stage===4?.39:1
+  for(let i=0;i<11;i++){
+    const r=1.55+.075*Math.sin(14*i),ang=t=>i*tau/11+(.31+.38*rand(i+22))*t
+    const path=t=>polar(r+.037*Math.sin(7*t+i),ang(t),.064,.29)
+    const brush=t=>Math.sin(Math.PI*t)**.55*(.11+.14*rand(i))
+    arc(path,t=>polar(1.66*brush(t),ang(t),0),-2,gold,.44*heat)
+    arc(path,t=>polar(brush(t),ang(t),0),i%4,white,heat)
+    arc(path,t=>polar(.17*brush(t),ang(t),0),4+i%4,cream,heat)
+    let p=path(.38)
+    for(let j=0;j<4;j++){
+      const a=ang(.38)+.87*Math.sin(17*i+5*j)
+      const q=p.clone().add(polar(.06+.19*rand(4*i+j),a,0))
+      const cut=t=>p.clone().lerp(q,t)
+      arc(cut,()=>polar(.047-.008*j,a+1.57,0),-1,brown,.89*heat,2)
+      arc(cut,()=>polar(.023-.004*j,a+1.57,0),4+i%4,cream,heat,4)
+      p=q
+    }
+    for(let j=0;j<5;j++){
+      const u=i*5+j,l=.03+.15*rand(37+u)
+      const ember=polar(r+.48*rand(u),ang(rand(u+81)),.08+.48*rand(u+22),.29)
+      pool(ember,.105,.095,gold,.45*heat,false)
+      ray(ember,ember.clone().add(V(.052*ember.x,l,.03)),.014+.016*rand(u),i%4,white,heat)
+    }
   }
   for(let i=0;i<26;i++){
     const p=polar(1.44+rand(i)*.38,i*2.4,.07,.29)
@@ -235,17 +256,31 @@ export function wardStill(T,kit,{stage,night=false}){
     flare(p,32,.86)
   }
   if(stage===3){
-    for(let j=0;j<14;j++){
-      const angle=t=>-1.64+t*3.13+.15*Math.sin(j*85)
-      const r=j===0?2.28:1.90+.91*rand(j)
-      const path=t=>polar(r,angle(t),1.04+.08*Math.sin(5*t+j)+.57*Math.max(0,2*t-1),.06)
-      arc(path,t=>polar(j===0?.43:.016+.09*rand(j),angle(t),.018),j%4+4,j%3?gold:brown,.92,46)
+    // 反砍格的劍根與劍尖（角色局部座標），把劍刃仰角帶到掃掠平面。
+    const root=V(-.34,.88,.34),tip=V(-.22,1.09,1.54)
+    const blade=tip.clone().sub(root),rise=blade.y/Math.hypot(blade.x,blade.z)
+    const theta=Math.atan2(tip.x,tip.z)
+    function sweep(off,w,k,c,opacity,skew=0){
+      const angle=t=>theta-1.04+3.24*t+skew
+      const shape=t=>Math.sin(Math.PI*t)**1.06
+      const point=t=>{
+        const a=angle(t),r=1.84+.84*off*shape(t)
+        return polar(r,a,tip.y+rise*(r*Math.cos(a)-tip.z)-.37*Math.sin(a-theta))
+      }
+      arc(point,t=>polar(.85*w*shape(t),angle(t),rise*w*shape(t)*Math.cos(angle(t))),k,c,opacity,58)
     }
-    for(let j=0;j<3;j++){
-      const a=t=>-1.54+3*t
-      arc(t=>polar(2.19+j*.065,a(t),1.05+.57*Math.max(0,2*t-1),.04),t=>polar(.34-.077*j,a(t),.056),j,white,1,48)
+    sweep(.09,1.04,-2,gold,.65)
+    sweep(.28,.91,5,0x32141a,.83)
+    sweep(.22,.77,6,0x672207,.84)
+    sweep(.05,.65,4,0xff760d,1)
+    sweep(-.04,.51,2,white,1)
+    sweep(-.18,.34,5,cream,1)
+    sweep(-.17,.21,7,white,1)
+    for(let j=0;j<17;j++){
+      const off=rand(j)*1.92-.83
+      sweep(off,.014+.069*rand(j+5),4+j%4,off>.6?brown:j%2?gold:white,.92,.21*Math.sin(3*j))
     }
-    flare(V(0,1.06,2.21),21,.65)
+    flare(V(.38,1.01,1.81),20,.54)
   }
   if(stage===4){
     for(let i=0;i<67;i++){
