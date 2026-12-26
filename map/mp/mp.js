@@ -1013,7 +1013,8 @@ function qNext(q, a, rt) {
 }
 function scrub(r, rt) {
   const a = r.anim, act = r.cur;
-  if (!act || !a.at || r.show20?.posing) return;
+  // 手動對時的技能也要讀同一條含停格的動作軌，不能由技能的牆鐘搶先收招。
+  if (!act || !a.at || (r.show20?.posing && (a.ts !== 0 || r.show20.track !== a.n))) return;
   if (a.ts !== 0) {
     // 翻滾落地後，若尚未收到收招，分攤最後 200 ms 的動作。收到換招仍在原本的幀切換。
     if (a.once && a.ts > 0 && a.n.startsWith('Dodge_')) {
@@ -1138,12 +1139,13 @@ function remoteLegs(r, now) {
 function playAnim(r, restart) {
   if (!r.acts || r.show20?.posing) return;
   const THREE = H.THREE, A = r.anim;
-  const act = r.legsOn && r.acts[A.n + '#U'] || r.acts[A.n] || r.acts.Idle; if (!act) return;
+  const act = r.legsOn && r.acts[A.n + '#U'] || r.acts[A.n] || (A.ts === 0 && r.skillPool?.sampledAction?.(A.n)) || r.acts.Idle; if (!act) return;
   const dur = act.getClip().duration;
   if (r.cur !== act || restart || !!A.once !== (act.loop === THREE.LoopOnce)) {
-    if (r.cur && r.cur !== act) r.cur.fadeOut(.15);
+    const fade = A.n === 'TW_WHIRL' ? .035 : .15;
+    if (r.cur && r.cur !== act) r.cur.fadeOut(fade);
     act.reset(); act.setLoop(A.once ? THREE.LoopOnce : THREE.LoopRepeat); act.clampWhenFinished = !!A.once;
-    act.fadeIn(r.cur && r.cur !== act ? .15 : 0).play(); r.cur = act;
+    act.fadeIn(r.cur && r.cur !== act ? fade : 0).play(); r.cur = act;
     act.time = A.once ? Math.max(0, Math.min(A.t, dur - 1e-3)) : (dur > 0 ? A.t % dur : 0);   /* 已經延後到跟位置同一個畫面時間，直接用對方的片段時間 */
   }
   act.timeScale = A.ts;

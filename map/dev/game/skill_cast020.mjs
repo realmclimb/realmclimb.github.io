@@ -193,7 +193,7 @@ export function createCaster(host, data) {
       }
       return
     }
-    if (rows && (!queue.length || c.id==="chainBolt") && (!live || c.hits >= c.S.n)) {
+    if (rows && !queue.length && (!live || c.hits >= c.S.n)) {
       if (rows.length) host.visual(c.id, c.cast, 1, rows)
       out.rows = null
     }
@@ -250,39 +250,48 @@ export function createCaster(host, data) {
       }
       fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
   }
-  /* 迴身橫掃：傷害在命中那一刻一起結算（時刻不變），火花、亮邊、接觸閃光則等劍真的掃到那隻才播。
-     劍在命中之前就已經掃過的那幾隻（右半邊），結算後依掃過的先後一格一隻接著播，每隻至少隔 0.03 秒。
-     招式被打斷、換武器時，還沒播的當格依序補上；換了角色、特效已收掉、那隻野獸後來死了或換成另一隻，就取消 */
-  const queue = [], turn = (x) => ((x % 6.28319) + 6.28319) % 6.28319
-  let blade = null, spun = 0, since = -1, sent = 0
-  const known = (m) => (host.stamp ? host.stamp(m) : host.enemies().includes(m)), dead = (m) => m.cb.st === 'dead'
+  // 規則格固定命中名單和倍率。扣血、反應與特效只在劍尖到達或該跳落下時一起執行。
+  const queue = [], turn = x => (x % (2*Math.PI) + 2*Math.PI) % (2*Math.PI)
+  let blade = null, spun = 0, since = -1
+  const known = m => host.stamp ? host.stamp(m) : host.enemies().includes(m)
   function land(m, h) {
-    const q = h.id==='chainBolt' ? { m, after:queue.length*.05, root:host.root(), id:known(m), L:[] } : h.id === 'gsSweep' ? { m, rel: turn(Math.atan2(m.X - P.X, P.Y - m.Y) - (blade ?? host.hero().rotation.y)), root: host.root(), id: known(m), L: [] } : null
-    if(h.id==="chainBolt")h.jump=queue.length
-    host.hit(m, h.x * R.UNIT * R.tierK(h.tier) * (h.id==='twBack'&&h.back?1+R.NEW.twBack.back:1), R.NEW[h.id], h, q && ((f) => q.L.push(f))); if (!q) return
-    if (!queue.length) { spun = sent = 0; since = -1 }
-    if(q.after!=null){q.dead=dead(m);queue.push(q);return}
-    q.past = q.rel > 3.6; q.dead = dead(m); queue.push(q); queue.sort((a, b) => b.past - a.past || a.rel - b.rel) // 已掃過的在前，其餘照劍到的先後
+    const damage = h.x * R.UNIT * R.tierK(h.tier) * (h.id==='twBack'&&h.back?1+R.NEW.twBack.back:1)
+    if (h.id !== 'gsSweep' && h.id !== 'chainBolt') return host.hit(m, damage, R.NEW[h.id], h, null)
+    if (!queue.length) { spun = 0; since = -1 }
+    const q = { m, h, damage, root:host.root(), id:known(m) }
+    if (h.id === 'chainBolt') {
+      h.jump = queue.length
+      q.after = h.jump * .05
+      queue.push(q)
+    } else {
+      q.rel = turn(Math.atan2(m.X-P.X, P.Y-m.Y) - (blade ?? host.hero().rotation.y))
+      if (q.rel > 3.6) q.rel -= 2*Math.PI // 判定前已經掃過，最早在判定當格結算
+      queue.push(q)
+      queue.sort((a,b) => a.rel-b.rel)
+    }
   }
   function playHits(dt, tip) {
-    if (tip) { const p = host.hero().position, az = Math.atan2(tip.x - p.x, tip.z - p.z); if (blade !== null && queue.length) { const d = turn(az - blade); if (d < 4) spun += d } blade = az } else blade = null
+    if (tip) {
+      const p = host.hero().position, az = Math.atan2(tip.x-p.x, tip.z-p.z)
+      if (blade !== null && queue.length) {
+        const d = turn(az-blade)
+        if (d < 4) spun += d
+      }
+      blade = az
+    } else blade = null
     if (!queue.length) return
-    since = since < 0 ? 0 : since + dt // 結算那一格從零算起
-    if (fx.gone) { queue.length = 0; return }
-    let replayed = false
+    since = since < 0 ? 0 : since + dt
     while (queue.length) {
-      const q = queue[0]
-      const valid = q.root === host.root() && q.dead === dead(q.m) && ((q.dead && !host.stamp) || known(q.m) === q.id)
-      if (!valid) {
+      const q = queue[0], {m,h} = q
+      if (!q.id || q.root !== host.root() || known(m) !== q.id || m.cb.st === 'dead' || m.cb.hp <= 0) {
         queue.shift()
         continue
       }
-      // 只從隊首派發。前一隻還在等補播時，即使劍已到下一隻也不能越過去。
-      if(q.after!=null && since+1e-6<q.after)break
-      if (live && (q.past ? replayed || since < 0.03 * sent : spun < q.rel)) break
+      // 已出手才有名單。中斷、收招或武器消失時，補齊尚未落下的有效命中。
+      if (live && (q.after != null ? since + 1e-6 < q.after : tip && spun + 1e-6 < q.rel)) break
       queue.shift()
-      if (q.past) { sent++; replayed = true }
-      for (const f of q.L) f()
+      // 保留戰鬥端的橫掃斬光與接觸聲，但不再把回饋分派到另一格。
+      host.hit(m, q.damage, R.NEW[h.id], h, emit => { if (!fx.gone) emit() })
     }
   }
   const ready = (id) => !!READY[id]
@@ -483,6 +492,10 @@ export function receiver(host, data, now = () => performance.now(), mix) {
         }
         return actions.get(name)
       },
+      // 姿勢封包可能比起手事件先到。讓一般播放路徑直接使用同一個骨架動作。
+      sampledAction(name){
+        if (name==='TW_WHIRL'||name==='TW_CROSS'||name==='TW_FLURRY') return this.action(name)
+      },
       pending(){return Object.keys(READY).find(id=>R.NEW[id].wp===r.armIn&&!actions.has(READY[id].clip))},
       dispose(){fx.dispose();for(const a of actions.values())a.stop();if(r.skillPool===this)r.skillPool=null}
     }
@@ -556,8 +569,10 @@ export function receiver(host, data, now = () => performance.now(), mix) {
     let mark=null, marked=false
     const expiry=Math.max(time.cast,time.at+(S.delay||0)+(S.shape.t==='shot'?S.shape.range/S.shape.speed:0))
     const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (chain ? S.shape.range+S.shape.jumps*S.shape.hop+8 : id === 'gsLunge' ? S.move.dist+S.shape.w+2 : id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag'||id==='twFlow' ? 7 : S.wp==='st' ? (S.shape.range||S.shape.dist||0)+(S.shape.r||0)+2 : 5)
+    const track = ['twFlurry','twWhirl','twCross'].includes(id) ? G.clip : null
+    let sampled = false
     r.show20 = {
-      id, serial, fx, posing: false,
+      id, serial, fx, track, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > expiry * 1000 + 500) return
@@ -598,17 +613,29 @@ export function receiver(host, data, now = () => performance.now(), mix) {
         rows = value
       },
       pose(rt) {
-        const t = (rt - at) / 1000
+        let t = (rt - at) / 1000
         this.released = false
         if (cut || t > (S.slow ? expiry + S.slow.dur : time.cast + 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
         if (t < 0) return true
+        // 起手訊息與姿勢樣本可能先後互換。收到同一招後跟隨 scrub 的片段秒數，
+        // 保留停格；直到換片才交回一般動畫，以免舊姿勢在收招後再次接管。
+        if (track && !c.over) {
+          const a = r.anim
+          if (a.n === track && a.ts === 0) {
+            sampled = true
+            const seconds = a.drawAt === rt ? a.shown : a.t
+            t = Math.max(c.t, Math.min(time.cast - 1e-6, seconds * time.k))
+          } else if (sampled) t = time.cast
+        }
         c.t = t
         if (!started) {
           if (t >= time.cast) return false
           started = this.posing = true
           if (/^(Dodge_Forward|MH_ROLL)$/.test(r.cur?.getClip?.().name)) rollEntry(c,r.cur)
-          r.cur?.fadeOut(c.fade || G.fade || .05)
-          act.reset().setLoop(T.LoopOnce, 1).fadeIn(c.fade||G.fade||.05).play()
+          if (!sampled || r.cur !== act) {
+            r.cur?.fadeOut(c.fade || G.fade || .05)
+            act.reset().setLoop(T.LoopOnce, 1).fadeIn(c.fade||G.fade||.05).play()
+          }
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)
@@ -690,7 +717,6 @@ export function receiver(host, data, now = () => performance.now(), mix) {
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade&3)
           if(chain)sound('jump'+(index-1))
           if (chain) gap=(index===1?c.t:gap)+.05-1e-8
-          if (id === 'gsSweep') gap = c.t + .03
         }
         fx.update(dt, held, r.g.position, r.f)
       },
