@@ -492,6 +492,10 @@ export function receiver(host, data, now = () => performance.now(), mix) {
         }
         return actions.get(name)
       },
+      // 姿勢封包可能比起手事件先到。讓一般播放路徑直接使用同一個骨架動作。
+      sampledAction(name){
+        if (name==='TW_WHIRL'||name==='TW_CROSS'||name==='TW_FLURRY') return this.action(name)
+      },
       pending(){return Object.keys(READY).find(id=>R.NEW[id].wp===r.armIn&&!actions.has(READY[id].clip))},
       dispose(){fx.dispose();for(const a of actions.values())a.stop();if(r.skillPool===this)r.skillPool=null}
     }
@@ -565,8 +569,10 @@ export function receiver(host, data, now = () => performance.now(), mix) {
     let mark=null, marked=false
     const expiry=Math.max(time.cast,time.at+(S.delay||0)+(S.shape.t==='shot'?S.shape.range/S.shape.speed:0))
     const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (chain ? S.shape.range+S.shape.jumps*S.shape.hop+8 : id === 'gsLunge' ? S.move.dist+S.shape.w+2 : id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag'||id==='twFlow' ? 7 : S.wp==='st' ? (S.shape.range||S.shape.dist||0)+(S.shape.r||0)+2 : 5)
+    const track = ['twFlurry','twWhirl','twCross'].includes(id) ? G.clip : null
+    let sampled = false
     r.show20 = {
-      id, serial, fx, posing: false,
+      id, serial, fx, track, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
       read(phase, value, stamp) {
         if (cut || stamp - at > expiry * 1000 + 500) return
@@ -607,17 +613,29 @@ export function receiver(host, data, now = () => performance.now(), mix) {
         rows = value
       },
       pose(rt) {
-        const t = (rt - at) / 1000
+        let t = (rt - at) / 1000
         this.released = false
         if (cut || t > (S.slow ? expiry + S.slow.dur : time.cast + 1.6) || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
         if (t < 0) return true
+        // 起手訊息與姿勢樣本可能先後互換。收到同一招後跟隨 scrub 的片段秒數，
+        // 保留停格；直到換片才交回一般動畫，以免舊姿勢在收招後再次接管。
+        if (track && !c.over) {
+          const a = r.anim
+          if (a.n === track && a.ts === 0) {
+            sampled = true
+            const seconds = a.drawAt === rt ? a.shown : a.t
+            t = Math.max(c.t, Math.min(time.cast - 1e-6, seconds * time.k))
+          } else if (sampled) t = time.cast
+        }
         c.t = t
         if (!started) {
           if (t >= time.cast) return false
           started = this.posing = true
           if (/^(Dodge_Forward|MH_ROLL)$/.test(r.cur?.getClip?.().name)) rollEntry(c,r.cur)
-          r.cur?.fadeOut(c.fade || G.fade || .05)
-          act.reset().setLoop(T.LoopOnce, 1).fadeIn(c.fade||G.fade||.05).play()
+          if (!sampled || r.cur !== act) {
+            r.cur?.fadeOut(c.fade || G.fade || .05)
+            act.reset().setLoop(T.LoopOnce, 1).fadeIn(c.fade||G.fade||.05).play()
+          }
           act.timeScale = 0
           r.cur = act
           fx.cue('start', c, null, r.g.position, r.f)

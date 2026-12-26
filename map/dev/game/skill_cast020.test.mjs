@@ -302,7 +302,7 @@ test('迴身橫掃：三隻各自扣血與火花同格，照劍掃過的先後�
     }
     return { hits, shown }
   }
-  // 前兩隻已掃過，第三隻剛到劍尖，不能搶在等候補播的第二隻之前。
+  // 前兩隻已掃過，在判定格依序結算；第三隻等劍尖到達。
   const angles = [-120, -65, 9]
   const orders = [30, 60, 144].map(fps => play3(-1, null, fps, angles).shown.map(([i]) => angles[i]))
   assert.deepEqual(orders, [angles, angles, angles])
@@ -318,17 +318,21 @@ test('迴身橫掃：三隻各自扣血與火花同格，照劍掃過的先後�
   { const w = world('gs', { enemies: () => foe, hit: (m, d, S, h, later) => { m.cb.st = 'dead'; later(() => n++) } }), foe = [at(-60)]; let n = 0; w.C.cast('gsSweep'); run(w, 1); assert.equal(n, 1, '這一擊打死的，火花照播') }
 })
 
-test('迴身橫掃：命中那一格只結算傷害，跳字、聲音、附魔光也跟著劍晚播，借走的函式一定還回去', () => {
+test('迴身橫掃：同步派送跳字、聲音、附魔光，回呼暫存或中途出錯都要還原函式', () => {
   const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8'), i = src.indexOf('hit(m,dmg,S,h,later)'), body = src.slice(i, src.indexOf('stamp:m=>', i)), code = body.trim().replace(/,$/, '')
-  const go = (boom) => {
+  const go = (boom, sync=false) => {
     const log = [], wait = [], v = (x) => ({ x, clone() { return v(this.x) } }), env = { CB: { cast: { id: 'gsSweep' } }, SV2: null, P: { X: 0, Y: 0 }, FEEL: { crush: {}, skill: {} }, RCA: { ready: true }, ST: { fx: { strike: () => log.push('斬光') } }, burst: () => log.push('火花'), sfx: () => log.push('備用聲'), mobFlash: (m) => log.push('亮邊' + m.cb.flash), contactFX: { emit: () => log.push('閃光') } }
     const f = new Function('E', `let{CB,SV2,P,FEEL,RCA,ST,burst,sfx,mobFlash,contactFX}=E;const log=E.log;
       function dmgNum(p,t){log.push('跳字'+t+'@'+p.x)}function hitEnchantFX(){log.push('附魔')}function rca(ev){log.push(ev);return ev!=='beastHit'}
       function skillHit(m,d,o){const p=E.v(1);log.push('扣血');contactFX.emit(p);hitEnchantFX(CB,m,p,1);rca('voice');rca('beastHit',1,1);o.fx.hit(m,p,2);dmgNum(p,'58');m.cb.flash=.8;p.x=9;if(E.boom)throw Error('壞了')}
       const kept=[dmgNum,hitEnchantFX,rca,contactFX];const H={${code}};return{H,same:()=>kept.every((k,i)=>k===[dmgNum,hitEnchantFX,rca,contactFX][i])}`)(Object.assign(env, { log, v, boom }))
-    let err = null; try { f.H.hit({ X: 0, Y: -2, cb: { flash: 0, rim: { set() {} } } }, 1, { force: 2 }, {}, (g) => wait.push(g)) } catch (e) { err = e } return { log, wait, f, err }
+    let err = null; try { f.H.hit({ X: 0, Y: -2, cb: { flash: 0, rim: { set() {} } } }, 1, { force: 2 }, {}, (g) => sync ? g() : wait.push(g)) } catch (e) { err = e } return { log, wait, f, err }
   }
   const a = go(false); assert.deepEqual(a.log, ['扣血'], '命中格只扣血'); assert.ok(a.f.same()); for (const g of a.wait) g(); assert.deepEqual(a.log.slice(1), ['閃光', '附魔', 'voice', 'beastHit', '備用聲', '斬光', '火花', '跳字58@1', '亮邊0.8'])
+  const now = go(false,true)
+  assert.deepEqual(now.log,a.log)
+  assert.equal(now.wait.length,0)
+  assert.ok(now.f.same())
   const b = go(true); assert.ok(b.err); assert.ok(b.f.same(), '中途出錯也要還回去')
 })
 
@@ -1713,4 +1717,43 @@ test('27 招真實提示點：揮空、命中與早取消的聲音可通過旁�
       if(mode==='empty'&&id==='bowRain')assert.equal(remote.filter(k=>k==='arrow/hit/dirt').length,6)
     }
   }finally{attachGuard(data)}
+})
+
+test('遠端雙刀：姿勢先到、連續停格、過預定收勢仍在連砍，換片才交還',()=>{
+  for(const id of ['twFlurry','twWhirl','twCross'])for(const speed of [.85,1,1.5]){
+    const w=world('tw'), {root,hero}=skeleton('m')
+    const arg=Math.round(1000/speed), n=READY[id].clip
+    const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'tw',sex:'m',x:0,y:0,f:0,anim:{n,ts:0,t:.04}}
+    receiver(w.host,data,()=>1000)(r,[1,'v20',id,1,0,arg],[])
+    const s=r.show20
+    assert.ok(s.pose(1001))
+    assert.ok(Math.abs(r.cur.time-.04)<1e-5)
+    for(const [ms,shown,expected] of [[150,.12,.12],[300,.12,.12],[350,.1,.12],[R.NEW[id].cast*arg+80,.25,.25]]){
+      Object.assign(r.anim,{drawAt:1000+ms,shown})
+      assert.ok(s.pose(1000+ms))
+      assert.ok(s.posing && !s.released)
+      assert.ok(Math.abs(r.cur.time-expected)<1e-5,id+' '+speed+' '+r.cur.time)
+    }
+    r.anim.n='Sword_Idle'
+    s.pose(1000+R.NEW[id].cast*arg+100)
+    assert.ok(!s.posing && s.released)
+    s.dispose()
+  }
+})
+
+test('遠端旋刃：先到的姿勢使用旋刃本身，後到的施放事件不能重啟片段',()=>{
+  const w=world('tw'), {root,hero}=skeleton('f'), recv=receiver(w.host,data,()=>1000)
+  const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'tw',sex:'f',x:0,y:0,f:0,anim:{n:'TW_WHIRL',ts:0,t:.2},acts:{Idle:{}}}
+  recv.prepare(r)
+  const src=readFileSync(new URL('../../mp/mp.js',import.meta.url),'utf8')
+  const play=new Function('H',src.slice(src.indexOf('function playAnim('),src.indexOf('\n}',src.indexOf('function playAnim('))+2)+';return playAnim')({THREE:T})
+  r.anim.once=true
+  play(r,false)
+  const act=r.cur
+  assert.equal(act,r.skillPool.action('TW_WHIRL'))
+  recv(r,[1,'v20','twWhirl',1,0,667],[])
+  r.show20.pose(1000)
+  assert.equal(r.cur,act)
+  assert.ok(Math.abs(act.time-.2)<1e-6)
+  r.show20.dispose()
 })
