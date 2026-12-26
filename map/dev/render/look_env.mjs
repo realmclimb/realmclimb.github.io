@@ -207,7 +207,7 @@ const grade = `
    if(j>=beaconCount)break;
    vec3 to=beacons[j].xyz-wp;
    float w=max(0.,1.-dot(to,to)*beacons[j].w);
-   spill+=vec3(.89,.43,.105)*w*w*(.16+.48*dark)*(.36+.64*horizontal);
+   spill+=vec3(.89,.43,.105)*beaconGain[j]*w*w*(.16+.48*dark)*(.36+.64*horizontal);
   }
   #ifdef PLAZA_FULL
    for(int j=0;j<3;j++){
@@ -262,7 +262,7 @@ export function previewNight(T,d,source={}){
   for(let i=24;i<a.position.count;i+=49){
    const p=new T.Vector3().fromBufferAttribute(a.position,i)
    p.y+=a.radial.getZ(i)<.34?1.1:3.3
-   if(p.distanceToSquared(camera.position)<900&&(a.radial.getZ(i)<.34||submitted('A35',p.x,p.z,1.1)))lights.push(p)
+   if(p.distanceToSquared(camera.position)<900&&(a.radial.getZ(i)<.34||ready.has('A35')))lights.push(p)
   }
   lights.sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position))
   let j=0
@@ -279,36 +279,45 @@ export function previewNight(T,d,source={}){
  const vecs=(n,make)=>({value:Array.from({length:n},make)})
  Object.assign(u,{
   climate:{value:new T.Vector4()},hours:{value:new T.Vector3()},sunWay:{value:new T.Vector3()},
-  beacons:vecs(4,()=>new T.Vector4()),beaconCount:{value:0},
+  beacons:vecs(4,()=>new T.Vector4()),beaconCount:{value:0},beaconGain:{value:new T.Vector4()},
   pulseFloor:{value:new Float32Array(3)},pulses:vecs(3,()=>new T.Vector4()),pulseColors:vecs(3,()=>new T.Vector3()),pulseCount:{value:0}
  })
  const smooth=T.MathUtils.smoothstep
  const hemi=d.scene.children.find(o=>o.isHemisphereLight)
  const sites=source.PH?[...source.PH.sig,...source.PH.lamp,...source.PH.ped]:[]
- // 以實際提交的實例為準，不能只依模型的登記位置點燈。
- const batches=[]
- let nChildren=-1
- function lightBatches(){
-  if(nChildren===d.scene.children.length&&batches.every(m=>m.parent===d.scene))return
-  nChildren=d.scene.children.length
-  batches.length=0
-  for(const m of d.scene.children){
-   if(m.isInstancedMesh&&/^(?:SG1|LP1|A35|A21B|HU1)[nf]?_/.test(m.material.map?.name||''))batches.push(m)
-  }
+ // 模型按視錐剔除，受光區域則跨出模型。只查資源就緒與世界物件的開關，
+ // 不依賴當格實例數。城鎮燈、火堆、一般窗仍由 town_lights 按光球剔除。
+ const batches=[],ready=new Set(),levels=new Map()
+ let nChildren=-1,lastTime,trees
+ const gain=(key,on)=>{
+  const prev=levels.get(key)??(first&&on?1:0)
+  const level=on?Math.min(1,prev+step):Math.max(0,prev-step)
+  levels.set(key,level)
+  return smooth(level,0,1)
  }
- function submitted(key,x,z,radius){
-  for(const m of batches){
-   if(!m.visible||!m.count||!m.layers.test(camera.layers)||!m.material.visible)continue
-   const tex=m.material.map
-   if(!tex?.image||!tex.name.startsWith(key))continue
-   const a=m.instanceMatrix.array
-   for(let i=12;i<m.count*16;i+=16){
-    if(Math.abs(a[i]-x)<radius&&Math.abs(a[i+2]-z)<radius)return true
+ let first,step
+ function lightBatches(){
+  const now=performance.now()
+  first=lastTime===undefined
+  step=first?1:Math.min(32,Math.max(0,now-lastTime))/480
+  lastTime=now
+  if(nChildren!==d.scene.children.length||batches.some(b=>b.mesh.parent!==d.scene)){
+   nChildren=d.scene.children.length
+   batches.length=0
+   for(const m of d.scene.children){
+    if(m.name==='遠景樹看板')trees=m
+    if(!m.isInstancedMesh)continue
+    const key=/^(SG1|LP1|A35|A21B|HU1)[nf]?_/.exec(m.material.map?.name||'')?.[1]
+    if(key)batches.push({mesh:m,key})
    }
   }
-  return false
+  ready.clear()
+  for(const {mesh:m,key} of batches){
+   if(!ready.has(key)&&m.material.visible&&m.material.map?.image&&m.layers.test(camera.layers))ready.add(key)
+  }
+  gain('A35',ready.has('A35'))
  }
- const nearby=[]
+ const slots=[],nearby=[],sources=sites.map(site=>({lamp:site.gl[0],key:source.PH.lamp.includes(site)?'LP1':'SG1',weight:0,d2:0}))
  function weather(){
   const w=window.RC_WEATHER||{},day=source.clock,L=day?.L
   const cloud=Math.max(smooth(w.cloud||0,.24,.68),smooth(w.fog||0,.16,.62))
@@ -322,19 +331,29 @@ export function previewNight(T,d,source={}){
   u.hours.value.set(L?.dawn?0:twilight,L?.dawn?twilight:0,(dir?.[0]||0)*(1-cloud)*(1-(L?.night||0)))
   lightBatches()
   nearby.length=0
-  for(const s of sites){
-   const lamp=s.gl[0]
-   if(!lamp.parent||!lamp.visible||!lamp.material.visible||lamp.material.opacity<=0)continue
-   if(lamp.position.distanceToSquared(camera.position)>90*90)continue
-   const key=source.PH.lamp.includes(s)?'LP1':'SG1'
-   if(!submitted(key,lamp.position.x,lamp.position.z,1.65))continue
-   nearby.push(lamp.position)
+  for(const s of sources){
+   const lamp=s.lamp
+   s.d2=lamp.position.distanceToSquared(camera.position)
+   if(s.d2>=8100)continue
+   if(lamp.parent&&lamp.visible&&lamp.material.visible&&lamp.material.opacity>0&&ready.has(s.key))nearby.push(s)
   }
-  nearby.sort((a,b)=>a.distanceToSquared(camera.position)-b.distanceToSquared(camera.position))
-  u.beaconCount.value=Math.min(4,nearby.length)
-  for(let j=0;j<u.beaconCount.value;j++){
-   const v=nearby[j],h=v.y-d.gridH(v.x+600,550-v.z)
+  nearby.sort((a,b)=>a.d2-b.d2)
+  // 固定四個光位。輪替時先把舊燈退到零，再讓新燈接手。
+  if(nearby.length>4)nearby.length=4
+  for(let j=slots.length-1;j>=0;j--){
+   const s=slots[j]
+   s.weight=gain(s,nearby.includes(s))
+   if(!s.weight)slots.splice(j,1)
+  }
+  for(const s of nearby){
+   if(slots.length===4)break
+   if(!slots.includes(s)){s.weight=gain(s,true);slots.push(s)}
+  }
+  u.beaconCount.value=slots.length
+  for(let j=0;j<slots.length;j++){
+   const {lamp,weight,d2}=slots[j],v=lamp.position,h=v.y-d.gridH(v.x+600,550-v.z)
    u.beacons.value[j].set(v.x,v.y,v.z,1/(h*h+61))
+   u.beaconGain.value.setComponent(j,weight*(1-smooth(d2,3600,8100)))
   }
  }
  // 只採用既有施放與受擊表演。每幀最近的三處，命中優先，不產生額外光源或陰影圖。
@@ -393,10 +412,10 @@ export function previewNight(T,d,source={}){
   for(let i=0;i<g.instanceCount;i++){
    if(shape.getX(i)||axis.getX(i)||axis.getY(i))continue
    tmp.fromBufferAttribute(lamp,i)
-   if(lamp.getW(i)>8&&!submitted('A35',tmp.x,tmp.z,1.1)){
+   if(lamp.getW(i)>8&&levels.get('A35')<1){
     muted.push(i,axis.getW(i))
-    axis.setW(i,0)
-    continue
+    axis.setW(i,axis.getW(i)*smooth(levels.get("A35"),0,1))
+    if(!levels.get("A35"))continue
    }
    tmp.applyMatrix4(camera.matrixWorldInverse)
    if(tmp.z<0&&Math.abs(tmp.x)<-tmp.z)near.push(i)
@@ -435,31 +454,25 @@ export function previewNight(T,d,source={}){
  }
  sideLights.push(...huts)
  }
- // FOOT 先於模型到達。只認分級系統這一幀提交的棚屋牆身實例。
- const shown=new Set()
+ // 離開鏡頭的側窗仍可投光；只在模型未載入或物件確實隱藏時退光。
  function collectHuts(){
-  shown.clear()
-  if(!huts.some(h=>h.center.distanceToSquared(camera.position)<3600))return
-  for(const mesh of batches){
-   if(!mesh.material.visible||!mesh.visible||!mesh.layers.test(camera.layers))continue
-   const tex=mesh.material.map
-   if(!tex?.image||!/^HU1f?_0[.]jpg$/.test(tex.name))continue
-   const a=mesh.instanceMatrix.array
-   for(let k=12;k<mesh.count*16;k+=16)for(const {root} of huts){
-    if(root.visible&&Math.abs(root.position.x-a[k])<.1&&Math.abs(root.position.z-a[k+2])<.1)shown.add(root)
-   }
+  for(const s of sideLights){
+   const root=s.root||s.house
+   s.weight=gain(s,root.visible&&ready.has(s.root?'HU1':'A21B'))
   }
  }
  function panes(g){
   const {lamp,axis,shape}=g.attributes
-  for(const {center:v,f,r,root,house,windowType=2} of sideLights){
-   if(root&&!shown.has(root))continue
-   if(house&&(!house.visible||!submitted("A21B",house.position.x,house.position.z,2)))continue
-   if(v.distanceToSquared(camera.position)>80*80||tmp.subVectors(camera.position,v).dot(f)<0)continue
+  for(const {center:v,f,r,weight,windowType=2} of sideLights){
+   if(!weight)continue
+   const d2=v.distanceToSquared(camera.position)
+   if(d2>=6400)continue
+   const facing=tmp.subVectors(camera.position,v).dot(f)
+   if(facing<=-3.7)continue
    const i=g.instanceCount
    if(i>=lamp.count)break
    lamp.setXYZW(i,v.x,v.y,v.z,3.7)
-   axis.setXYZW(i,f.x,f.z,windowType,.87)
+   axis.setXYZW(i,f.x,f.z,windowType,.87*weight*smooth(facing,-3.7,0)*(1-smooth(d2,3600,6400)))
    shape.setXYZW(i,r,r,-1,0)
    g.instanceCount++
   }
@@ -501,6 +514,30 @@ export function previewNight(T,d,source={}){
    m.material=item.sample
   }
  }
+ // 遠樹圖集已烘進白天光。只調看板頂點，在原交疊帶跟近樹一起換級；
+ // 材質與霧仍共用原貼圖及深度，低中高完全走原路徑。
+ function dressTrees(){
+  const b=trees?.material
+  if(!trees?.visible||!b?.uniforms?.treeBand)return
+  const night=source.clock?.L.night||0
+  const amount=Math.max(night,.42*u.hours.value.x,.35*u.hours.value.y,.26*u.climate.value.x)
+  if(amount<=.001)return
+  let item=cache.get('trees')
+  if(!item||item.base!==b){
+   item?.sample.dispose()
+   const sample=new T.ShaderMaterial({
+    fog:true,defines:{...b.defines},uniforms:{...b.uniforms,duskTint:{value:new T.Vector4()}},
+    vertexShader:'uniform vec4 duskTint;\n'+b.vertexShader.replace('tint=instanceColor;',`
+     float farTree=smoothstep(treeBand.x,treeBand.y+180.,length(eye));
+     tint=instanceColor*duskTint.rgb*(1.-duskTint.a*farTree);
+    `),fragmentShader:b.fragmentShader
+   })
+   cache.set('trees',item={base:b,sample})
+  }
+  item.sample.uniforms.duskTint.value.set(1-.84*amount,1-.884*amount,1-.76*amount,.32*amount)
+  trees.material=item.sample
+  return b
+ }
  function draw(sc,cam){
   const m=sc.children[0],b=m?.material,q=d.quality
   if(sc===d.scene&&cam===camera){
@@ -525,12 +562,14 @@ export function previewNight(T,d,source={}){
       *(1-smooth(u.climate.value.z,.15,.45))*(1-smooth(u.climate.value.y,0,.2))
     if(cover>0||d.sun.intensity<.85||clear>0||u.climate.value.w>.001){
      dressWater()
+     const treeBase=dressTrees()
      if(density)fog.density*=1-.78*clear
      if(d.sun.intensity<.85)d.heroRoot?.traverseVisible(character)
      const sun=d.sun.intensity,sky=hemi?.intensity
      d.sun.intensity*=1-cover
      if(hemi)hemi.intensity+=sun*.57*cover
      try{return original.apply(this,arguments)}finally{
+      if(treeBase)trees.material=treeBase
       for(const mesh of mirrored)mesh.material=d.gfx.make.waterMat
       mirrored.length=0
       if(density)fog.density=density
@@ -549,8 +588,8 @@ export function previewNight(T,d,source={}){
   else{
    if(huts.length){
     let i=0
-    for(const {center,f,root} of huts){
-     if(!shown.has(root))continue
+    for(const {center,f,weight} of huts){
+     if(!weight)continue
      if(i>=6||center.distanceToSquared(camera.position)>3600||tmp.subVectors(camera.position,center).dot(f)<0)continue
      tmp.copy(center).applyMatrix4(camera.matrixWorldInverse)
      if(tmp.z<0&&Math.abs(tmp.x*camera.projectionMatrix.elements[0])<-tmp.z&&Math.abs(tmp.y*camera.projectionMatrix.elements[5])<-tmp.z){
@@ -578,7 +617,7 @@ export function previewNight(T,d,source={}){
     .replace('rgb=warm*(a*(1.-occ))*bounce;',bounce)
     .replace('rgb*strength','rgb*strength*(S.x>0.?1.76:2.12)')
     .replace('smoothstep(.08,.15,abs(h))','smoothstep(.14,.31,abs(h))')
-    :noise+horizon+'uniform float pulseFloor[3];uniform vec4 beacons[4],pulses[3];uniform vec3 pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
+    :noise+horizon+'uniform float pulseFloor[3];uniform vec4 beaconGain,beacons[4],pulses[3];uniform vec3 pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
    cache.set(key,out={base:b,sample})
   }
   const count=m.geometry.instanceCount
