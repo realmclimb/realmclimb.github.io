@@ -106,7 +106,7 @@ export function combatPresets(defs, skills) {
   }
 }
 
-export function createFX(T, scene, definitions, { low = false, height = null } = {}) {
+export function createFX(T, scene, definitions, { low = false, height = null, paving = null } = {}) {
   const finishTier = {value:0}
   const group = new T.Group(),
     sheet = atlas(T)
@@ -218,7 +218,10 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     xyz.setXYZ(n,x,y,z)
     rgba.setXYZW(n++,c.r,c.g,c.b,clamp(a))
   }
-  const magic = createMagic(T,emit,rand,magicVertex,height,finishTier)
+  function floorAt(x,z) {
+    return ground(x,z)+(finishTier.value && paving ? paving(x,z) : 0)
+  }
+  const magic = createMagic(T,emit,rand,magicVertex,height,floorAt)
   magic.quality(low)
   function reset() {
     magic.reset()
@@ -425,11 +428,9 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     dd = origin.clone()
   function polar(p, d, a, y) {
     p.set(origin.x + Math.sin(a) * d, 0, origin.z + Math.cos(a) * d)
-    p.y = ground(p.x, p.z) + y
+    p.y = (move==='quake'||move==='judge' ? floorAt : ground)(p.x, p.z) + y
   }
   function quake(age) {
-    // 鐘樓鋪石在地形網格上方 6 公分，留出石板起伏與三角形插值的空間。
-    const lift = finishTier.value && (move === 'quake' || move === 'judge') ? .065 : 0
     const u = clamp(age / def.life),
       segments = low ? 44 : 80
     if (u < 1)
@@ -438,8 +439,8 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
           w = def.width * (j ? 0.36 : 1)
         for (let i = 0; i <= segments; i++) {
           const a = (i * TAU) / segments
-          polar(cc, d, a, 0.034 + lift)
-          polar(dd, d + w, a, 0.047 + lift)
+          polar(cc, d, a, 0.034)
+          polar(dd, d + w, a, 0.047)
           if (i) edge(aa, bb, cc, dd, (1 - u) * (j ? 0.46 : 0.95), j ? color : accent)
           aa.copy(cc)
           bb.copy(dd)
@@ -453,11 +454,11 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
         const x = i / 12,
           d = 0.18 + x * def.radius * (0.74 + 0.16 * Math.sin(j * 5)) * clamp(age / 0.16),
           f = a + (0.24 * Math.sin(73 * j + 23 * i)) / (1 + 0.45 * d)
-        polar(cc, d, f, 0.022 + lift)
+        polar(cc, d, f, 0.022)
         dd.copy(cc)
         dd.x += Math.cos(f) * 0.09 * (1 - x)
         dd.z -= Math.sin(f) * 0.09 * (1 - x)
-        dd.y = ground(dd.x, dd.z) + 0.022 + lift
+        dd.y = floorAt(dd.x, dd.z) + 0.022
         if (i) edge(aa, bb, cc, dd, (1 - age / 1.2) * (1 - x * 0.6), age < 0.16 ? accent : color)
         aa.copy(cc)
         bb.copy(dd)
@@ -547,8 +548,8 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
       cc.y = dd.y = y + 8
       if (finishTier.value) {
         // 光柱最下段從當地坡面淡入，保留上方原亮度。
-        aa.y=ground(aa.x,aa.z)+.045
-        bb.y=ground(bb.x,bb.z)+.045
+        aa.y=floorAt(aa.x,aa.z)+.045
+        bb.y=floorAt(bb.x,bb.z)+.045
         point(aa.x,aa.y,aa.z,color,0)
         point(bb.x,bb.y,bb.z,color,0)
         point(bb.x,bb.y+.28,bb.z,color,.32*w)
@@ -617,15 +618,15 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
         b.v.setXYZ(j,p.vx,p.vy,p.vz)
         b.terrain.setXYZW(j,0,0,0,0)
         if (p.soft) {
-          const x=p.x, z=p.z, h=ground(x,z), gap=p.y+lift-h
+          const x=p.x, z=p.z, h=floorAt(x,z), gap=p.y+lift-h
           if (gap < s*1.2) {
             const r=Math.min(.8,s*.45)
             const dx=(ground(x+r,z)-ground(x-r,z))/(2*r)
             const dz=(ground(x,z+r)-ground(x,z-r))/(2*r)
-            b.terrain.setXYZW(j,gap-.065,dx,dz,Math.min(.36,s*.25))
+            b.terrain.setXYZW(j,gap-.005,dx,dz,Math.min(.36,s*.25))
             if (p.soft === 'burst') {
               const i=b.n++
-              b.p.setXYZ(i,x,h+.105,z)
+              b.p.setXYZ(i,x,h+.045,z)
               b.q.setXYZW(i,s,s,0,1)
               b.c.setXYZW(i,p.r,p.g,p.b,.72*(1-u))
               b.terrain.setXYZW(i,0,dx,dz,-1)

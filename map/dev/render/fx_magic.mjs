@@ -1,5 +1,5 @@
 // B 組共用主播放器的粒子池和曲面，不佔用劍身取樣的時間軸。
-export function createMagic(T, emit, rand, vertex, height, finishTier) {
+export function createMagic(T, emit, rand, vertex, height, floorAt=height) {
   const tau = Math.PI * 2, white = new T.Color(0xfff8ec)
   const palette = {
     wall: new T.Color(0xffc449), blade: new T.Color(0x80caff), fire: new T.Color(0xff6316),
@@ -71,15 +71,15 @@ export function createMagic(T, emit, rand, vertex, height, finishTier) {
     sparks(id,p.x,p.y,p.z,blocked?5:9+4*grade,4.2)
   }
   // 畫有漸層的圓環、護盾片、螺旋或雙刃。每段六點。
-  function band(x,y,z,r,width,col,opacity,start,span,rise=0,drop=0,ground=false,clearance=.06) {
+  function band(x,y,z,r,width,col,opacity,start,span,rise=0,drop=0,ground=false,sample=height) {
     const count=Math.max(4,Math.ceil(Math.abs(span)*(low?4:7)))
     let ax=0,ay=0,az=0,bx=0,by=0,bz=0
     for(let i=0;i<=count;i++){
       const f=i/count,a=start+span*f,c=Math.cos(a),s=Math.sin(a)
       const inner=r-width*(span<tau?Math.sin(Math.PI*f):1)
       const cx=x+inner*c,cz=z+inner*s,dx=x+r*c,dz=z+r*s
-      const cy=(ground&&height?height(cx,cz)+clearance:y)+rise*f-drop
-      const dy=(ground&&height?height(dx,dz)+clearance:y)+rise*f
+      const cy=(ground&&sample?sample(cx,cz)+.06:y)+rise*f-drop
+      const dy=(ground&&sample?sample(dx,dz)+.06:y)+rise*f
       if(i){
         vertex(ax,ay,az,col,0); vertex(bx,by,bz,col,opacity); vertex(dx,dy,dz,col,opacity)
         vertex(ax,ay,az,col,0); vertex(dx,dy,dz,col,opacity); vertex(cx,cy,cz,col,0)
@@ -143,9 +143,9 @@ export function createMagic(T, emit, rand, vertex, height, finishTier) {
           for(let j=0;j<16;j++)band(p.x,p.y,p.z,p.r,0.22,col,0.42*k,j*tau/16,0.19,0,0,true)
         }
         const r=(p.id==='fire'?p.r:p.id==='wall'?1.48:2.85)*(1-k*k*k)
-        const clearance=p.id==='fire' && finishTier?.value ? .15 : .06
-        band(p.x,p.y+0.06,p.z,r,Math.min(r,0.48),col,k,0,tau,0,0,true,clearance)
-        band(p.x,p.y+0.06,p.z,r*0.87,Math.min(r*0.5,0.09),col,k,0,tau,0,0,true,clearance)
+        const sample=p.id==='fire' ? floorAt : height
+        band(p.x,p.y+0.06,p.z,r,Math.min(r,0.48),col,k,0,tau,0,0,true,sample)
+        band(p.x,p.y+0.06,p.z,r*0.87,Math.min(r*0.5,0.09),col,k,0,tau,0,0,true,sample)
         if(p.id==='warcry'){
           for(let j=0;j<3;j++)
             band(p.x,p.y+0.37+u*1.15,p.z,0.82+0.25*u,0.19,col,k,2.094*j+5*u,1.88,0.72,0.53)

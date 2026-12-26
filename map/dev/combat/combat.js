@@ -4315,7 +4315,10 @@ if(!OLD_FX){
   if(location.hostname==='preview.realmclimb.pages.dev'&&new URLSearchParams(location.search).get('enchant')==='demo'){
    import('./dev/render/enchant_demo.mjs').then(m=>{enchantDemo=m.preview(setEnchantFX)}).catch(e=>console.warn('附魔試映載入失敗',e));
   }
-  skillFX=mod.createFX(THREE,scene,mod.combatPresets(defs,SK),{low:QN==='low',height:(x,z)=>gridH(x+600,550-z)});
+  skillFX=mod.createFX(THREE,scene,mod.combatPresets(defs,SK),{low:QN==='low',height:(x,z)=>gridH(x+600,550-z),
+   // 只取 discMesh 的鋪面，不把橋、牆或其他碰撞體當作石板。
+   paving:(x,z)=>{for(const q of PLAZA)if((x+600-q.x)**2+(550-z-q.y)**2<q.r*q.r)return .06;return 0}
+  });
  }).catch(e=>console.warn('技能特效改用舊版',e));
 }
 function startSkillFX(c){
