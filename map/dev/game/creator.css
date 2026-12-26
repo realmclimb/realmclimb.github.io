@@ -65,4 +65,4 @@
 @media(prefers-reduced-motion:reduce){#ccUI *{transition:none!important}}
 /* 連線狀態和音樂鈕原本在右上、右下，會壓到面板：創角時移到左下 */
 body.ccm:not(.ccReveal) #mpHud{top:auto!important;right:auto!important;left:48px!important;bottom:6px}body.ccm #mpHud .why{top:auto!important;bottom:calc(100% + 6px);right:auto!important;left:0}
-body.ccm:not(.ccReveal) #bMus{right:auto;left:12px;bottom:4px;width:28px;height:28px;font-size:14px;z-index:9}
+body.ccm:not(.ccReveal) #bMus{right:auto;left:12px;bottom:4px;width:28px;height:28px;min-height:0;padding:0;font-size:14px;z-index:9}

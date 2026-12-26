@@ -49,7 +49,7 @@ try:
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Deploy if 'deploy' in part else smoke.Local, directory=str(smoke.ROOT))) as hs, sync_playwright() as pw:
         threading.Thread(target=hs.serve_forever, daemon=True).start()
         b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--js-flags=--max-old-space-size=1400'])
-        p = b.new_context(viewport=dict(width=1366, height=768)).new_page(); p.set_default_timeout(90000)
+        p = b.new_context(viewport=dict(zip(('width', 'height'), map(int, os.getenv('VIEW', '1366x768').split('x'))))).new_page(); p.set_default_timeout(90000)
         p.on('pageerror', lambda e: errs.append((e.stack or str(e))[:400])); p.on('console', lambda m: errs.append(m.text[:300]) if any(x in m.text for x in ('fail', '失敗')) and not any(x in m.text for x in ('net::', '環境音', 'Failed to fetch', '載入逾時')) else None)
         def tiny(r):
             s = Path(r.request.url.split('?')[0]).suffix
@@ -107,7 +107,7 @@ try:
                     for u in ev("[...ccUI.querySelectorAll('.cards .p')].map(e=>getComputedStyle(e).backgroundImage.slice(5,-2))"): seen.setdefault(u, n)
             bad = ev("async us=>{const o=[];for(const u of us){const r=await fetch(u),b=await r.blob();let w=0;try{w=(await createImageBitmap(b)).width}catch{}if(w<400||!/\\/cc\\/cards\\/rcv-[0-9a-f]{10}~/.test(u))o.push([u,r.status,b.type,w])}return o}", list(seen))
             ck(f'部署後的網址，{len(seen)} 張圖卡都真的解得出圖', len(seen) == 18 and not bad, [len(seen), bad[:3]]); css = ev("getComputedStyle(ccPanel).position"); ck('部署後介面樣式也讀到', css == 'absolute', css); ev("go(4,'hair:style')"); shot('部署_髮型')
-        if 'frame' in part or 'dbg' in part:
+        if {'frame', 'dbg', 'music'} & set(part):
             # 每一款髮型 × 高矮 × 頭大小：全身、看臉，頭髮上緣和左右、腳底離可用範圍都要留 6% 以上（實際畫出來的像素）
             ev('''()=>{window.edge=async()=>{const v=D.view,g=D.goal;let last=0;for(let i=0;i<400;i++){await new Promise(r=>requestAnimationFrame(r));const c=__dbg.camera.position,P=__dbg.P,r=Math.hypot(c.x-P.X+600,c.y-P.y-v.y,c.z-550+P.Y);if(i>5&&Math.abs(v.yaw-g.yaw)<.003&&Math.abs(r-v.d)<.01&&Math.abs(v.d-last)<.002)break;last=v.d}
               const T=__dbg.gfx.THREE,h=__dbg.hero,b=[1e4,1e4,-1e4,-1e4],p=new T.Vector3(),cam=__dbg.camera;h.updateMatrixWorld(true);cam.updateMatrixWorld();
@@ -124,11 +124,12 @@ try:
                                 if m < worst.get(n, (9,))[0]: worst[n] = (round(m, 3), sex, hair, ht, {k: round(v, 3) for k, v in q.items()})
                                 if m < .06: ck(f'{w} {sex}{hair} 身高{ht} {n}', False, q)
                 for n in worst: ck(f'{w}x{h} {n} 每款髮型四邊都留 6%', worst[n][0] >= .06, ''); print('  最緊', n, worst[n])
-                for s, i, k in (('m', 25, 0), ('m', 25, 1), ('f', 11, 0), ('f', 11, 1)): ev("async([s,h,i])=>{await D.set({...D.BASE(s),hair:h});ccRail.children[i].click();await idle();await edge()}", [s, i, k]); shot(f'取景_{w}_{s}{i}_{k}')
-            p.set_viewport_size(dict(width=1024, height=768)); p.wait_for_timeout(500); r = ev("(()=>{const R=e=>e.getBoundingClientRect(),hit=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom,m=R(bMus),t=R(ccUI.querySelector('.bar')),h=R(mpHud);return [hit(m,t),hit(h,t),hit(m,h),m.toJSON(),t.toJSON()]})()"); ck('1024×768 音樂鈕、連線狀態沒有壓到工具列', not any(r[:3]), r); shot('音樂鈕_1024')
         if 'dbg' in part:
             for i in (0, 1):
                 for a in (0, 50): print(i, a, ev("async([i,a])=>{await D.set({...D.BASE('m'),height:a,head:a});ccRail.children[i].click();await idle();const e=await edge(),c=__dbg.camera.position,P=__dbg.P,g=__dbg.gridH(c.x+600,550-c.z);return [e,D.view,{real:Math.hypot(c.x-P.X+600,c.y-P.y-D.view.y,c.z-550+P.Y),pitch:__dbg.cam.pitch,over:c.y-g,cdist:__dbg.cam.dist}]}", [i, a]))
+        if 'frame' in part or 'music' in part:
+            p.set_viewport_size(dict(width=1024, height=768)); p.wait_for_timeout(500); r = ev("(()=>{const R=e=>e.getBoundingClientRect(),hit=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom,m=R(bMus),t=R(ccUI.querySelector('.bar')),h=R(mpHud);return [hit(m,t),hit(h,t),hit(m,h),m.toJSON(),t.toJSON()]})()"); ck('1024×768 音樂鈕、連線狀態沒有壓到工具列', not any(r[:3]), r); shot('音樂鈕_1024')
+            for s, h, k in (('m', 25, 0), ('m', 25, 1), ('f', 11, 0), ('f', 11, 1)): ev("async([s,h,i])=>{await D.set({...D.BASE(s),hair:h});ccRail.children[i].click();await idle();await edge()}", [s, h, k]); shot(f'取景_{s}{h}_{k}')
         if 'act' in part:
             ev("async()=>{await D.set(D.preset('f',0));await go(0)}")
             for m in ('dusk', 'night', 'fire', 'day'):
