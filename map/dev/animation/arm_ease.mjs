@@ -56,8 +56,9 @@ export function armEase(T, [arm, fore, hand], right, wristMost = 45, twistMost =
   }
   // push：只在伸手搭弦時給，回傳手要離開身體多少；沒給就只記錄、不介入
   // cap：這一段的扭轉上限，沒給就用預設
+  // along：握柄的方向（世界座標），限速時掌心可以沿著它滑幾公分
   // free：手已經放開武器，不必守住握點，只把擰過頭的部分收回來
-  function play(dt, grip, push, free = 0, cap = twistMost) {
+  function play(dt, grip, push, free = 0, cap = twistMost, along = null) {
     const f = split(fore), h = split(hand), sum = f.roll + h.roll
     total = known ? total + wrap(sum - total) : wrap(sum) // 接著上一格算，過了 180 度也不跳到另一側
     const most = (free || cap) * DEG, over = total - T.MathUtils.clamp(total, -most, most)
@@ -82,7 +83,24 @@ export function armEase(T, [arm, fore, hand], right, wristMost = 45, twistMost =
     if (busy) {
       const step = STEP * dt * 60
       let late = false
-      ;[arm, fore, hand].forEach((b, j) => {
+      // 法杖左手：整條手臂各自退回一截，掌心會飛離杖身一格。退回後再把掌心貼回去，仍在上限內才用
+      const bones = [arm, fore, hand], most = () => Math.max(...bones.map((b, j) => b.quaternion.angleTo(last[j]))), whole = most()
+      if (!right && push && !free && whole > step) {
+        const goal = bones.map((b) => b.quaternion.clone()), to = V().copy(grip).applyMatrix4(hand.matrixWorld)
+        let least = 9, best = null
+        for (const slide of along ? [0, 0.02, -0.02, 0.04, -0.04, 0.07, -0.07] : [0]) {
+          if (least <= step) break
+          if (along) near.copy(to).addScaledVector(along, slide); else near.copy(to)
+          for (let f = 1; f > -0.01; f -= 0.05) {
+            bones.forEach((b, j) => b.quaternion.slerpQuaternions(last[j], goal[j], Math.max(0, f))); arm.updateWorldMatrix(false, true); hold(grip, near)
+            const m = most(); if (m < least) { least = m; best = bones.map((b) => b.quaternion.clone()) }
+            if (m <= step) break
+          }
+        }
+        if (least <= step * 1.08) { bones.forEach((b, j) => b.quaternion.copy(best[j])); late = true }
+        else bones.forEach((b, j) => b.quaternion.copy(goal[j]))
+      }
+      if (!late) bones.forEach((b, j) => {
         const d = b.quaternion.angleTo(last[j])
         if (d <= step) return
         late = true

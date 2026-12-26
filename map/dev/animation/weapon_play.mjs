@@ -647,9 +647,16 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       if (clip.both && !fresh && p === 1) {
         if (staffLink && age <= .18) staffWrist(arms[3].quaternion, 1)
         const most = dt * 60 * .59
-        let worst = 0
-        for (let j = 0; j < 4; j++) worst = Math.max(worst, arms[j].quaternion.angleTo(recorded[j]))
-        if (worst > most) for (let j = 0; j < 4; j++) { arms[j].quaternion.slerpQuaternions(recorded[j], r.copy(arms[j].quaternion), most / worst); shown[j].copy(arms[j].quaternion) }
+        const turned = () => { let w = 0; for (let j = 0; j < 4; j++) w = Math.max(w, arms[j].quaternion.angleTo(recorded[j])); return w }, worst = turned()
+        if (worst > most) {
+          const goal = arms.slice(0, 4).map((b) => b.quaternion.clone()), part = (f) => goal.forEach((g, j) => arms[j].quaternion.slerpQuaternions(recorded[j], g, f))
+          // 整條手臂等比退回時掌心會飛離杖身：退回之後再貼回去，挑轉角仍在上限內、走得最遠的那一個；都不行才少貼一點
+          let done = false, best = 0, least = 9
+          for (let f = 1; f >= 0 && !done; f -= 0.05) { part(f); if (!touch.regrip(1)) break; const w = turned(); done = w <= most; if (w < least) { least = w; best = f } }
+          for (let w = 0.95; !done && least < 9 && w > 0; w -= 0.05) { part(best); touch.regrip(w); done = turned() <= most }
+          if (!done) part(most / worst)
+          for (let j = 0; j < 4; j++) shown[j].copy(arms[j].quaternion)
+        }
       }
       for (let j = 0; j < arms.length; j++) recorded[j].copy(arms[j].quaternion)
     }

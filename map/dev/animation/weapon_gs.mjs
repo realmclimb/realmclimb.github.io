@@ -456,7 +456,7 @@ const limitSky=wristLimit(T,19.3)
   const GRIP_SPIN = (31 * Math.PI) / 180
   const recorded = arms.map(Q), goalArm = arms.map(Q)
   const GRIPL = V().set(0.046, 0.084, -0.017)
-  let cup = 0
+  let cup = 0, bound = 0
   // 敏捷高的人出招較快，單格上限要等比放寬，不然第一刀到了命中格劍還在後面追。0.8545＝攻速 1 時這段的播放速度
   let paceId = '', paceAt = 0, hurry = 1
   function quicken(id, time, dt) {
@@ -561,7 +561,9 @@ const limitSky=wristLimit(T,19.3)
     }
     if (closeGrip) {
       // 左手從放開到握住：先沿路伸過去，到了才扣上，不會瞬間貼到柄尾。從肩上直接收劍時左手沒有握劍，全程不扣
-      const away = /^(alt|lift|sling)/.test(key) || !key || (key === 'draw' && !!under) || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !lone && !snug && !(chase && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : lone ? T.MathUtils.smoothstep(t, 0.35, 1) : 1
+      // 破空巨刃、突進斬的手臂由身體片段帶，兩手全程在柄上；接招混合途中左掌會漂開，照樣扣著
+      const both = !key && p === 1 && /^GS_(WAVE|LUNGE)$/.test(n)
+      const away = /^(alt|lift|sling)/.test(key) || (!key && !both) || (key === 'draw' && !!under) || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !lone && !snug && !((chase || both) && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : lone ? T.MathUtils.smoothstep(t, 0.35, 1) : 1
       join = fresh ? +!away : away ? 0 : lone ? open : Math.min(open, join + dt / (snug && !under ? 0.05 : swing(id) ? 0.1 : 0.17))
       if (lone && t >= 1) lone = false
       if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.6 * join * join)
@@ -598,12 +600,15 @@ const limitSky=wristLimit(T,19.3)
       if (!fresh && join < 1 && (swing(id) || /Dodge/.test(id)) && spin > most) for (let i = 0; i < 4; i++) { now4[i].slerpQuaternions(out4[i], r.copy(now4[i]), most / spin); shown[i].copy(now4[i]) }
       for (let i = 0; i < 4; i++) out4[i].copy(now4[i])
     }
-    // 男角：換片段時肘部偶爾換解，一格轉過四十度以上。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
-    if (clip.sex === 'm') {
+    // 換片段時肘部偶爾換解，一格轉過四十度以上。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
+    // 女角只管破空巨刃、突進斬前後：扣住柄之後同一個問題會出現；揮砍本身就快，過了交接逐步放開，劍才不會在命中時落後
+    bound = p === 1 && /^GS_(WAVE|LUNGE)$/.test(n) ? .4 : Math.max(0, bound - dt)
+    if (clip.sex === 'm' || clip.sex === 'f' && bound) {
+      const ease = clip.sex === 'f' && swing(id) ? 1 + 40 * Math.max(0, age - fade) : 1
       if (join < 1) wrist(arms[3].quaternion, 1) // 左手伸向劍柄途中，上面限速內插出來的手腕可能折過頭
       const brisk = quicken(id, action?.time || 0, dt)
       if (!fresh && p === 1) {
-        const limit = dt * 60 * .603 * brisk
+        const limit = dt * 60 * .603 * brisk * ease
         const fits = () => arms.every((arm,j) => arm.quaternion.angleTo(recorded[j]) <= limit)
         if (!fits()) {
           let lo=0, hi=1
@@ -628,8 +633,8 @@ const limitSky=wristLimit(T,19.3)
           }
         }
       }
-      for (let j=0; j<8; j++) recorded[j].copy(arms[j].quaternion)
     }
+    for (let j=0; j<8; j++) recorded[j].copy(arms[j].quaternion)
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
