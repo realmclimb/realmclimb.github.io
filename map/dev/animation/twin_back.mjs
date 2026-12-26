@@ -33,7 +33,7 @@ const seatOf = (n) => ({ MH_WALK: 1, MH_RUN: 2, Walking_Backwards: 5 }[n] ?? (/^
 // 檢查點：[離肘的比例, 手骨座標] 二選一與粗細（公尺）；刀的兩段：自己這把的刀柄、另一把露在這一側的刀尖
 const SPOTS = [[0, 0.05], [0.25, 0.055], [0.5, 0.054], [0.75, 0.048], [[0, 0.02, 0], 0.046], [[0.01, 0.07, -0.03], 0.05], [[0.01, 0.07, 0.03], 0.05], [[-0.045, 0.1, 0.045], 0.036], [[0, 0.13, -0.02], 0.04], [[-0.03, 0.165, 0], 0.036], [[-0.01, 0.145, -0.06], 0.034]]
 // [起, 迄, 粗細, 刀尖往刀背側彎多少]
-const HILT = [-0.075, 0.09, 0.017, 0], TIP = [0.47, 0.575, 0.024, 0.045], WIDE = 0.3
+const HILT = [-0.075, 0.09, 0.017, 0], TIP = [0.54, 0.685, 0.029, 0.05], WIDE = 0.55
 
 export function twinBack(T, sex, clip, bones, parts, held, grab) {
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1), none = Q()
@@ -115,7 +115,7 @@ export function twinBack(T, sex, clip, bones, parts, held, grab) {
         else { o.position.copy(now.p); o.quaternion.copy(now.q) }
         o.updateMatrixWorld(true)
         const need = p > 0 && p < grab * 0.8 && !held(i) ? room(s, sets[1 - i]) * (1 - T.MathUtils.smoothstep(p, grab * 0.45, grab * 0.8)) : 0
-        s.away = snap ? need : s.away + T.MathUtils.clamp(need - s.away, -dt * 1.8, dt * 1.8)
+        s.away = snap ? need : s.away + T.MathUtils.clamp(need - s.away, -dt * 1.8, dt * 6)
 
         spread(s)
         if (near > 0) s.arm.reach(dt, (hq, grip) => { hq.premultiply(wi).premultiply(part).premultiply(wq); chest.localToWorld(shift(chest.worldToLocal(grip))) })

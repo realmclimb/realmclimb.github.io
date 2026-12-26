@@ -365,10 +365,10 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   // 雙刀換動作、出招、翻滾時兩腿會跨到刀的路上：整條手臂連刀繞肩膀往外轉開，手肘、手腕、握法都不變。
   // 以前是只平移手、手的方向不動，全靠手腕去補，一兩格內多折十度又折回來，看起來就是手腕抖一下。
   // 離身體還有幾公分時就先慢慢讓（EASY），再用彈簧跟上去，起步和收回都沒有折角
-  const outer = [0, 1].map(() => ({ x: V(), v: V() })), DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, TWIN.tip].map((z) => V().set(0, 0, z)), EASY = 0.014
+  const outer = [0, 1].map(() => ({ x: V(), v: V() })), DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, 0.58, TWIN.tip].map((z) => V().set(0, 0, z)), EASY = 0.014
   function spread(busy, dt) {
     chest.updateWorldMatrix(true, true)
-    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + (old==="up:TW_FLOW" ? 0.066 : twinEntry(old) ? .084 : 0.03) + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
+    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + (old==="up:TW_FLOW" ? 0.066 : twinEntry(old) ? .084 : old === 'draw' ? 0.066 : 0.03) + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
     const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
     if (busy !== true) for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { const lo = bones[s + 'Foot'].getWorldPosition(V()); L.push([lo, bones[s + 'ToeBase'].getWorldPosition(V()).sub(lo).multiplyScalar(1.4), 0.09 + TWIN.half, true]) }      // 跑步中拔收：往後踢起的靴子
     L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : /TW_|Slice_Diagonal/.test(old) ? 0.06 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
@@ -399,7 +399,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         vec(sum, want).clampLength(0, 0.9).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
       }
       // 臨界阻尼：出招時跟得快，平時慢慢收回
-      const w = busy ? (old==="up:TW_FLOW"?160:twinEntry(old)?185:/TURN/.test(old) ? 115 : 75) : twinEntry(old)?75:16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
+      const w = busy ? (old==="up:TW_FLOW"?160:twinEntry(old)?185:/TURN|^draw$/.test(old) ? 115 : 75) : twinEntry(old)?75:16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
       o.v.addScaledVector(c, -w).multiplyScalar(f)
       o.x.copy(want).add(e.add(c).multiplyScalar(f))
       if (o.x.lengthSq() < 1e-8) return
