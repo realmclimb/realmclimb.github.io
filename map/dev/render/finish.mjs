@@ -16,6 +16,7 @@ uniform sampler2D lightField, glowNear, glowFar, around;
 uniform vec2 aroundCell,lens;
 uniform highp sampler2D vistaZ;
 uniform mat4 vistaFromEye,nearFromEye;
+uniform vec4 heroEye;
 uniform float vistaBias,hasVista,vistaTexel,mirrorGain;
 uniform vec3 upEye,airTone;
 uniform float hasAround,dark,bounceGain,shadeGain;
@@ -165,6 +166,12 @@ void main(){
  float matchDepth=1.-smoothstep(.007,.045,abs(light.a-z/(z+12.)));
  float nearby=1.-smoothstep(29.,56.,z);
  float lit=mix(.5,light.g,matchDepth);
+ // 主角身上的影子已由近身影子圖畫好。這裡的四分之一解析度會在臉上疊出方塊，所以取中間值。
+ if(heroEye.w>0.){
+  vec3 own=vec3((coord*2.-1.)*lens*z,-z)-heroEye.xyz;
+  float tall=dot(own,upEye),wide=length(own-tall*upEye);
+  lit=mix(lit,.5,(1.-smoothstep(.6,.85,wide))*smoothstep(.05,.2,tall)*(1.-smoothstep(heroEye.w+.1,heroEye.w+.35,tall)));
+ }
  float shadow=1.-lit;
  // 低解析陰影只補寬半影與雲隙對比，原本的全解析 PCF 保留接觸細節。
  float direct=solar*nearby;
@@ -244,7 +251,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     extra: { value: 0 }, glowEnabled: { value:0 },
     beamTint: { value:new T.Color() },
     solar: { value:0 }, rain188:{value:0}, rainTint:{value:new T.Vector3()},
-    hasLight: { value:0 },
+    hasLight: { value:0 }, heroEye: { value:new T.Vector4() },
     lightField: { value:null },
     glowNear: { value:null },
     glowFar: { value:null },
@@ -365,6 +372,11 @@ export function finishPass(T, renderer, water, waters, trim = '') {
       uniforms.mirrorGain.value=trim==='noglass'||guard?.glass===false||guard?.mirror===false?0:q==='extreme'?1.15:q==='ultra'?.5:0
       const i=view.matrixWorldInverse.elements, sky=scene.fog?.color
       uniforms.upEye.value.set(i[4],i[5],i[6])
+      const own=api.hero
+      if(own?.group.visible){
+        const g=own.group.matrixWorld.elements
+        uniforms.heroEye.value.set(g[12],g[13],g[14],1).applyMatrix4(view.matrixWorldInverse).w=own.height
+      }else uniforms.heroEye.value.w=0
       if(sky)uniforms.airTone.value.set(sky.r,sky.g,sky.b)
       const over=px>1?1:w/Math.max(1,(globalThis.innerWidth||w)*(globalThis.devicePixelRatio||1))
       const near=trim==='noao'?null:shade.draw(view,guard?.ao||q,w,h,px,over)
