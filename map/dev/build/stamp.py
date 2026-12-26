@@ -215,6 +215,9 @@ s2 = re.sub(r'<script type="importmap">.*?</script>',lambda _:block,s2,count=1,f
 s2 = re.sub(r"(cc/cc\.js\?v=)[0-9a-f]+",lambda m:m[1]+h(MAP/"cc/cc.js"),s2,count=1)
 music={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted((MAP/'bgm').glob('*.mp3'))}
 s2 = re.sub(r'const rcMusicVersions=.*',lambda _: 'const rcMusicVersions='+json.dumps(music,separators=(',',':')),s2)
+sys.path.insert(0, str(MAP / "dev/build"))
+from skill_sfx import catalog
+s2 = catalog(MAP, s2)
 # 其餘寫在頁面裡的 ?v= 十碼章（樣式、字體、小圖）統一重算，不再手改。
 def stamped(text):
     def one(m):
