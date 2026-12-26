@@ -162,18 +162,21 @@ if not sizes.exists() or sizes.read_text()!=lengths:
     if '--check' in sys.argv:
         sys.exit('進場容量清單需要重新蓋章')
     sizes.write_text(lengths)
-# h2 的 JSON 和 BIN 使用同一個版本。與 cc/hair_pair.mjs 的 FNV-1a 一致。
+# 每款髮型的 JSON 和 BIN 使用同一個版本。與 cc/hair_pair.mjs 的 FNV-1a 一致。
 pair = MAP/'cc/hair_pair.mjs'
-tag = 2166136261
-for ext in ('json', 'bin'):
-    for byte in (MAP/f'cc/h/h2.{ext}').read_bytes():
-        tag = ((tag ^ byte) * 16777619) & 0xffffffff
-src = pair.read_text()
-result,n = re.subn(r"const version = '[0-9a-f]{8}'", f"const version = '{tag:08x}'", src)
-if n != 1: sys.exit('找不到唯一的 h2 版本章')
+tags = {}
+for path in sorted((MAP/'cc/h').glob('h*.json'), key=lambda p: int(p.stem[1:])):
+    tag = 2166136261
+    for ext in ('.json', '.bin'):
+        for byte in path.with_suffix(ext).read_bytes():
+            tag = ((tag ^ byte) * 16777619) & 0xffffffff
+    tags[int(path.stem[1:])] = f'{tag:08x}'
+src = pair.read_text(encoding='utf-8')
+result,n = re.subn(r"const versions = \{.*\}", lambda _: 'const versions = '+json.dumps(tags,separators=(',',':')), src)
+if n != 1: sys.exit('找不到唯一的髮型版本章')
 if result != src:
-    if '--check' in sys.argv: sys.exit('h2 版本需要重新蓋章')
-    pair.write_text(result)
+    if '--check' in sys.argv: sys.exit('髮型版本需要重新蓋章')
+    pair.write_text(result, encoding='utf-8')
 mods, seen = [], set()
 def walk(p):
     p = p.resolve()

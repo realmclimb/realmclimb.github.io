@@ -17,11 +17,8 @@ const common = `
  vec3 silk=mix(vec3(.54,.73,1.),vec3(1.,.81,.54),smoothstep(-.3,.5,side));
 `
 const hair = `
- // 沿創角的髮束方向，讓光帶寬於既有兩道細高光，深髮仍保留本色。
- float t=dot(normalize(vHT+vec3(.00001)),H)-.13;
- float ribbon=max(0.,1.-t*t*10.);
- outgoingLight+=energy*(.32+.68*smoothstep(-.35,.8,side))*
-   (.19*ribbon*ribbon+.12*rim)*(.54*silk+min(al,vec3(.4)))*smoothstep(.24,.93,dtl);
+ // 順髮流的亮帶製作人退回過（像抹油），這裡只留很淡的同色天光，不加亮帶。
+ outgoingLight+=energy*.035*rim*(.35*silk+min(al,vec3(.4)))*smoothstep(.24,.93,dtl);
 `
 const fur = `
  // 以鬃毛的生長方向打散外輪廓，淺色吻部與平滑眼鼻不套毛紋。

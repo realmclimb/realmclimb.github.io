@@ -56,6 +56,42 @@ const drawEye=(x,style,iris,flip)=>{const im=FIMG.eye[style];if(im)drawImgTint(x
 const drawBrow=(x,style,col)=>{const im=FIMG.brow[style];if(im)drawImgTint(x,im,256,96,false,()=>true,col,42)/* 新眉毛是單色深棕，整條依亮度換成眉色 */};
 const drawPlain=(x,k,id,W,H,flip)=>{x.clearRect(0,0,W,H);const im=FIMG[k][id];if(!im)return;x.save();if(flip){x.translate(W,0);x.scale(-1,1)}x.drawImage(im,0,0,W,H);x.restore()};
 
+/* 主角近身影子（dev/render/near_shadow.mjs 每格更新）：臉、脖子、頭髮的自身影子改查 2.5 公釐一格的小圖。
+   大影子圖只比「主角最靠太陽的那一面」更前面的東西，所以主角自己不會再以粗格子投到臉上，牆和樹的影子照舊。 */
+const NEAR={ncMap:{value:null},ncMat:{value:new THREE.Matrix4()},ncK:{value:new THREE.Vector4(0,0,0,0)},ncOn:{value:0}};
+/* 38：膚色亮部和頭髮背光的量（網址可調，比較用）。SKH＝開始壓亮的位置、上限；SKD＝受光面比例；HBL＝背光面的柔和底光；HGR＝髮絲紋對比 */
+const NQ=new URLSearchParams(location.search),NV=(k,d)=>(NQ.get(k)||d).split(',').map(Number),SKH=NV('skh','.55,.33'),SKD=NV('skd','.8,.4')
+,HBL=NV('hbl','.2,.19'),HGR=NV('hgr','1.6'),HWT=NV('hwt','.22'),HSH=NV('hsh','.5,.22,.52');
+const NEARPARS=`
+#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform sampler2D ncMap;uniform mat4 ncMat;uniform vec4 ncK;uniform float ncOn;
+#if __VERSION__ >= 300
+#define ncTex(p) textureLod(ncMap,p,0.)
+#else
+#define ncTex(p) texture2D(ncMap,p)
+#endif
+float ncAt(vec2 p){return unpackRGBAToDepth(ncTex(p));}
+float ncSun(sampler2D m,vec2 sz,float bias,float rad,vec4 sc){
+ float lit=1.;
+ if(ncOn>.5){
+ vec3 wn=normalize(vNormal)*(gl_FrontFacing?1.:-1.)*mat3(viewMatrix);
+ vec3 wp=cameraPosition-vViewPosition*mat3(viewMatrix)+wn*.007*ncOn;/* ncOn 2＝低畫質，圖粗一倍，偏移也加倍 */
+ vec3 q=(ncMat*vec4(wp,1.)).xyz;
+ if(max(abs(q.x-.5),abs(q.y-.5))<.485){
+ float front=min(q.z,ncAt(q.xy));lit=0.;
+ for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=vec2(cos(a),sin(a))*ncK.y;front=min(front,min(ncAt(q.xy+d),ncAt(q.xy+d*.5)));}
+ for(int x=0;x<5;x++)for(int y=0;y<5;y++){vec2 d=(vec2(float(x),float(y))-2.)*.5*ncK.z;lit+=smoothstep(-.0012,.0012,ncAt(q.xy+d)-q.z+.0009*ncOn);}
+ lit*=.04;
+ sc.z-=((q.z-front)/ncK.w+.08)*ncK.x*sc.w;
+ }}
+ return min(lit,getShadow(m,sz,bias,rad,sc));
+}
+#endif
+`;
+function nearShade(sh){Object.assign(sh.uniforms,NEAR);const A='#include <lights_fragment_begin>',B='#include <shadowmap_pars_fragment>';
+ if(!sh.fragmentShader.includes(A)||!sh.fragmentShader.includes(B))return;
+ sh.fragmentShader=sh.fragmentShader.replace(B,B+NEARPARS).replace(A,THREE.ShaderChunk.lights_fragment_begin.replace('getShadow( directionalShadowMap[ i ]','ncSun( directionalShadowMap[ i ]'))}
+
 // ===================== 場景 =====================
 const R3=CCX.R3;
 const scene=new THREE.Group();
@@ -123,14 +159,14 @@ async function prepare(sex){const t0=performance.now();
  const id=cx2.getImageData(0,0,TW,TH),px=id.data;
  const un=UV.normalized?(UV.array instanceof Uint16Array?65535:255):1,U=i=>UV.getX(i)/un*TW,Vv=i=>UV.getY(i)/un*TH;
  // 臉部 texel：頭的正面三角形
- const I=geo.index.array,fT=[],fX=[],fY=[];{const seen=new Uint8Array(TW*TH);
+ const I=geo.index.array,fT=[],fX=[],fY=[],fK=[];/* fK：五官只畫在頭的前半邊。離鼻尖 0.86 個頭殼半寬以內全畫，到 1.03（耳朵前緣）淡完；沒有這層，嘴和鬍子會穿到後腦勺 */{const seen=new Uint8Array(TW*TH);
   for(let t=0;t<I.length;t+=3){const a=I[t],b=I[t+1],c=I[t+2];
    const nzm=(NW[a*3+2]+NW[b*3+2]+NW[c*3+2])/3,ym=(W[a*3+1]+W[b*3+1]+W[c*3+1])/3,xm=Math.abs((W[a*3]+W[b*3]+W[c*3])/3-cx),hm=Math.min(hw[a],hw[b],hw[c]);
    if(hm<.5||nzm<(ym<noseY+r*.4?-.5:.25)||ym>noseY+r*1.05||xm>r*.92)continue;/* 12-09：鼻子以下連臉側、下顎底面也算臉（鬍子的鬢角、下巴底才畫得到） */
    const ax=U(a),ay=Vv(a),bx=U(b),by=Vv(b),qx=U(c),qy=Vv(c),den=(by-qy)*(ax-qx)+(qx-bx)*(ay-qy);if(Math.abs(den)<1e-9)continue;
    const x0=Math.max(0,Math.floor(Math.min(ax,bx,qx))-1),x1=Math.min(TW-1,Math.ceil(Math.max(ax,bx,qx))+1),yy0=Math.max(0,Math.floor(Math.min(ay,by,qy))-1),yy1=Math.min(TH-1,Math.ceil(Math.max(ay,by,qy))+1);const tol=-1.5/Math.sqrt(Math.abs(den));
    for(let y=yy0;y<=yy1;y++)for(let x=x0;x<=x1;x++){const sx=x+.5,sy=y+.5;const l1=((by-qy)*(sx-qx)+(qx-bx)*(sy-qy))/den,l2=((qy-ay)*(sx-qx)+(ax-qx)*(sy-qy))/den,l3=1-l1-l2;if(l1<tol||l2<tol||l3<tol)continue;
-    const k=y*TW+x;if(seen[k])continue;seen[k]=1;fT.push(k);fX.push(l1*W[a*3]+l2*W[b*3]+l3*W[c*3]);fY.push(l1*W[a*3+1]+l2*W[b*3+1]+l3*W[c*3+1])}}}
+    const k=y*TW+x;if(seen[k])continue;seen[k]=1;fT.push(k);fX.push(l1*W[a*3]+l2*W[b*3]+l3*W[c*3]);fY.push(l1*W[a*3+1]+l2*W[b*3+1]+l3*W[c*3+1]);fK.push(1-SS(.86,1.03,(nz-l1*W[a*3+2]-l2*W[b*3+2]-l3*W[c*3+2])/r))}}}
  // 頭部全部 texel（髮下頭皮上髮色用）：位置＋法線
  function sampleScalp(){const hT=[],hP=[],hN=[];{const seen=new Uint8Array(TW*TH);
   for(let t=0;t<I.length;t+=3){const a=I[t],b=I[t+1],c=I[t+2];if(hw[a]<.5||hw[b]<.5||hw[c]<.5)continue;if((W[a*3+1]+W[b*3+1]+W[c*3+1])/3<noseY-r*.2)continue;
@@ -162,7 +198,10 @@ async function prepare(sex){const t0=performance.now();
  cx2.putImageData(id,0,0);const map=new THREE.CanvasTexture(cv);map.flipY=false;map.encoding=THREE.sRGBEncoding;map.anisotropy=8;
  const rD=new Uint8Array(TW*TH),rTex=new THREE.DataTexture(rD,TW,TH,THREE.LuminanceFormat);rTex.flipY=false;rTex.needsUpdate=true;/* 12-09 晚：髮下頭皮上色處改成霧面（不反光），斜看不會有一條白亮邊 */
  const nm=mat.clone();nm.map=map;nm.userData.u={tMask:{value:mtex},tRough:{value:rTex}};
- nm.onBeforeCompile=s=>{Object.assign(s.uniforms,nm.userData.u);s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tMask;uniform sampler2D tRough;').replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,1.0,texture2D(tRough,vUv).r);')
+ nm.onBeforeCompile=s=>{nearShade(s);Object.assign(s.uniforms,nm.userData.u);s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tMask;uniform sampler2D tRough;').replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,1.0,texture2D(tRough,vUv).r);')
+  .replace('#include <aomap_fragment>','#include <aomap_fragment>\nreflectedLight.directDiffuse*='+SKD[0].toFixed(2)+';reflectedLight.directSpecular*='+SKD[1].toFixed(2)+';')
+  /* 額頭過亮：亮部用肩線壓低並等比例縮三色，深膚色在門檻以下，不受影響也不會變灰 */
+  .replace('#include <tonemapping_fragment>','{vec3 cS=gl_FragColor.rgb;float mS=max(cS.r,max(cS.g,cS.b));if(mS>'+SKH[0].toFixed(3)+')gl_FragColor.rgb=cS*(('+SKH[0].toFixed(3)+'+'+SKH[1].toFixed(3)+'*(1.-exp(-(mS-'+SKH[0].toFixed(3)+')/'+SKH[1].toFixed(3)+')))/mS);}\n#include <tonemapping_fragment>')
   .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy *= normalScale*(1.0-texture2D(tMask,vUv).b);'))};
  sk.material=nm;
  // 肩膀骨
@@ -184,7 +223,7 @@ async function prepare(sex){const t0=performance.now();
    const d=new THREE.Vector3(0,0,zb+rb-(A.z+B.z)/2),sb=bb('Spine2');sb.updateMatrixWorld(true);const loc=d.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(sb.matrixWorld).invert());
    caps.push([A.add(d),B.add(d),rb]);capBones.push([bb('Spine1'),bb('Neck'),null,0,bb('Spine2'),.35,sb,loc])}}
  head.updateMatrixWorld(true);const headBind=new THREE.Matrix4().copy(head.matrixWorld).invert(),headBindS=new THREE.Vector3().setFromMatrixScale(head.matrixWorld).x;
- const scalp=sampleScalp();window.__prepMs=performance.now()-t0;return {caps,capBones,bindMW,defData,headBind,headBindS,root,sk,head,hands,H,sh,shP,scalp,sampleScalp,rough:{D:rD,tex:rTex},face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),base:px,skinIdx:Int32Array.from(skinIdx),skinW:Float32Array.from(skinW),ref,TW,TH,cx:cx2,map,mtex,mx}};
+ const scalp=sampleScalp();window.__prepMs=performance.now()-t0;return {caps,capBones,bindMW,defData,headBind,headBindS,root,sk,head,hands,H,sh,shP,scalp,sampleScalp,rough:{D:rD,tex:rTex},face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),K:Float32Array.from(fK),base:px,skinIdx:Int32Array.from(skinIdx),skinW:Float32Array.from(skinW),ref,TW,TH,cx:cx2,map,mtex,mx}};
 }
 
 // ===================== 畫五官與膚色進貼圖 =====================
@@ -207,10 +246,10 @@ function paint(){const C=M.cur;if(!C)return;const F=C.face,H=C.H,r=H.r;
  for(const sg of[-1,1])parts.push({x:X(sg*eg),y:Y(ey),w:ew,h:ew*.75,rot:sg*S.eyeTilt*.25,img:cv(256,192,x=>drawEye(x,S.eye,EYEC[S.eyeColor],sg>0))});
  const by=LAY.browY+S.browY*.08+S.eyeY*.05;for(const sg of[-1,1])parts.push({x:X(sg*LAY.browX*S.eyeGap),y:Y(by),w:r*LAY.browW*S.browSize,h:r*LAY.browW*.375*S.browSize,rot:0,img:cv(256,96,x=>{if(sg>0){x.translate(256,0);x.scale(-1,1)}drawBrow(x,S.brow,HAIRC[S.browColor])})});
  for(const p of parts){const c=Math.cos(p.rot),s=Math.sin(p.rot),iw=p.img.width,ih=p.img.height,d=p.img.data,R=Math.hypot(p.w,p.h)/2;
-  for(let n=0;n<F.T.length;n++){const dx=F.X[n]-p.x,dy=F.Y[n]-p.y;if(dx>R||dx<-R||dy>R||dy<-R)continue;const u=(dx*c+dy*s)/p.w+.5,v=.5-(-dx*s+dy*c)/p.h;if(u<0||u>=1||v<0||v>=1)continue;
+  for(let n=0;n<F.T.length;n++){if(!F.K[n])continue;const dx=F.X[n]-p.x,dy=F.Y[n]-p.y;if(dx>R||dx<-R||dy>R||dy<-R)continue;const u=(dx*c+dy*s)/p.w+.5,v=.5-(-dx*s+dy*c)/p.h;if(u<0||u>=1||v<0||v>=1)continue;
    const fx=u*iw-.5,fy=v*ih-.5,x0=Math.max(0,Math.floor(fx)),y0=Math.max(0,Math.floor(fy)),x1=Math.min(iw-1,x0+1),y1=Math.min(ih-1,y0+1),ax=CL(fx-x0,0,1),ay=CL(fy-y0,0,1);
    const S4=k=>{const a=d[(y0*iw+x0)*4+k],b=d[(y0*iw+x1)*4+k],e=d[(y1*iw+x0)*4+k],f=d[(y1*iw+x1)*4+k];return(a*(1-ax)+b*ax)*(1-ay)+(e*(1-ax)+f*ax)*ay};
-   const al=S4(3)/255;if(al<=0)continue;const i=F.T[n]*4;if(p.mode)for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1+al*(S4(k)/128-1));else for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1-al)+S4(k)*al}}/* mode 1＝比例層：皮膚乘上圖的明暗比例，任何膚色都自然 */
+   const al=S4(3)/255*F.K[n];if(al<=0)continue;const i=F.T[n]*4;if(p.mode)for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1+al*(S4(k)/128-1));else for(let k=0;k<3;k++)o[i+k]=o[i+k]*(1-al)+S4(k)*al}}/* mode 1＝比例層：皮膚乘上圖的明暗比例，任何膚色都自然 */
  F.cx.putImageData(out,0,0);F.map.needsUpdate=true}
 
 // ===================== 套用設定 =====================
@@ -329,11 +368,11 @@ function hairStrand(C,geo){if(geo.attributes.hairT)return;const Pa=geo.attribute
   t.addScaledVector(nv,-t.dot(nv));if(t.lengthSq()<1e-6)t.set(0,-1,0);t.normalize().transformDirection(inv);out[i*3]=t.x;out[i*3+1]=t.y;out[i*3+2]=t.z}
  geo.setAttribute('hairT',new THREE.BufferAttribute(out,3))}
 function hairShade(sh,h){if(!SHADE)return;const det=h.userData.det;
- const u={uViv:{value:(isPrem()||VIVALL)?1:0}/* 12-11 代理C：編譯時就照目前狀態開鮮豔模式（原本固定 0，要換過一次顏色才會開） */,tDet:{value:det||WHITE1},uDet:{value:det?1:0},uKey:{value:new THREE.Vector3(0,1,0)},uKeyC:{value:new THREE.Color(0xfff1dc)}};Object.assign(sh.uniforms,u);h.userData.shadeU=u;
+ const u={uViv:{value:(isPrem()||VIVALL)?1:0}/* 12-11 代理C：編譯時就照目前狀態開鮮豔模式（原本固定 0，要換過一次顏色才會開） */,tDet:{value:det||WHITE1},uDet:{value:det?1:0},uKey:{value:new THREE.Vector3(0,1,0)},uKeyC:{value:new THREE.Color(0xfff1dc)}};Object.assign(sh.uniforms,u);h.userData.shadeU=u;nearShade(sh);
  const hasFAO=!!(h.geometry&&h.geometry.attributes._aux);/* 12-12 細遮蔽（髮絲間的縫）放在頂點 _aux.w：接縫兩側共用頂點→不會有接縫亮暗線 */
  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 hairT;varying vec3 vHT;varying float vFAO;'+(hasFAO?'attribute vec4 _aux;':'')).replace('#include <project_vertex>','#include <project_vertex>\nvHT=normalize((modelViewMatrix*vec4(hairT,0.)).xyz);vFAO='+(hasFAO?'_aux.w':'0.')+';');
  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tDet;uniform float uDet,uViv;uniform vec3 uKey,uKeyC;varying vec3 vHT;varying float vFAO;')
-  .replace('#include <color_fragment>','#include <color_fragment>\nvec4 dTx=texture2D(tDet,vUv);float dtl=mix(.8,dTx.r,uDet);float kd=pow(dtl*1.25,'+HDC.toFixed(2)+')*pow(mix(1.,dTx.g,uDet),'+HAO.toFixed(2)+');kd*=pow(max(1.-vFAO*uDet,0.),'+HAO.toFixed(2)+');vec3 hBase=diffuseColor.rgb;/* 鮮豔模式：髮絲溝槽往同色系的深色走（不是乘成灰黑），髮絲凸起只微微提亮 */vec3 hDeep=hBase*.4;float hL=dot(hDeep,vec3(.2126,.7152,.0722));hDeep=max(vec3(0.),hL+(hDeep-hL)*1.3);vec3 hViv=mix(hBase,hDeep,clamp(1.-kd,0.,1.))*(1.+.18*clamp(kd-1.,0.,1.));diffuseColor.rgb=mix(hBase*kd,hViv,uViv);')
+  .replace('#include <color_fragment>','#include <color_fragment>\nvec4 dTx=texture2D(tDet,vUv);float dtl=mix(.8,dTx.r,uDet);float kd=pow(dtl*1.25,'+(HDC*HGR[0]).toFixed(2)+')*pow(mix(1.,dTx.g,uDet),'+HAO.toFixed(2)+');kd*=pow(max(1.-vFAO*uDet,0.),'+HAO.toFixed(2)+');vec3 hBase=diffuseColor.rgb;/* 鮮豔模式：髮絲溝槽往同色系的深色走（不是乘成灰黑），髮絲凸起只微微提亮 */vec3 hDeep=hBase*.4;float hL=dot(hDeep,vec3(.2126,.7152,.0722));hDeep=max(vec3(0.),hL+(hDeep-hL)*1.3);vec3 hViv=mix(hBase,hDeep,clamp(1.-kd,0.,1.))*(1.+.18*clamp(kd-1.,0.,1.));diffuseColor.rgb=mix(hBase*kd,hViv,uViv);')
   .replace('#include <aomap_fragment>',`{vec3 Vv=normalize(vViewPosition),Lk=normalize(uKey),Hh=normalize(Lk+Vv);vec3 gN=normalize(vNormal)*(gl_FrontFacing?1.:-1.);vec3 Tt=normalize(vHT-gN*dot(vHT,gN));/* 光帶用平滑的幾何法線算（法線貼圖只管細紋），光帶才會連成一條不碎 */
    float sh1=-.08+(dtl-.8)*.9,sh2=.12+(dtl-.8)*.6;vec3 T1=normalize(Tt+gN*sh1),T2=normalize(Tt+gN*sh2);
    float d1=dot(T1,Hh),d2=dot(T2,Hh),k1=pow(sqrt(max(0.,1.-d1*d1)),90.),k2=pow(sqrt(max(0.,1.-d2*d2)),10.);
@@ -348,7 +387,13 @@ function hairShade(sh,h){if(!SHADE)return;const det=h.userData.det;
      vec3 gNa=normalize(vNormal)*(gl_FrontFacing?1.:-1.);float up=dot(gNa,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))*.5+.5;
      reflectedLight.indirectDiffuse=mix(${VA[0].toFixed(2)},${VA[1].toFixed(2)},up)*BRDF_Diffuse_Lambert(diffuseColor.rgb)*3.14159;
      reflectedLight.directDiffuse-=${(HFL*(1-VF)).toFixed(2)}*nf*BRDF_Diffuse_Lambert(diffuseColor.rgb);
-     {float kl=smoothstep(.2,.9,dot(gNa,normalize(uKey)));reflectedLight.directDiffuse+=${VL.toFixed(2)}*kl*mix(diffuseColor.rgb,vec3(1.),.45*smoothstep(0.,.12,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))))*uKeyC;}/* 12-12 製作人核准：深色頭髮受光面少混白，黑髮不再發灰 */
+     {float kl=smoothstep(.2,.9,dot(gNa,normalize(uKey)));reflectedLight.directDiffuse+=${VL.toFixed(2)}*kl*mix(diffuseColor.rgb,vec3(1.),${HWT[0].toFixed(2)}*smoothstep(0.,.12,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722))))*uKeyC;}/* 12-12 製作人核准：深色頭髮受光面少混白，黑髮不再發灰 */
+     /* 38b：背光面的柔和底光。跟髮色走，另加一點點中性光，黑髮也看得到髮束；不是亮帶也不是邊緣光 */
+     {float dk=1.-smoothstep(-.1,.6,dot(gNa,normalize(uKey))),dy=1.;
+     #if NUM_DIR_LIGHTS>0
+     dy=mix(.12,1.,smoothstep(.45,.85,max(directionalLights[0].color.r,directionalLights[0].color.b)));/* 夜裡跟著變暗，不然黑髮會發灰 */
+     #endif
+     reflectedLight.indirectDiffuse+=dy*dk*(${HBL[0].toFixed(3)}*diffuseColor.rgb*smoothstep(.35,.95,dtl)+${HBL[1].toFixed(3)}*vec3(.32,.31,.34)*(.45+.55*dk)/max(dk,.05)*(1.-smoothstep(.015,.12,dot(hBase,vec3(.2126,.7152,.0722))))*(.3+.7*nf)*(.3+.7*smoothstep(.35,.95,dtl)));}
      float rimV=pow(1.-max(dot(gNa,Vv),0.),2.5);vec3 lift=mix(diffuseColor.rgb,vec3(1.),${VRW.toFixed(2)});
      reflectedLight.indirectDiffuse+=rimV*.35*lift*smoothstep(.55,.9,dtl+.1);}
     #if NUM_DIR_LIGHTS>1
@@ -356,7 +401,7 @@ function hairShade(sh,h){if(!SHADE)return;const det=h.userData.det;
      reflectedLight.directDiffuse+=(.6*max(dot(gNv,rd),0.)-max(dot(normal,rd),0.))*rc*BRDF_Diffuse_Lambert(diffuseColor.rgb);}
     #endif
    }}
-  #include <aomap_fragment>`).replace('#include <tonemapping_fragment>','if(uViv>.5){vec3 cO=gl_FragColor.rgb;float mO=max(cO.r,max(cO.g,cO.b));if(mO>.72){float nO=.72+.28*(1.-exp(-(mO-.72)/.28));gl_FragColor.rgb=cO*(nO/mO);}}\n#include <tonemapping_fragment>')}
+  #include <aomap_fragment>`).replace('#include <tonemapping_fragment>','if(uViv>.5){/* 淺色髮在白天過曝：底色越亮壓越多，深色髮不動 */vec3 cO=gl_FragColor.rgb*mix(1.,'+HSH[2].toFixed(3)+',smoothstep(.08,.38,dot(hBase,vec3(.2126,.7152,.0722))));gl_FragColor.rgb=cO;float mO=max(cO.r,max(cO.g,cO.b));if(mO>'+HSH[0].toFixed(3)+'){float nO='+HSH[0].toFixed(3)+'+'+HSH[1].toFixed(3)+'*(1.-exp(-(mO-'+HSH[0].toFixed(3)+')/'+HSH[1].toFixed(3)+'));gl_FragColor.rgb=cO*(nO/mO);}}\n#include <tonemapping_fragment>')}
 async function setHair(C){const id=(HAIRS[S.sex][S.hair]||HAIRS[S.sex][0])[0];
  if(C.hairId===id){if(C.hairObj)hairTint(C.hairObj);return}/* 同一款（含載入中）只換顏色 */
  const seq=C.hairSeq=(C.hairSeq||0)+1;C.hairId=id;/* 12-09：載入新髮型期間保留舊髮型（不閃光頭、不露舊頭皮上色），新的好了才一次換掉 */
@@ -545,7 +590,7 @@ const clock=new THREE.Clock();
 function loop(){const dt=Math.min(.05,clock.getDelta());if(mixer&&!window.__pause&&!window.__manual)mixer.update(dt);const C=M.cur;if(C){C.head.scale.setScalar(C.headK||1);for(const h of C.hands)h.scale.setScalar(HAND)}if(C&&!window.__manual){swayUpdate(C,dt);swayDebug(C)}if(spin&&!drag)yaw+=dt*.5;
  const t=camT[view];camCur.y=L(camCur.y,t.y*S.height,Math.min(1,dt*6));camCur.d=L(camCur.d,t.d,Math.min(1,dt*6));
  camera.position.set(Math.sin(yaw)*camCur.d,camCur.y+(view==='full'?.25:0),Math.cos(yaw)*camCur.d);camera.lookAt(0,camCur.y,0);R3.render(scene,camera);requestAnimationFrame(loop)}
-CCX.key=key;CCX.tick=dt=>{const C=M.cur;if(!C)return;C.head.scale.setScalar(C.headK||1);for(const h of C.hands)h.scale.setScalar(HAND);swayUpdate(C,dt)};CCX.root=()=>M.cur&&M.cur.root;CCX.code=()=>btoa(unescape(encodeURIComponent(JSON.stringify(clean()))));CCX.render=()=>render();CCX.setCode=async code=>{const j=code?JSON.parse(decodeURIComponent(escape(atob(code.trim())))):{};const sex=S.sex;S=Object.assign({},DEF,j);fixFace();if(S.sex!==sex)await setSex(S.sex);else apply(true);return M.cur.root};CCX.boot=(async()=>{try{await loadFace();fixFace();render();await setSex(S.sex);if(FACETABS.includes(tab))setView('face');CCX.api={get camera(){return camera},R3,SWAY,cam(y,d){camT[view]={y,d};camCur.y=y;camCur.d=d},step(dt){window.__manual=1;const C=M.cur;mixer.update(dt);C.head.scale.setScalar(C.headK||1);swayUpdate(C,dt)},pose(n,t){const a=acts[n];if(!a)return;if(curAct!==n){for(const k in acts)acts[k].stop();a.play();curAct=n}a.time=t;window.__pause=1;mixer.update(0)},get C(){return M.cur},get S(){return S},set yaw(v){yaw=v},set S(v){S=v},setHair,apply,setView,M,render,paint,setSex,LAY,acts,get mixer(){return mixer},set tab(v){tab=v;render()}}}
+CCX.key=key;CCX.near=NEAR;CCX.tick=dt=>{const C=M.cur;if(!C)return;C.head.scale.setScalar(C.headK||1);for(const h of C.hands)h.scale.setScalar(HAND);swayUpdate(C,dt)};CCX.root=()=>M.cur&&M.cur.root;CCX.code=()=>btoa(unescape(encodeURIComponent(JSON.stringify(clean()))));CCX.render=()=>render();CCX.setCode=async code=>{const j=code?JSON.parse(decodeURIComponent(escape(atob(code.trim())))):{};const sex=S.sex;S=Object.assign({},DEF,j);fixFace();if(S.sex!==sex)await setSex(S.sex);else apply(true);return M.cur.root};CCX.boot=(async()=>{try{await loadFace();fixFace();render();await setSex(S.sex);if(FACETABS.includes(tab))setView('face');CCX.api={get camera(){return camera},R3,SWAY,cam(y,d){camT[view]={y,d};camCur.y=y;camCur.d=d},step(dt){window.__manual=1;const C=M.cur;mixer.update(dt);C.head.scale.setScalar(C.headK||1);swayUpdate(C,dt)},pose(n,t){const a=acts[n];if(!a)return;if(curAct!==n){for(const k in acts)acts[k].stop();a.play();curAct=n}a.time=t;window.__pause=1;mixer.update(0)},get C(){return M.cur},get S(){return S},set yaw(v){yaw=v},set S(v){S=v},setHair,apply,setView,M,render,paint,setSex,LAY,acts,get mixer(){return mixer},set tab(v){tab=v;render()}}}
  catch(e){console.log('cc fail',e.stack);throw e}})();
 }
 
