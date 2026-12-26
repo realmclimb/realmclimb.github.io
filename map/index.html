@@ -970,7 +970,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='80445c4431355628'
+const TERRAIN_KEY='e666f4f30619be6f'
 let terrainStore, terrainBytes
 // 僅用於顯示。中央差分會把崖腳低側的陡度平均掉，兩個半格還可能朝不同方向傾斜。
 // 用同一份索引所對應的兩個三角面算岩色，另存一個頂點值，快取命中也要執行。不改 AW（植被、原本的岩色）或 G（走面）。
@@ -1011,6 +1011,7 @@ function buildTerrain(){
   const X=a[0]+(b[0]-a[0])*t,Y=a[1]+(b[1]-a[1])*t,l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;XR.push([X,Y]);planBridge(X-ux*14,Y-uy*14,X+ux*14,Y+uy*14,6,L(c[2],d[2],u)+1.2)}}
  autoBridges(ROUTES.ring.P);autoBridges(ROUTES.fall.P);
  for(const b of bridgePlans)gradeBanks(...b);
+ gradeRoad(ROUTES.ring.P[19],ROUTES.ring.P[18],160,218.5,19.8,10);gradeRoad(ROUTES.ring.P[18],ROUTES.ring.P[17],-32,8,10,21.2);   // 伯恩溪口橋兩頭：路順順降到橋面
  // 水門兩端各整平跨過落地線的格點。高度、法線、碰撞與快取都走同一份地形。
  for(const x of [604,700]){
   const h=gridH(x,592)
@@ -1812,6 +1813,19 @@ function smoothBanks(x0,y0,x1,y1){
   if(Math.abs(d)>max)excess[(j-j0+1)*(W+1)+i-i0+1]=d-Math.sign(d)*max
  }
 
+}
+// 12-26 製作人試玩：伯恩溪口的環道走到一半突然陡下去才接橋。沿路線把兩頭修成等坡，路面橫向放平。
+// 從 a 往 b 量距離 d0→d1，路面由 h0 等坡到 h1，兩端漸接；上坡側往外削成緩坡，臨水側只補到路肩，不填進河裡。
+function gradeRoad(a,b,d0,d1,h0,h1){
+ const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,E=9
+ const xs=[a[0]+u*d0,a[0]+u*d1],ys=[a[1]+v*d0,a[1]+v*d1],pad=20
+ for(let j=Math.floor((Math.min(...ys)-pad)/R);j<=(Math.max(...ys)+pad)/R;j++)for(let i=Math.floor((Math.min(...xs)-pad)/R);i<=(Math.max(...xs)+pad)/R;i++){
+  const dx=i*R-a[0],dy=j*R-a[1],d=dx*u+dy*v,side=Math.abs(dy*u-dx*v)
+  if(d<d0-E||d>d1+E||side>17)continue
+  const k=j*NX+i,h=L(h0,h1,CL((d-d0)/(d1-d0),0,1)),end=SS(d0-E,d0+E*.5,d)*(1-SS(d1-1,d1+E*.4,d))
+  const w=end*(G[k]>h?1-SS(3.4,17,side):1-SS(3.2,6.4,side))
+  G[k]=L(G[k],h,w)
+ }
 }
 function gradeBanks(ax,ay,bx,by,width,ta,tb){
  const len=Math.hypot(bx-ax,by-ay),u=(bx-ax)/len,v=(by-ay)/len;
@@ -9532,7 +9546,9 @@ function walkSlide(dx,dy,dt){
 // 走路、跑步、翻滾、出招由 tryMove 擋。落下和陡坡下滑不經過 tryMove，要自己看：往下那一格會撞進實心就先停在上面，再往旁邊滑出去。
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
-function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
+// 瀑布那段水是直直落下的，不能游：走進去就跟崖邊一樣掉下去（12-26 製作人）
+const inFall=(X,Y)=>{if(X<535||X>600||Y<868||Y>915)return false;const s=waterAt(X,Y);if(s<-1e8)return false;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const t=waterAt(X+a,Y+b);if(t>-1e8&&Math.abs(t-s)>.9)return true}return false}
+function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12||inFall(X,Y)?-1e9:s}
 const BACKMAX=.28   // 按著前進時，陷住被推出、沿來路退，一共最多往後這麼多公尺；用完就在站得穩的地方停住
 const SUMMAX=1.15,SIDEMAX=.57   // 側滑繞過轉角、柱子時最多往後這麼多；一到比先前都前面的新位置就重新補滿
 const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,side:0,sum:0,sp:0,st:0,alt:0,gl:0,best:0,tu:0,tv:0,wx:0,wy:0,at:[],pt:[],loop:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
