@@ -31,15 +31,14 @@ function decode(code, defaults) {
 
 async function json(path) {
   const hair = /^cc\/h\/h(\d+)\.json$/.exec(path)
-  if (hair) {
-    const doc = await (await import('../cc/hair_pair.mjs')).hairPair(hair[1])
+  if (hair) return (await import('../cc/hair_pair.mjs')).hairPair(hair[1]).then(async doc => {
     // avatarParts 解析完會撤銷傳入的網址。另給它一個本機網址，避免撤銷創角共用的髮型快取。
     const buffer = doc.buffers[0]
     const source = await fetch(buffer.uri)
     if (!source.ok) throw Error(path)
     buffer.uri = URL.createObjectURL(await source.blob())
     return doc
-  }
+  })
   const r = await fetch(path, { signal: AbortSignal.timeout(30000) })
   if (!r.ok) throw Error(path)
   return r.json()

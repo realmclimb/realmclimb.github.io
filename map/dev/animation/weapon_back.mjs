@@ -104,6 +104,8 @@ export function backFit(T, kind, sex, parts, root, grab) {
     if (hair === 24) gap = .17
     if (hair === 25) gap = .13
     if (hair === 10) gap = .15
+    // 短髮披肩站姿的弓弦會切到箭袋，只在這組掛點留出弦的深度。
+    if (kind === 'bo' && !drape.bo[hair] && hair !== 24 && hair !== 25) gap += .045 * cover * (1 - ease(move, 0, 1))
     obj.position.z -= gap * weight
     if (kind === 'st') {
       obj.quaternion.premultiply(turn.setFromAxisAngle(axis, (male ? .30 : .16) * weight))
@@ -131,6 +133,11 @@ export function backFit(T, kind, sex, parts, root, grab) {
       if (staff) angles.set(.52 * u, .57 * u, .38 * u)
       else angles.set(-.32 * u, .40 * u, -.87 * u)
       obj.quaternion.premultiply(turn.setFromEuler(angles))
+      // 男 24 在握住的瞬間，杖尾還差一小段才繞過髮尾。
+      if (staff && hair === 24) {
+        angles.set(0, .175 * arc(p, .21, .34, .51, .70), 0)
+        obj.quaternion.premultiply(turn.setFromEuler(angles))
+      }
     }
   }
   let move = 0,
