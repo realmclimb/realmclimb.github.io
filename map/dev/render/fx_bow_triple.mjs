@@ -42,7 +42,7 @@ void main(){
     float a=atan(q.y,q.x)-c.r*6.2831853;
     float t=fract(a*.159155+.5)*1.5-.25;
     float tip=smoothstep(0.,.19,t)*(1.-smoothstep(.70,1.,t));
-    float w=(.034+.031*(1.-t)+.013*sin(13.*t))*tip;
+    float w=(.034+.031*(1.-t)+.013*sin(13.*t))*tip*(1.+.55*c.g);
     float y=length(q)-.775-.019*sin(8.*t);
     vec2 uv=vec2(clamp(t,0.,1.),.5+.5*y/max(w,.002));
     vec4 brush=inkLong(uv,2.);
@@ -61,10 +61,14 @@ void main(){
     vec4 brush=inkLong(vec2(x,.5+.5*s),row);
     float dry=sin(s*18.+row+u*2.)*.5+.5;
     float edge=1.-smoothstep(.78,1.,abs(s));
-    float fade=smoothstep(0.,.34,c.a*1.15-.81*u);
+    float fade=c.a*smoothstep(0.,.25,c.a+.32-.87*u);
     vec4 paint=inkTone(brush,vec3(.97,1.,1.),vec3(.14,.91,1.),vec3(.008,.25,.39));
-    c.rgb=paint.rgb;
-    c.a=paint.a*edge*fade*(1.-split*dry*.94)*(1.-smoothstep(.81,1.,u));
+    // 深青襯色只在日照下沿筆畫下緣散開，不另畫一道實心帶。
+    float body=paint.a*edge*(1.-split*dry*.94);
+    float base=c.g*.40*(1.-smoothstep(.08,.98,abs(s-.14)))*smoothstep(0.,.14,u)*(1.-smoothstep(.56,.90,u));
+    float alpha=body+base*(1.-body);
+    c.rgb=mix(vec3(.006,.16,.22),paint.rgb,body/max(.001,alpha));
+    c.a=alpha*fade*(1.-smoothstep(.81,1.,u));
   }else if(uvw.z<.5){
     float r=length(2.*uvw.xy-1.);
     c.a*=pow(max(0.,1.-r*r),3.);
@@ -147,7 +151,7 @@ export function tripleInk(T,scene,height,tier,night){
   function iris(p,a,r,k,j,t){
     const tilt=[-.31,.41,-.58,.19][j]+t*1.32
     // 風弧的頂點色 R 傳角度，筆色由共用圖集決定。
-    const phase=Math.round(255*(1+tilt/tau)%255)<<16
+    const phase=(Math.round(255*(1+tilt/tau)%255)<<16)|(j===1?0:0xff00)
     quad(p,p,p,p,10,phase,k,[Math.sin(a),0,Math.cos(a)],r)
   }
   function shade(p,r,k){
@@ -178,7 +182,7 @@ export function tripleInk(T,scene,height,tier,night){
       head(front,dir,k,dyes[j],.83)
       const c=along(tip,dir,.58+j*.86,.06+.08*j)
       shade([c[0],foot[1],c[2]],1.35,k*.69)
-      if(j!==1)iris(polar(c,dir,.19*u),dir,(.54+.39*j)*(.84+.16*u),k*.71,j,t)
+      if(j!==1)iris(polar(c,dir,.19*u),dir,(.54+.39*j)*(.84+.16*u),k,j,t)
     }
   }
   // 跟著實際箭頭開風口，沙塵在各支箭共用的路徑下方只畫一次。
@@ -210,17 +214,20 @@ export function tripleInk(T,scene,height,tier,night){
     }
   }
   function fly(a,front,fade){
-    const {dir,d}=a.q,i=a.i,col=dyes[i],start=a.pose.tip
+    const {dir}=a.q,i=a.i,col=dyes[i],start=a.pose.tip
     const dist=Math.hypot(start[0]-front.p[0],start[2]-front.p[2])
     if(dist<.06)return
     const path=u=>{
       const l=u*Math.min(6.7,dist),p=mix(front.p,start,l/dist)
-      const phase=.34*(d-l)+i*tau/3-.56
-      const radius=.54*sat((dist-l)*1.5)*sat(.23+.77*l)
-      p[1]+=(a.axisY-p[1])*sat(l*1.9)
-      return along(p,dir,0,.09+radius*Math.sin(phase),radius*Math.cos(phase))
+      // 左、上、右三個弧面共用起落點，近景從背後看也不繞成一束。
+      const arch=4*(l/dist)*(1-l/dist)*sat(dist/3.6)
+      const lift=(a.axisY-start[1])*l/dist
+      return along(p,dir,0,.09+lift+arch*(i===1?1.05:.13),arch*(i-1)*1.04)
     }
-    curve(path,.088,fade,9,i<<16,false,48,true)
+    // 前兩箭到達後留六成筆色，沿用原本的留筆與退光時間。
+    const opacity=a.done&&i<2 ? .6 : 1
+    const row=(i<<16)|(night?.()===0?0xff00:0)
+    curve(path,.264,fade*opacity,9,row,false,48,true)
     if(!a.done)head(path(0),dir,1,col,1.34)
   }
   function star(p,dir,i,r,k){

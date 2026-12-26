@@ -169,10 +169,11 @@ export function rainInk(T,scene,height,tier,night){
     glow(p,.61,k*.86);glow(p,.2,k,white)
     if(pose.string)streak(p,pose.string,.12,k,2)
     if(!pose.base)return
-    glow(add(pose.base,0,.065,0),1.46,.73*k,gold,true)
+    const foot=[pose.base[0],height(pose.base[0],pose.base[2])+.04,pose.base[2]]
+    glow(foot,1.46,.73*k,gold,true)
     for(let j=0;j<3;j++){
       swirl(add(pose.base,0,.08,0),.82+j*.09,.123,j*2.1+6*t,3.42,.4+j*.47,k)
-      glow(polar(pose.base,t*5+j*2,.78,.13),.48,.4*k,0xf6c58a)
+      glow(polar(foot,t*5+j*2,.78,0),.48,.4*k,0xf6c58a,true)
     }
   }
   function shower(state,S,t,end){

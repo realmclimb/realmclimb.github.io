@@ -158,6 +158,9 @@ export function eagleInk(T,scene,height){
     // 長約 2.6 m。頭部佔頭胸圖前 55%，即喙尖至後腦約 0.66 m。
     stroke(1,x,y,x+1.21*s,y,.453*s,z+.05,white,k)
   }
+  // 鷹影沿角色朝向出發，不隨鬆弦後回縮的弓尖退回角色原點。
+  const launch=(base,d,h)=>[base[0]+Math.sin(dir)*d,base[1]+h,base[2]+Math.cos(dir)*d]
+  const lead=.78
   function draw(pose,u,t){
     p=pose.tip
     const b=pose.string||pose.base
@@ -174,8 +177,8 @@ export function eagleInk(T,scene,height){
     const lift=sat((u-.65)/.35)
     const v=lift*lift*(3-2*lift)
     // 最後一段先掠到弓前，保持在頭頂上方，再沿箭路俯衝。
-    p=pose.base.slice(0,3).map((x,i)=>x+(pose.tip[i]-x)*v)
-    bird(-.98+.32*v,2.34+.18*u-(p[1]-pose.base[1]),1,.22+.78*v+.1*(1-v)*Math.sin(6*t),-.64+.67*v,(.76+.24*v)*k)
+    p=launch(pose.base,lead*v,2.34+.18*u)
+    bird(-.66,0,1,.22+.78*v+.1*(1-v)*Math.sin(6*t),-.64+.67*v,(.76+.24*v)*k)
     p=pose.base
     for(let i=0;i<3;i++)ring(0,.36+.39*i,1.24-.12*i,.21,.15,t*5+i*2,-.31,k*(1-i*.19))
     for(let j=0;j<9;j++){
@@ -203,7 +206,9 @@ export function eagleInk(T,scene,height){
     }
     if(!contact&&a.pose.base){
       const u=sat((front.d-.9)/4.3)
-      p=[p[0],p[1]+(a.pose.base[1]+2.52-p[1])*(1-u*u*(3-2*u)),p[2]]
+      // 起點預留的距離在前三公尺逐漸消去。導數至少 1-2*lead/3，始終向前。
+      const d=front.d+lead*(1-sat(front.d/3))**2
+      p=launch(a.pose.base,d,2.52+(p[1]-a.pose.base[1]-2.52)*u*u*(3-2*u))
     }
     const flightFold=1+.19*Math.sin(t*29)
     bird(-.66*(1-travel),.16*(1-travel),1,closed*flightFold-.34*(1-closed),depth,fade)
