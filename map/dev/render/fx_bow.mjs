@@ -285,7 +285,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     id = name
     S = NEW[id]
     style = styles[id]
-    if (style.fan && level >= 3 && typeof document !== "undefined") triple ??= tripleInk(T,scene,height,level)
+    if (style.fan && level >= 3 && typeof document !== "undefined") triple ??= tripleInk(T,scene,height,level,night)
     if (style.rain && level >= 3 && typeof document !== "undefined") storm ??= rainInk(T,scene,height,level,night)
     if (style.eagle && level >= 3 && typeof document !== "undefined") gold ??= eagleInk(T,scene,height)
     if (style.bind && level >= 3 && typeof document !== 'undefined') shade ??= bindInk(T,scene,height,level)
@@ -703,7 +703,9 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
       while (trail.length > 2 && trail[1].d < q.d - length) trail.shift()
       if (q.over) a.done = age || 1e-9
     }
-    const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
+    // 僅延長殘筆，不延長飛箭。末箭離弦後才讓前兩筆變淡。
+    const hold=style.fan && triple ? (2-a.i)*S.gap+.065 : 0
+    const fade = a.done ? 1 - Math.max(0,age-a.done-hold) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
     if (style.fan && triple) { triple.fly(a,trail.at(-1),fade); return true }
     if (style.bind && shade) { shade.fly(a,trail.at(-1),fade,effects.length>0); return true }
@@ -846,6 +848,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
       focus(pose.tip, sat(age / S.at), style.color)
       glow(pose.tip, 0.57, style.color, 1.2 * sat(age / S.at))
     }
+    if(style.fan && triple && shots.length)triple.wind(shots)
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt

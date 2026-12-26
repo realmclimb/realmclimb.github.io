@@ -9,9 +9,16 @@ varying vec4 color;
 void main(){
   vec4 p=modelViewMatrix*vec4(position,1.);
   vec2 d=(modelViewMatrix*vec4(axis,0.)).xy;
-  p.xy+=brush.w*vec2(-d.y,d.x)/max(.0001,length(d));
+  if(brush.z==10.){
+    // 風口垂直於箭路，正側仍留出可辨識的環寬。
+    vec3 flight=mat3(modelViewMatrix)*axis;
+    vec2 hor=length(d)>.001?normalize(d):vec2(1.,0.);
+    vec2 q=brush.xy*2.-1.;
+    p.xy+=abs(brush.w)*(hor*q.x*mix(.47,1.,abs(flight.z))+vec2(-hor.y,hor.x)*q.y);
+  }else p.xy+=brush.w*vec2(-d.y,d.x)/max(.0001,length(d));
   if(brush.z>15.5)p.xyz*=max(.1,1.+.64/min(p.z,-.01));
   uvw=vec3(brush.xy,mod(brush.z,16.));color=tint;gl_Position=projectionMatrix*p;
+  if(brush.z==11.)gl_Position=vec4(brush.xy*2.-1.,-.98,1.);
 }`
 const fragmentShader=inkGLSL+`
 varying vec3 uvw;
@@ -19,7 +26,24 @@ varying vec4 color;
 void main(){
   float u=uvw.x,v=abs(2.*uvw.y-1.);
   vec4 c=color;
-  if(uvw.z<.5){
+  if(uvw.z>10.5){
+    c.a*=.26+.74*smoothstep(.08,.63,length(uvw.xy-.5));
+  }else if(uvw.z>9.5){
+    vec2 q=2.*uvw.xy-1.;
+    float a=atan(q.y,q.x)*.159155+.5;
+    float h=abs(length(q)-.79);
+    float grain=inkLong(vec2(a,clamp(.5+(length(q)-.79)*6.,0.,1.)),1.).g;
+    float core=1.-smoothstep(.006,.035,h);
+    c.rgb=mix(vec3(.01,.31,.44),vec3(.13,.89,1.),1.-smoothstep(.03,.063,h));
+    c.rgb=mix(c.rgb,vec3(.93,1.,1.),core);
+    c.a*=max(.38*(1.-smoothstep(.045,.19,h)),1.-smoothstep(.05,.08+.04*grain,h))*(.69+.31*q.x);
+  }else if(uvw.z>8.5){
+    float grain=inkLong(uvw.xy,1.).g;
+    v+=.115*(grain-.45);
+    c.rgb=mix(vec3(.95,1.,1.),c.rgb,smoothstep(.1,.51,v));
+    c.rgb=mix(c.rgb,vec3(.016,.29,.42),smoothstep(.61,.89,v));
+    c.a*=(1.-smoothstep(.76,1.,v))*(1.-smoothstep(.79,1.,u));
+  }else if(uvw.z<.5){
     float r=length(2.*uvw.xy-1.);
     c.a*=pow(max(0.,1.-r*r),3.);
   }else if(uvw.z<1.5){
@@ -44,7 +68,7 @@ const add=(p,x,y,z)=>[p[0]+x,p[1]+y,p[2]+z]
 const polar=(p,a,r,y=0)=>add(p,r*Math.sin(a),y,r*Math.cos(a))
 const mix=(p,q,u)=>[p[0]+u*(q[0]-p[0]),p[1]+u*(q[1]-p[1]),p[2]+u*(q[2]-p[2])]
 // 三重箭只讀取原本的飛箭和命中收據。風環與殘筆共用一批。
-export function tripleInk(T,scene,height,tier){
+export function tripleInk(T,scene,height,tier,night){
   const g=new T.BufferGeometry(),buf=new Float32Array(14*4*2048)
   const data=new T.InterleavedBuffer(buf,14).setUsage(T.DynamicDrawUsage)
   for(const [name,n,i] of [['position',3,0],['axis',3,3],['brush',4,6],['tint',4,10]])
@@ -98,14 +122,11 @@ export function tripleInk(T,scene,height,tier){
   function ribbon(path,w,k,col=white,steps=24){
     curve(path,w,k,1,col,false,steps,true)
   }
-  // 斜向的風口在側面仍可見。弓前大圈向前收束為小圈。
-  function iris(p,a,r,k,phase){
-    const arc=u=>{
-      const b=phase+(u-.5)*5.38
-      return along(p,a,.33*r*Math.cos(b),r*Math.sin(b),r*Math.cos(b))
-    }
-    ribbon(arc,.067,k*.72,white,36)
-    curve(arc,.024,k,3,blue,false,36,true)
+  function iris(p,a,r,k){
+    quad(p,p,p,p,10,blue,k,[Math.sin(a),0,Math.cos(a)],r)
+  }
+  function shade(p,r,k){
+    if(night?.()===0)glow(p,r,.82*k,0x36212b,true)
   }
   function head(p,dir,k,col,scale=1){
     const heel=polar(p,dir,-.41*scale)
@@ -115,43 +136,78 @@ export function tripleInk(T,scene,height,tier){
   }
   function draw(pose,t,at){
     if(!pose?.string||!pose.tip||!pose.base)return
-    const {tip,string,base}=pose,u=sat(t/at),k=sat(4*u)
+    const {tip,string,base}=pose,u=sat(t/at),k=sat(7*u)
     const dir=Math.atan2(tip[0]-string[0],tip[2]-string[2])
     const foot=add(base,0,.045,0)
+    shade(foot,2.02,k)
     glow(foot,1.17,.53*k,0x193c52,true)
     for(let j=0;j<2;j++){
-      ribbon(v=>polar(foot,t*7+j*2.7+4.5*v,.76-.34*v,.04+.74*v*v),.105,k*.83)
+      const gust=v=>polar(foot,t*9+j*3.14+6.6*v,1.02-.51*v,.06+.92*v*v)
+      ribbon(gust,.155,k,white,36)
+      curve(gust,.048,k,3,blue,false,36,true)
     }
     for(let j=0;j<3;j++){
       const off=j-1,front=along(tip,dir,.31-.08*Math.abs(off),.122*off,.044*off)
       const end=mix(string,front,.12)
       streak(end,front,.029,k,3,.022,dyes[j])
       head(front,dir,k,dyes[j],.83)
-      iris(along(tip,dir,.54+j*.54),dir,(.48+.31*j)*(.48+.52*u),sat(3*u-j*.45),.12*j)
+      const c=along(tip,dir,.58+j*.86,.06+.08*j)
+      shade([c[0],foot[1],c[2]],1.35,k*.69)
+      iris(c,dir,(.54+.39*j)*(.84+.16*u),k)
+    }
+  }
+  // 跟著實際箭頭開風口，沙塵在各支箭共用的路徑下方只畫一次。
+  function wind(shots){
+    const a=shots[0],dir=a.q.dir,start=a.pose.tip
+    // 同束使用第一箭的軸高，避免鬆弦後手部下沉讓兩股尾光疊合。
+    for(const shot of shots)shot.axisY??=a.axisY??start[1]
+    const len=Math.min(6.4,Math.max(0,a.q.d-.9))
+    const k=sat((.55-a.age)*5)
+    if(!k||len<.1)return
+    const ground=u=>{
+      const c=along(start,dir,u*len)
+      c[1]=height(c[0],c[2])+.06
+      return c
+    }
+    for(let j=0;j<=6;j++){
+      const c=ground(j/6)
+      shade(c,1.57,k*.62)
+      glow(add(c,0,.12,0),.65+.17*Math.sin(j*8),.72*k,0xf3d1a6)
+      streak(add(c,0,.14,0),along(c,dir,.56+.2*Math.cos(j),.32+.2*Math.sin(j)),.086,.76*k,3,0,0xfad5a6)
+    }
+    for(let j=0;j<3;j++){
+      const dust=u=>along(ground(u),dir,0,.06+.29*u*u+.07*Math.sin(7*u+j),.29*(j-1)+.25*Math.sin(5*u+j+a.age*12))
+      ribbon(dust,.14,.74*k,0xffdda2)
+    }
+    for(let j=0;j<4;j++){
+      const d=.51+j*1.07
+      iris(along(start,dir,d,.09),dir,.91-.119*j,k*sat((len-d+.36)*3))
     }
   }
   function fly(a,front,fade){
     const {dir,d}=a.q,i=a.i,col=dyes[i],start=a.pose.tip
     const dist=Math.hypot(start[0]-front.p[0],start[2]-front.p[2])
+    if(dist<.06)return
     const path=u=>{
-      const p=mix(front.p,start,u*Math.min(1,5.6/Math.max(.001,dist)))
-      const b=1.71*(d-u*Math.min(5.6,dist))+i*tau/3
-      return along(p,dir,0,.17*Math.sin(b)+.12*(1-i),.19*Math.cos(b))
+      const l=u*Math.min(6.7,dist),p=mix(front.p,start,l/dist)
+      const phase=1.79*(d-l)+i*tau/3
+      const radius=.325*sat((dist-l)*2)*sat(.29+1.65*l)
+      p[1]+=(a.axisY-p[1])*sat(l*1.9)
+      return along(p,dir,0,.09+radius*Math.sin(phase),radius*Math.cos(phase))
     }
-    const k=fade**1.35
-    if(dist>.06){
-      ribbon(path,.081,k,col,32)
-      curve(path,.034,k,3,col,false,32,true)
-      if(!a.done)head(path(0),dir,1,col,1.15)
+    ribbon(path,.163,fade,white,48)
+    curve(path,.093,fade,9,col,false,48,true)
+    if(!a.done)head(path(0),dir,1,col,1.34)
+  }
+  function star(p,dir,i,r,k){
+    surface=true
+    glow(p,.7*r,k*.64)
+    for(let j=0;j<8;j++){
+      const a=j*tau/8+.14*i,l=r*(j%2 ? .49:.96)
+      streak(p,along(p,dir,l*Math.cos(a),l*Math.sin(a)),(.043+.057*r)*k,k,3,0,dyes[i])
     }
-    const air=sat(1-a.age/.33)
-    if(air<=0)return
-    const c=along(start,dir,.41+i*.62+a.age*2)
-    iris(c,dir,.69-i*.11,air,.23*i)
-    const foot=add(c,0,height(c[0],c[2])+.063-c[1],0)
-    for(const sign of [-1,1]){
-      ribbon(v=>along(foot,dir,v*1.45+.46*i,.03+.24*v*v,sign*(.11+.33*v)),.095,.68*air,0xffe1b1)
-    }
+    glow(p,.16*k,k,white)
+    surface=false
   }
   function impact(e){
     const {i,t,dir,p}=e
@@ -161,6 +217,9 @@ export function tripleInk(T,scene,height,tier){
     const foot=e.foot??=[p[0],height(p[0],p[2])+.07,p[2]]
     const hit=along(foot,dir,.49*(1-i),[.61,.78,.91][i])
     if(i===2){
+      shade(foot,2.87,last)
+      const flash=sat((.245-t)/.16)
+      if(flash>0)quad(hit,hit,hit,hit,11,0x10162e,.68*flash)
       glow(foot,1.96,.64*last,0x183544,true)
       glow(foot,1.46,.48*last,0x33e3ff,true)
       for(let j=0;j<3;j++){
@@ -184,19 +243,22 @@ export function tripleInk(T,scene,height,tier){
       const tail=u=>along(hit,dir,-u*(1.3+1.6*t),u*(.34+.38*i)+.35*Math.sin(u*Math.PI),.31*Math.sin(4*u+i))
       ribbon(tail,.078,life*.66)
     }
-    // 只讓接觸星芒浮到受擊表面。羽屑與風痕仍受場景深度遮擋。
-    surface=true
-    const r=(.17+hot*(i===2 ? .82:.43))*last
-    glow(hit,.7*r,last*.64)
-    for(let j=0;j<8;j++){
-      const a=j*tau/8+.14*i,l=r*(j%2 ? .43:.92)
-      streak(hit,along(hit,dir,l*Math.cos(a),l*Math.sin(a)),.064*last,last,3,0,dyes[i])
+    // 只有末箭的命中收據能觸發穿出的碎光與三點齊亮。
+    if(i===2 && life>0){
+      for(let j=0;j<(tier===4?11:8);j++){
+        const a=2.4*j,travel=(1-life*life)*(1.57+.61*Math.sin(j*13))+1.19+.84*(.5+.5*Math.sin(j*7))
+        const beam=v=>along(hit,dir,v*travel,v*travel*(.38+.57*Math.sin(a))-.46*t*t,.71*v*Math.cos(a))
+        streak(beam(1),beam(.39),.083,life,1,0,white)
+        streak(beam(1),beam(.69),.097,life,2,.097,blue)
+        glow(beam(.83),.24,.55*life)
+      }
+      for(let j=0;j<2;j++)
+        star(along(foot,dir,.49*(1-j),j ? .78:.61),dir,j,(.77+.26*j)*hot,hot)
     }
-    glow(hit,.16*last,last,white)
-    surface=false
+    star(hit,dir,i,(.17+hot*(i===2 ? 1.38:.43))*last,last)
     return true
   }
-  return {draw,fly,impact,
+  return {draw,wind,fly,impact,
     begin(){n=0;mesh.visible=false},
     finish(){g.setDrawRange(0,n/56*6);mesh.visible=n>0;if(n){data.updateRange.count=n;data.needsUpdate=true}},
     dispose(){scene.remove(mesh);g.dispose();mat.dispose()}
