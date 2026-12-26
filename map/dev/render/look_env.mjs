@@ -32,6 +32,34 @@ float gardenNoise(vec2 p){
             mix(gardenHash(i+vec2(0.,1.)),gardenHash(i+1.),a.x),a.y);
 }
 `
+// 天空與水面共用同一個世界方向函式。只在晨昏加入薄雲，夜色沿用原色。
+const horizon = `
+uniform vec4 climate;
+uniform vec3 sunWay,hours;
+vec3 paintedHorizon(vec3 ray){
+ float h=max(0.,ray.y);
+ float light=smoothstep(-.32,-.06,sunWay.y);
+ float sunrise=smoothstep(.0,.36,sunWay.x);
+ float towards=.5+.5*dot(ray.xz,sunWay.xz);
+ float sunward=smoothstep(.07,1.,towards);
+ float gold=exp(-4.8*h)*sunward;
+ vec3 low=mix(vec3(.94,.62,.43),vec3(.99,.80,.56),sunrise);
+ vec3 pink=mix(vec3(.85,.57,.59),vec3(.91,.76,.70),sunrise);
+ vec3 blue=mix(vec3(.295,.369,.65),vec3(.33,.57,.79),sunrise);
+ vec3 air=mix(low,pink,smoothstep(.0,.235,h));
+ air=mix(air,blue,smoothstep(.045,.55,h));
+ air=mix(mix(vec3(.57,.55,.66),blue*.87,smoothstep(.0,.46,h)),air,.18+.82*sunward);
+ air+=gold*vec3(.085,.061,.018);
+ vec3 night=mix(mix(vec3(.38,.205,.335),vec3(.14,.15,.35),smoothstep(.06,.182,h)),
+                vec3(.056,.083,.235),smoothstep(.13,.35,h));
+ // 細雲用方向取樣，不對場景亮度微分，以免把樹冠剪影當成雲邊。
+ vec2 uv=ray.xz/(.085+h)*vec2(1.25,1.7);
+ float streak=gardenNoise(uv)*.64+gardenNoise(uv*2.33)*.26+gardenNoise(uv*6.1)*.10;
+ float cloud=smoothstep(.54,.81,streak)*smoothstep(.022,.105,h)*(1.-smoothstep(.27,.52,h));
+ air=mix(air,vec3(1.,.825,.655),cloud*(.18+.52*sunward));
+ return mix(night,air,light);
+}
+`
 const grade = `
  {
   vec3 viewPos=vec3((coord*2.-1.)*lens*z,-z);
@@ -141,23 +169,22 @@ const grade = `
   vec3 worldN=nightView*normal;
   float horizontal=smoothstep(.68,.96,abs(worldN.y))*geometry;
   float twi=evening+morning;
-  float front=max(0.,dot(wr,sunWay));
+
   float openSky=1.-smoothstep(110.,280.,z);
   // 天空用清空的深度辨認。保留原雲紋和太陽，不讓地平線的餘光越過樹冠。
   if(texture2D(depth,coord).r>=1. && climate.w>.001){
-   float h=max(.0,wr.y);
-   float band=smoothstep(.055,.355,h);
-   float light=smoothstep(-.32,-.06,sunWay.y);
-   float dawn=1.-smoothstep(-.02,.02,solar);
-   vec3 horizon=mix(vec3(.38,.205,.335),vec3(1.,.55,.33),light);
-   vec3 high=mix(vec3(.056,.083,.235),vec3(.27,.30,.67),light);
-   vec3 rose=mix(vec3(.14,.15,.35),vec3(.91,.445,.51),light);
-   vec3 air=mix(mix(horizon,rose,smoothstep(.06,.182,h)),high,smoothstep(.13,.35,h));
-   air+=vec3(.045,.085,.14)*dawn*band*light;
-   air+=vec3(.11,.082,.015)*pow(front,6.)*light;
-   float edge=clamp(length(vec2(dFdx(y),dFdy(y)))*9.,0.,1.);
-   air+=vec3(.3,.19,.085)*edge*light+max(scene-.84,0.)*.55;
-   result=mix(result,air,climate.w*.9);
+   vec3 sky=paintedHorizon(wr);
+   result=mix(result,sky,climate.w*.93);
+  }
+  // 遠水下的地形已吃滿原場景霧色。視線與水面相交才延續地平線倒影。
+  if(z>130. && climate.w>.001 && waterY>-100. && eyeWorld.y>waterY && wp.y<waterY+12. && wr.y<.002){
+   float reach=(eyeWorld.y-waterY)/max(.0001,-wr.y);
+   float seaLimit=5.+7.*smoothstep(750.,1200.,wp.z);
+   float farWater=smoothstep(95.,218.,reach)*smoothstep(-seaLimit,4.-seaLimit,waterY-wp.y)*smoothstep(130.,175.,z);
+   vec3 sky=paintedHorizon(vec3(wr.x,-wr.y,wr.z));
+   // 只補外海（海面止於地圖 Y=170），內陸的低地不套用。
+   farWater*=smoothstep(380.,400.,eyeWorld.z+wr.z*min(reach,length(viewPos)));
+   result=mix(result,sky*.985,farWater*climate.w*smoothstep(-.36,-.12,sunWay.y)*.91);
   }
   // 暖光只落在朝陽立面，地面沿用原本的石色。
   float wall=twi*geometry*(1.-horizontal)*(1.-protect);
@@ -354,7 +381,7 @@ export function previewNight(T,d,source={}){
    const cast=r.show20
    if(!cast||!r.root?.visible||!r.g?.visible)continue
    if(!starts.has(cast))starts.set(cast,now)
-   pulse(r.g.position,.27*(1-smooth(now-starts.get(cast),0,240)),cast.id,false,r.head)
+   pulse(r.g.position,.27*(1-smooth(now-starts.get(cast),0,240)),cast.id,false,Math.PI-r.g.rotation.y)
   }
   for(const m of d.MOBS)if(m.cb?.flash>0&&m.g?.visible&&!m.hide)
    pulse(m.g.position,.52*smooth(m.cb.flash,0,.65),c?.id||'',true,m.cb.rimSide)
@@ -447,6 +474,33 @@ export function previewNight(T,d,source={}){
   colors.set(mat,mat.color.clone())
   mat.color.multiplyScalar(1+.26*T.MathUtils.smoothstep(.85-d.sun.intensity,0,.3))
  }
+ // 水面不寫深度，在水材質內依實際波面法線取樣，保留岸景與泡沫。
+ const mirrored=[]
+ function dressWater(){
+  const make=d.gfx?.make,b=make?.waterMat
+  if(!b||u.climate.value.w<.001||u.sunWay.value.y<-.36)return
+  let item=cache.get('water')
+  if(!item||item.shader!==b.fragmentShader){
+   item?.sample.dispose()
+   const sample=b.clone()
+   sample.uniforms={...b.uniforms,climate:u.climate,hours:u.hours,sunWay:u.sunWay}
+   sample.fragmentShader=noise+horizon+b.fragmentShader.replace('#include <fog_fragment>',`
+    #include <fog_fragment>
+    vec3 reflection=reflect(-V,normalize(mix(vec3(0.,1.,0.),N,.38)));
+    float openWater=smoothstep(.09,.48,max(col.r,max(col.g,col.b)));
+    float clearSky=climate.w*smoothstep(-.36,-.12,sunWay.y);
+    float share=clearSky*max(openWater,smoothstep(65.,130.,cd))*(.45+.48*smoothstep(.0,.5,F))*(1.-shoreMask*.7);
+    vec3 reflectedSky=paintedHorizon(reflection);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,pow(reflectedSky,vec3(2.2))*(.61+.17*F+.12*l1),share);
+   `)
+   item={shader:b.fragmentShader,sample}
+   cache.set('water',item)
+  }
+  for(const {m} of make.waters)if(m.visible&&m.material===b){
+   mirrored.push(m)
+   m.material=item.sample
+  }
+ }
  function draw(sc,cam){
   const m=sc.children[0],b=m?.material,q=d.quality
   if(sc===d.scene&&cam===camera){
@@ -469,13 +523,16 @@ export function previewNight(T,d,source={}){
     const fog=d.scene.fog,density=fog?.density
     const clear=Math.max(u.hours.value.y,source.clock?.L.night||0,cover)
       *(1-smooth(u.climate.value.z,.15,.45))*(1-smooth(u.climate.value.y,0,.2))
-    if(cover>0||d.sun.intensity<.85||clear>0){
+    if(cover>0||d.sun.intensity<.85||clear>0||u.climate.value.w>.001){
+     dressWater()
      if(density)fog.density*=1-.78*clear
      if(d.sun.intensity<.85)d.heroRoot?.traverseVisible(character)
      const sun=d.sun.intensity,sky=hemi?.intensity
      d.sun.intensity*=1-cover
      if(hemi)hemi.intensity+=sun*.57*cover
      try{return original.apply(this,arguments)}finally{
+      for(const mesh of mirrored)mesh.material=d.gfx.make.waterMat
+      mirrored.length=0
       if(density)fog.density=density
       d.sun.intensity=sun
       if(hemi)hemi.intensity=sky
@@ -521,7 +578,7 @@ export function previewNight(T,d,source={}){
     .replace('rgb=warm*(a*(1.-occ))*bounce;',bounce)
     .replace('rgb*strength','rgb*strength*(S.x>0.?1.76:2.12)')
     .replace('smoothstep(.08,.15,abs(h))','smoothstep(.14,.31,abs(h))')
-    :noise+'uniform float pulseFloor[3];uniform vec4 climate,beacons[4],pulses[3];uniform vec3 sunWay,hours,pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
+    :noise+horizon+'uniform float pulseFloor[3];uniform vec4 beacons[4],pulses[3];uniform vec3 pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
    cache.set(key,out={base:b,sample})
   }
   const count=m.geometry.instanceCount
