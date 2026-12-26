@@ -204,6 +204,7 @@ export async function createAvatarRuntime(H, withTimeout) {
     const g = src.geometry
     p.hairStrand(b, g)
     const style = {
+      id,
       g,
       normal: limitTexture(src.material.normalMap, 512),
       scale: src.material.normalScale.clone().multiplyScalar(p.HNS),
@@ -313,7 +314,10 @@ export async function createAvatarRuntime(H, withTimeout) {
     const c = { base: b, look, style, sk, root, face }
     const hairObj = hairFor(b, style, c)
     c.hairObj = hairObj
-    if (hairObj) head.add(hairObj)
+    if (hairObj) {
+      hairObj.userData.hair = style.id
+      head.add(hairObj)
+    }
     H.ccSRGB(root)
     c.api = { C: { hairObj } }
     await pause()
