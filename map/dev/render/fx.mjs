@@ -17,8 +17,10 @@ attribute vec3 velocity;
 #ifdef SPRITE
 attribute vec4 pose;
 attribute vec3 centerFX;
+attribute vec4 terrain; // 中心離地高度、兩軸坡度、柔邊寬度（負值為貼地反光）
 varying vec2 cellUV;
 varying float tile;
+varying float clearance;
 #endif
 void main(){
  colorFX=tint;
@@ -32,6 +34,17 @@ void main(){
    if(speed>.15){s=-vel.x/speed;c=vel.y/speed;}
    p.xy+=mat2(c,s,-s,c)*(position.xy*pose.xy)*mix(1.,1.52,smoothstep(2.,9.,speed));
  }else p.xy+=mat2(c,s,-s,c)*(position.xy*pose.xy);
+ clearance=1.;
+ if(finishTier>.5 && terrain.w!=0.){
+   if(terrain.w<0.){
+     vec2 d=position.xy*pose.xy;
+     p=viewMatrix*vec4(centerFX+vec3(d.x,dot(d,terrain.yz),d.y),1.);
+   }else{
+     // 將面向鏡頭的偏移轉回世界座標，依斜面法線算每個像素的離地距離。
+     vec3 offset=vec3(p.xy-(viewMatrix*vec4(centerFX,1.)).xy,0.)*mat3(viewMatrix);
+     clearance=(terrain.x+offset.y-dot(offset.xz,terrain.yz))/terrain.w;
+   }
+ }
  gl_Position=projectionMatrix*p;
  tile=pose.w;
  cellUV=(vec2(mod(tile,4.),floor(tile*.25))+.012+.976*uv)*.25;
@@ -50,6 +63,7 @@ varying vec4 colorFX;
 uniform sampler2D sheet;
 varying vec2 cellUV;
 varying float tile;
+varying float clearance;
 #endif
 void main(){
  vec4 col=colorFX;
@@ -61,6 +75,7 @@ void main(){
  #endif
  if(finishTier>.5){
   #ifdef SPRITE
+  col.a*=smoothstep(0.,1.,clearance);
   if(tile<1.5){
     float hot=smoothstep(.49,.93,v.r);
     col.rgb=mix(col.rgb,vec3(1.,.97,.87),hot*.79);
@@ -91,7 +106,7 @@ export function combatPresets(defs, skills) {
   }
 }
 
-export function createFX(T, scene, definitions, { low = false, height = null } = {}) {
+export function createFX(T, scene, definitions, { low = false, height = null, paving = null } = {}) {
   const finishTier = {value:0}
   const group = new T.Group(),
     sheet = atlas(T)
@@ -123,6 +138,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     return m
   }
   function batch(opaque) {
+    const slots = opaque ? CAP : CAP * 2 // 爆心可附一片地面反光，不占用粒子池
     const g = new T.InstancedBufferGeometry(),
       quad = new T.PlaneGeometry(1, 1)
     g.index = quad.index
@@ -131,10 +147,11 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     return {
       m: mesh(g, true, opaque),
       n: 0,
-      p: attr(g, 'centerFX', 3, CAP, true),
-      q: attr(g, 'pose', 4, CAP, true),
-      c: attr(g, 'tint', 4, CAP, true),
-      v: attr(g, 'velocity', 3, CAP, true),
+      p: attr(g, 'centerFX', 3, slots, true),
+      q: attr(g, 'pose', 4, slots, true),
+      c: attr(g, 'tint', 4, slots, true),
+      terrain: attr(g, 'terrain', 4, slots, true),
+      v: attr(g, 'velocity', 3, slots, true),
     }
   }
   // 光效加色、煙石一般透明。刀光與地表圖形共用第三個批次。
@@ -201,7 +218,10 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     xyz.setXYZ(n,x,y,z)
     rgba.setXYZW(n++,c.r,c.g,c.b,clamp(a))
   }
-  const magic = createMagic(T,emit,rand,magicVertex,height)
+  function floorAt(x,z) {
+    return ground(x,z)+(finishTier.value && paving ? paving(x,z) : 0)
+  }
+  const magic = createMagic(T,emit,rand,magicVertex,height,floorAt)
   magic.quality(low)
   function reset() {
     magic.reset()
@@ -233,10 +253,11 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     accent.set(def.accent)
   }
   // 固定環形池。滿載時覆寫最早粒子，命中點直接抄世界座標，不保留目標物件。
-  function emit(k, x, y, z, speed, life, size, col, bearing, up, glow = def?.glow ?? 1) {
+  function emit(k, x, y, z, speed, life, size, col, bearing, up, glow = def?.glow ?? 1, soft = false) {
     live = true
     const p = particles[next]
     next = (next + 1) % CAP
+    p.soft = soft
     p.glow = glow
     p.x = x
     p.y = y
@@ -259,7 +280,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
   function hit(target, point, grade = 2, blocked = false) {
     if (!def || cancelled || missed) return
     const k = blocked ? 0.45 : 0.6 + 0.2 * grade
-    emit(1, point.x, point.y, point.z, 0, 0.14, 1.25 * k, accent, 0, 0)
+    emit(1, point.x, point.y, point.z, 0, 0.14, 1.25 * k, accent, 0, 0, undefined, move === 'quake' || move === 'judge')
     for (let i = 0; i < amount(def.sparks * k); i++) {
       const s = def.spread * (0.26 + rand() * 0.74)
       emit(
@@ -384,6 +405,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
           accent,
           a,
           0.2 + rand() * 0.6,
+          undefined, move === 'quake' || move === 'judge',
         )
     }
   }
@@ -406,7 +428,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     dd = origin.clone()
   function polar(p, d, a, y) {
     p.set(origin.x + Math.sin(a) * d, 0, origin.z + Math.cos(a) * d)
-    p.y = ground(p.x, p.z) + y
+    p.y = (move==='quake'||move==='judge' ? floorAt : ground)(p.x, p.z) + y
   }
   function quake(age) {
     const u = clamp(age / def.life),
@@ -436,7 +458,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
         dd.copy(cc)
         dd.x += Math.cos(f) * 0.09 * (1 - x)
         dd.z -= Math.sin(f) * 0.09 * (1 - x)
-        dd.y = ground(dd.x, dd.z) + 0.022
+        dd.y = floorAt(dd.x, dd.z) + 0.022
         if (i) edge(aa, bb, cc, dd, (1 - age / 1.2) * (1 - x * 0.6), age < 0.16 ? accent : color)
         aa.copy(cc)
         bb.copy(dd)
@@ -524,6 +546,19 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
       cc.copy(aa)
       dd.copy(bb)
       cc.y = dd.y = y + 8
+      if (finishTier.value) {
+        // 光柱最下段從當地坡面淡入，保留上方原亮度。
+        aa.y=floorAt(aa.x,aa.z)+.045
+        bb.y=floorAt(bb.x,bb.z)+.045
+        point(aa.x,aa.y,aa.z,color,0)
+        point(bb.x,bb.y,bb.z,color,0)
+        point(bb.x,bb.y+.28,bb.z,color,.32*w)
+        point(bb.x,bb.y+.28,bb.z,color,.32*w)
+        point(aa.x,aa.y+.28,aa.z,color,0)
+        point(aa.x,aa.y,aa.z,color,0)
+        aa.y+=.28
+        bb.y+=.28
+      }
       edge(aa, bb, cc, dd, 0.32 * w, color)
     }
   }
@@ -574,9 +609,32 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
       }
       const b = k === 2 || k === 3 ? solid : light,
         j = b.n++,
-        s = p.s * (k === 3 ? 0.35 + u : k === 1 ? 1 + u : 1 - u * 0.54)
-      if(finishTier.value)b.v.setXYZ(j,p.vx,p.vy,p.vz)
-      b.p.setXYZ(j, p.x, p.y, p.z)
+        // 爆心與火舌略擴張，補回原本被地面截去的亮度。
+        spread = finishTier.value && p.soft ? (p.soft === 'burst' ? 1.1 : k === 4 ? 1.06 : 1) : 1,
+        s = p.s * spread * (k === 3 ? 0.35 + u : k === 1 ? 1 + u : 1 - u * 0.54)
+      // 將塵與火舌的亮部略往上移，避免柔邊吃掉貼地部分的份量。
+      const lift = finishTier.value && p.soft && (k === 3 || k === 4) ? Math.min(.11,s*.14) : 0
+      if (finishTier.value) {
+        b.v.setXYZ(j,p.vx,p.vy,p.vz)
+        b.terrain.setXYZW(j,0,0,0,0)
+        if (p.soft) {
+          const x=p.x, z=p.z, h=floorAt(x,z), gap=p.y+lift-h
+          if (gap < s*1.2) {
+            const r=Math.min(.8,s*.45)
+            const dx=(ground(x+r,z)-ground(x-r,z))/(2*r)
+            const dz=(ground(x,z+r)-ground(x,z-r))/(2*r)
+            b.terrain.setXYZW(j,gap-.005,dx,dz,Math.min(.36,s*.25))
+            if (p.soft === 'burst') {
+              const i=b.n++
+              b.p.setXYZ(i,x,h+.045,z)
+              b.q.setXYZW(i,s,s,0,1)
+              b.c.setXYZW(i,p.r,p.g,p.b,.72*(1-u))
+              b.terrain.setXYZW(i,0,dx,dz,-1)
+            }
+          }
+        }
+      }
+      b.p.setXYZ(j, p.x, p.y+lift, p.z)
       b.q.setXYZW(
         j,
         k === 0 ? s * 0.15 : s,
@@ -593,7 +651,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
   function flush(b) {
     b.m.visible = b.n > 0
     if (b.n) {
-      if(finishTier.value)b.v.needsUpdate=true
+      if(finishTier.value)b.v.needsUpdate=b.terrain.needsUpdate=true
       b.m.geometry.instanceCount = b.n
       b.p.needsUpdate = b.q.needsUpdate = b.c.needsUpdate = true
     }

@@ -1,3 +1,7 @@
+import {tripleInk} from './fx_bow_triple.mjs'
+import {bindInk} from './fx_bow_bind.mjs'
+import {rainInk} from './fx_bow_rain.mjs'
+import { eagleInk } from './fx_bow_eagle.mjs'
 // 弓技專用演出。每位角色一個實例，shot 保留規則的飛箭參照，只有 hit 會點亮命中。
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
@@ -223,10 +227,13 @@ function chainMesh(T, scene, level) {
   }
 }
 
-export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
+export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}) {
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
+  let triple = null, shade = null
+  let storm = null
+  let gold = null
   let chains = null,
     launch = null,
     rain = null
@@ -247,6 +254,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     ;({serial, style, S, age, effects, rain, shots, count, launch} = state)
   }
   function clear() {
+    triple?.begin()
+    shade?.begin()
+    storm?.begin()
+    gold?.begin()
     if (chains) chains.mesh.count = 0
     launch = null
     rain = null
@@ -274,12 +285,16 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     id = name
     S = NEW[id]
     style = styles[id]
-    if (style.bind) chains ??= chainMesh(T, scene, level)
+    if (style.fan && level >= 3 && typeof document !== "undefined") triple ??= tripleInk(T,scene,height,level,night)
+    if (style.rain && level >= 3 && typeof document !== "undefined") storm ??= rainInk(T,scene,height,level,night)
+    if (style.eagle && level >= 3 && typeof document !== "undefined") gold ??= eagleInk(T,scene,height)
+    if (style.bind && level >= 3 && typeof document !== 'undefined') shade ??= bindInk(T,scene,height,level)
+    else if (style.bind) chains ??= chainMesh(T, scene, level)
     if (style.hop && point(base)) launch = base.slice()
     active = true
     return true
   }
-  function shot(key, q, pose) {
+  function shot(key, q, pose, target) {
     if (
       !active ||
       key !== serial ||
@@ -291,13 +306,19 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     )
       return
     const power = S.hold ? sat(((q.hit.x ?? S.x) - S.min) / (S.x - S.min)) : 1
-    shots.push({ q, pose, power, trail: [], i: count++, age: 0 })
+    shots.push({ q, pose, target, power, trail: [], i: count++, age: 0 })
   }
   function hit(key, p, extra = {}) {
-    const owner = key === serial ? (active && {effects, S}) : areas.find(a => a.serial === key)
+    const owner = key === serial ? (active && {effects, S, shots}) : areas.find(a => a.serial === key)
     if (!owner || !point(p) || owner.effects.length >= 16) return
+    if (owner.S===NEW.bowTriple && triple) {
+      const i=extra.shot??owner.effects.length
+      const q=owner.shots.find(a=>a.i===i)?.q
+      owner.effects.push({p,t:0,i,dir:q?.dir??extra.dir??0})
+      return
+    }
     const root = owner.S.root
-    owner.effects.push({ p, t: 0, extra, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
+    owner.effects.push({ p, t: 0, extra, dir:root && shade ? owner.shots[0]?.q.dir : undefined, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
   }
   // 以箭尖為局部原點。翼骨沿前後方向折回，兩層飛羽各沿三次曲線起伏。
   function eagle(p, dir, u, beat, alpha) {
@@ -423,6 +444,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       rain = null
       return
     }
+    if (storm) return storm.shower(rain,S,t,end)
     // 同一束箭沿仰射軸張開，有前後差與獨立尾光。
     if (t < 0.27)
       for (let j = -2; j <= 2; j++) {
@@ -649,6 +671,28 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     line(shaft, p, 0.016, [1, 0.91, 0.72], fade, 0.0001)
     glow(neck, 0.126, col, 0.6 * fade)
   }
+  // 只讀規則的水平進度。用當格目標和命中半徑求入射高度，未鎖定時保留弓尖離地高。
+  function elevation(a,p) {
+    const {q,target:m}=a, start=a.origin??a.pose.tip
+    const floor=height(p[0],p[2])
+    const lift=a.lift??=Math.max(.45,start[1]-height(start[0],start[2]))
+    let y=floor+lift
+    if(m?.cb?.hp>0 && !q.seen?.has(m)){
+      const x=m.X-q.x,z=m.Y-q.y,s=Math.sin(q.dir),c=Math.cos(q.dir)
+      const r=(m.cb.body??.6)+S.shape.w, side=x*c-z*s, forward=x*s+z*c
+      if(forward>=0 && Math.abs(side)<=r){
+        const reach=q.d+forward-Math.sqrt(Math.max(0,r*r-side*side))
+        const body=(m.g?.position.y??m.y??height(m.X,m.Y))+(m.cb.h||.6)
+        y=start[1]+(body-start[1])*sat(q.d/Math.max(.01,reach))
+      }
+    }
+    // 山脊在射線上時提早抬箭，越過後再落回原軌跡。
+    for(const d of [-.8,-.4,.4,.8]){
+      if(q.d+d<=0 || q.d+d>S.shape.range)continue
+      y=Math.max(y,height(p[0]+d*Math.sin(q.dir),p[2]+d*Math.cos(q.dir))+.45-Math.abs(d)*.55)
+    }
+    return Math.max(y,floor+.4)
+  }
   function flight(a, dt) {
     const { q, pose, trail } = a
     const { width, length } = style,
@@ -668,21 +712,35 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
     if (!a.done) {
       if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
-      const y = style.bind ? pose.tip[1] + (height(q.x, q.y) + 0.145 - pose.tip[1]) * sat(q.d / 3.65) : pose.tip[1]
-      const p = mix(pose.tip, [q.x, y, q.y], sat(q.d / 1.35))
-      if (style.fan && !q.over) {
+      const p = mix(pose.tip, [q.x, pose.tip[1], q.y], sat(q.d / 1.35))
+      p[1]=elevation(a,p)
+      if (style.fan && !triple && !q.over) {
         const spread = (a.i - 1) * 0.24 * Math.sin(pi * sat(q.d / 3.44))
         p[0] += spread * Math.cos(q.dir)
         p[2] -= spread * Math.sin(q.dir)
         p[1] -= spread * 0.88
       }
+      // 收據可能早於鬆弦後第一次骨架更新，按箭序對應，不能另跑飛行計時器。
+      const contact=effects.find(e=>e.t===0 && (e.i??e.extra?.shot??0)===a.i)
+      if(contact){
+        p[1]=contact.p[1]
+        if(q.over){
+          a.impact=contact.p
+          p[0]=contact.p[0];p[2]=contact.p[2]
+        }
+      }else p[1]=Math.max(p[1],height(p[0],p[2])+.3)
       if (!trail.length) trail.push({ p: pose.tip, d: 0 })
-      if (q.d > trail.at(-1).d) trail.push({ p, d: q.d })
+      if (contact || q.d > trail.at(-1).d) trail.push({ p, d: q.d })
       while (trail.length > 2 && trail[1].d < q.d - length) trail.shift()
       if (q.over) a.done = age || 1e-9
     }
-    const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
+    // 僅延長殘筆，不延長飛箭。末箭離弦後才讓前兩筆變淡。
+    const hold=style.fan && triple ? (2-a.i)*S.gap+.065 : 0
+    const fade = a.done ? 1 - Math.max(0,age-a.done-hold) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
+    if (style.fan && triple) { triple.fly(a,trail.at(-1),fade); return true }
+    if (style.bind && shade) { shade.fly(a,trail.at(-1),fade,effects.length>0); return true }
+    if (style.eagle && gold) { gold.fly(a,trail.at(-1),fade,effects.at(-1)); return true }
     const front = trail.at(-1),
       prev = trail.at(-2),
       tangent = prev && front.p.map((x, i) => x - prev.p[i])
@@ -710,6 +768,18 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         )
       }
     }
+    // 螺旋與副筆也沿已飛過的高度走，避免尾巴在山脊兩側直接拉直線。
+    function trailAxis(u){
+      const p=mix(trail[0].p,front.p,u)
+      const d=trail[0].d+(front.d-trail[0].d)*u
+      for(let j=1;j<trail.length;j++){
+        const l=trail[j-1],r=trail[j]
+        if(r.d<d || r.d===l.d)continue
+        p[1]=l.p[1]+(r.p[1]-l.p[1])*(d-l.d)/(r.d-l.d)
+        break
+      }
+      return p
+    }
     // 低、中畫質的細藍箭容易和快射混淆。沿用破甲火花的銅色，保留藍尾與既有筆數。
     const heavyTip = level <= 1 && style.metal
     if (style.metal) {
@@ -721,7 +791,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         const at = (u) => {
           const a = j * 2.4 + u * 5 + age * 4,
             r = (1 - u) * 0.24
-          return plus(mix(trail[0].p, front.p, u), Math.cos(a) * r, Math.sin(a) * r, 0)
+          return plus(trailAxis(u), Math.cos(a) * r, Math.sin(a) * r, 0)
         }
         for (let k = 0; k < 11; k++)
           line(
@@ -741,19 +811,18 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         tail = trail[0].p
       for (let k = 0; k < level + 2; k++) {
         const h = (k % 2 ? 1 : -1) * (0.1 + k * 0.015)
-        const m = plus(mix(tail, tip, 0.28 + 0.11 * k), 0, h, 0)
+        const m = plus(trailAxis(0.28 + 0.11 * k), 0, h, 0)
         line(mix(tail, m, 0.66), m, 0.001, col, 0.76 * fade, 0.012)
         line(m, tip, 0.012, col, 0.7 * fade, 0.001)
       }
     }
     if (style.charge) {
       glow(front.p, 0.54, col, fade * 1.35)
-      const start = trail[0].p
       for (let j = 0; j < level + 1; j++) {
         const at = (u) => {
           const d = Math.sin(pi * u) * (0.058 + 0.033 * j),
             a = u * 6.28 + j * 2.4 + age * 11
-          return plus(mix(start, front.p, u), d * Math.cos(a), d * Math.sin(a), 0)
+          return plus(trailAxis(u), d * Math.cos(a), d * Math.sin(a), 0)
         }
         for (let k = 0; k < 18; k++)
           line(at(k / 18), at((k + 1) / 18), 0.022, col, fade * 0.76, k === 17 ? 0.001 : 0.022)
@@ -773,6 +842,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (key !== serial) return
     if ((!active && !areas.length) || !Number.isFinite(dt) || dt < 0) return
     if (chains) chains.mesh.count = 0
+    triple?.begin()
+    shade?.begin()
+    storm?.begin()
+    gold?.begin()
     if (areas.length) {
       const current = snapshot()
       for (let i = areas.length - 1; i >= 0; i--) {
@@ -784,6 +857,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       load(current)
     }
     if (active) draw(dt,pose)
+    triple?.finish()
+    shade?.finish()
+    storm?.finish()
+    gold?.finish()
     pen.flush()
   }
   function draw(dt,pose) {
@@ -792,13 +869,17 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       if (!launch && point(pose?.base)) launch = pose.base.slice()
       if (launch) wind(launch)
     }
+    if (style.fan && triple && !count && !effects.length) triple.draw(pose,age,S.at)
+    if (style.bind && shade && !count && !effects.length && age<S.at) shade.draw(pose,age,S.at)
     if (rain) shower()
+    else if (style.rain && storm && age < S.at) storm.draw(pose,sat(age/S.at),age)
     if (style.eagle && !count && point(pose?.tip) && age < 2.5) {
       const u = sat(age / S.at)
       const p = pose.tip,
         d = pose.string
-      focus(p, u, style.color)
-      if (point(d) && u > 0.23)
+      if (gold) gold.draw(pose,u,age)
+      else focus(p, u, style.color)
+      if (!gold && point(d) && u > 0.23)
         eagle(plus(p, 0, 0.16, 0.32), Math.atan2(p[0] - d[0], p[2] - d[2]), 0.62 * u, 0.84, u * 0.82)
     }
     if (style.charge && !count && point(pose?.tip) && age <= 3.2) {
@@ -809,9 +890,14 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       focus(pose.tip, sat(age / S.at), style.color)
       glow(pose.tip, 0.57, style.color, 1.2 * sat(age / S.at))
     }
+    if(style.fan && triple && shots.length)triple.wind(shots)
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
+      if (style.fan && triple) return triple.impact(e)
+      if (style.bind && shade) return shade.impact(e)
+      if (style.rain && storm) return storm.impact(e)
+      if (style.eagle && gold) return gold.impact(e,e === effects[0])
       if (style.charge || style.eagle || style.quick || style.fan) {
         impact(e, style.color)
         return e.t < 0.36
@@ -853,6 +939,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     hit,
     update,
     mesh,
+    // 筆刷批次不一定用 mesh，依仍在播放的箭、落點和區域判斷。
+    get lingering(){return !!(areas.length || rain || shots.length || effects.length)},
     trim(key,n){if(key===serial)shots=shots.filter(a=>a.i<n)},
     interrupt(key) {
       if (key === undefined) areas.length = 0
@@ -866,6 +954,10 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     dispose() {
       areas.length = 0
       clear()
+      triple?.dispose()
+      shade?.dispose()
+      storm?.dispose()
+      gold?.dispose()
       chains?.dispose()
       pen.dispose()
       disposed = true
@@ -924,7 +1016,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         }
       }
       row.done = true
-      fx.hit(serial,row.p,{elite:row.elite})
+      fx.hit(serial,row.p,{...row.extra,shot:row.i,dir:q.dir})
     }
   }
   let elapsed = 0,
@@ -980,7 +1072,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
       const used = pending.filter(row => row.i === i).length
       if (used > pierce) return
       last = index
-      pending.push({i,p:p.slice(),stop:used===pierce,elite:extra?.elite===true})
+      pending.push({i,p:p.slice(),stop:used===pierce,extra:{elite:extra?.elite===true,...(c.S.root?{target:extra?.target}:{})}})
       reconcile()
     },
     interrupt() {

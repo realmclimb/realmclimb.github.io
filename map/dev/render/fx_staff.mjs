@@ -1,3 +1,4 @@
+import {bodyPoint} from './staff_height.mjs'
 import {layers,spells} from '../game/skill_layers020.mjs'
 import {frostDuration} from '../game/staff_slow.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
@@ -7,6 +8,15 @@ export function withStaff(base,T,scene,opt){
   // 超高、極致的裂天劍有自己的模型與筆刷；模型未到或低畫質走原本畫法
   // 新版筆刷跟著武器的程式一起到，拿到那種武器才建立，低畫質與沒有網頁文件時一律走原本畫法
   const fine=tier>=3&&typeof document!=='undefined'
+  let ward=null
+  function prepareWard(){
+    if(!fine||ward||base.gone||!layers.wardKit)return
+    ward=layers.createWard(T,scene,opt)
+    if(ward)return
+    layers.wardKit(T,tier)?.then(kit=>{
+      if(kit&&!ward&&!base.gone)ward=layers.createWard(T,scene,opt)
+    })
+  }
   let sky=null,fall=null,bloom=null,links=null
   function build(id){
     if(!fine||base.gone)return
@@ -137,16 +147,22 @@ export function withStaff(base,T,scene,opt){
     if(c.id==='twBack')prepareBack();else if(c.id==='gsSever')prepareSever();else build(c.id)
     const s=free[c.id]?.pop() ?? {origin:new T.Vector3(),p:new T.Vector3(),tip:new T.Vector3()}
     s.c=c;s.paint=sky&&c.id==='gsSky'?skyPaint:fall&&c.id==='meteor'?meteorPaint:bloom&&c.id==='frostBloom'?bloomPaint:links&&c.id==='chainBolt'?chainPaint:c.id==='twBack'&&brush.back?layers.paintBack:c.id==='gsSever'&&brush.ink?layers.severPaint:spells[c.id];s.yaw=yaw;s.age=-1
+    if(c.id==='gsGuard'){
+      prepareWard()
+      // 本次施放鎖定開始時已載妥的版本。
+      if(ward){s.ward=ward;s.paint=ward.paint}
+    }
     s.p.copy(p);s.origin.copy(p);s.tip.copy(p)
     effects.push(s)
   }
   function remove(i){
     const s=effects[i],list=free[s.c.id]
+    if(s.ward){s.ward.hide();s.ward=null}
     if(s.ink&&!s.over)(s.c.id==='meteor'?fall:s.c.id==='frostBloom'?bloom:s.c.id==='chainBolt'?links:sky).hide(s)
     for(let j=i+1;j<effects.length;j++)effects[j-1]=effects[j]
     effects.pop()
     if(!list || list.length>=2)return
-    s.c=s.path=s.target=null;s.first=s.lit=s.ink=s.over=s.impact=false;s.boom=0;s.laid=null
+    s.c=s.path=s.target=s.members=null;s.first=s.lit=s.ink=s.over=s.impact=false;s.boom=0;s.laid=null
     if(s.feet)s.feet.length=0
     list.push(s)
   }
@@ -154,7 +170,7 @@ export function withStaff(base,T,scene,opt){
   Object.defineProperties(fx,{live:{get:()=>!!(effects.length||prime||mesh?.visible||base.live)},lamp:{get:()=>light.k?light:base.lamp}})
   return Object.assign(fx,{
     supports:id=>Object.hasOwn(spells,id)||base.supports(id),
-    warm(gs){base.warm(gs);if(gs){prepareSever();build('gsSky')}},
+    warm(gs){base.warm(gs);if(gs){prepareWard();prepareSever();build('gsSky')}},
     primeBack(){prepareBack();if(!mesh && !base.gone){init(false);prime=2}},
     primeStaff(){if(!base.gone){init();for(const id of ['meteor','frostBloom','chainBolt'])build(id);prime=2;sky?.warm();fall?.warm();bloom?.warm();links?.warm()}},
     cue(name,c,d,p,yaw){
@@ -171,7 +187,11 @@ export function withStaff(base,T,scene,opt){
         s.exit=V(x,opt.height?.(x,z)??p.y,z).clone()
         s.blink=c.t
       }
-      if(name==='guardPulse'&&c.id==='gsGuard')layers.guardPulse(s,d)
+      if(name==='guardPulse'&&c.id==='gsGuard'){
+        const n=Array.isArray(d)?d[0]:d
+        if(s.ward)s.ward.pulse(n,Array.isArray(d)?d[1]/1000:0,c.t)
+        else layers.guardPulse(s,n)
+      }
       if(name==='mark'){
         const x=d.x-600,z=550-d.y
         s.target=(s.mark??=new T.Vector3()).set(x,opt.height?.(x,z)??p.y,z)
@@ -180,10 +200,9 @@ export function withStaff(base,T,scene,opt){
         s.delay=Math.max(0,s.age)
         const points=s.points??=[]
         s.path=s.chain??=[]
-        for(let i=0;i<d.length;i++){
-          const x=d[i].X-600,z=550-d[i].Y
-          s.path[i]=(points[i]??=new T.Vector3()).set(x,(opt.height?.(x,z)??p.y)+.94,z)
-        }
+        s.members=d.map(m=>({m,gen:m.net?.gen}))
+        for(let i=0;i<d.length;i++)
+          s.path[i]=bodyPoint(points[i]??=new T.Vector3(),d[i],opt.height,p.y)
         s.path.length=d.length
       }
       if(name==='shot')s.q=d
@@ -239,7 +258,13 @@ export function withStaff(base,T,scene,opt){
           if(s.c.id==='gsGuard'&&blades?.[0]?.root)(s.root??=p.clone()).copy(blades[0].root)
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
-        if(!s.paint(brush,s,dt))remove(i)
+        if(s.members){
+          for(let j=0;j<s.members.length;j++){
+            const {m,gen}=s.members[j]
+            if(m.net?.gen===gen && m.cb?.st!=='dead')bodyPoint(s.path[j],m,opt.height,s.p.y)
+          }
+        }
+        if((s.ward&&opt.wardInvalid?.())||!s.paint(brush,s,dt))remove(i)
         s.first=false
       }
       brush.back?.flush();brush.ink?.flush()
@@ -252,11 +277,11 @@ export function withStaff(base,T,scene,opt){
         a.needsUpdate=true
       }
     },
-    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].age<0||brush.ink&&effects[i].c.id==='gsSever'&&!effects[i].released)remove(i)
+    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].ward||effects[i].age<0||brush.ink&&effects[i].c.id==='gsSever'&&!effects[i].released)remove(i)
       if(!effects.length)clear()
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();brush.back?.dispose();brush.ink?.dispose();sky?.dispose();fall?.dispose();bloom?.dispose();links?.dispose();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();ward?.dispose();ward=null;brush.back?.dispose();brush.ink?.dispose();sky?.dispose();fall?.dispose();bloom?.dispose();links?.dispose();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }

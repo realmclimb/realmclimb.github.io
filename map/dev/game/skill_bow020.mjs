@@ -11,9 +11,27 @@ export function bowTime(c){
 export function archery(host){
   const {T,scene}=host, group=new T.Group(), arrows=[], forward=new T.Vector3(0,0,1)
   group.position.set(-600,0,550);group.scale.z=-1;scene.add(group)
-  const fx=layers.createBowFX(T,group,{tier:host.grade(),height:(x,y)=>host.height(x-600,550-y)})
+  const make=tier=>layers.createBowFX(T,group,{tier,night:host.night,height:(x,y)=>host.height(x-600,550-y)})
+  const tails=[]
+  let tier=host.grade(),fx=make(tier)
+  // 只在下一次起手換筆，搭箭與弓弦共用。上次已射出的箭、箭雨及定身各自播完。
+  function prepare(){
+    const next=host.grade()
+    if(next===tier)return
+    if(fx.lingering)tails.push(fx)
+    else fx.dispose()
+    tier=next
+    fx=make(tier)
+  }
+  function drain(dt){
+    for(let i=tails.length-1;i>=0;i--){
+      const old=tails[i]
+      old.update(dt,null)
+      if(!old.lingering){old.dispose();tails.splice(i,1)}
+    }
+  }
   let hand,bow,cord,root,rest=0
-  function pose(actor,base,motion,time,dt=0){
+  function pose(actor,base,motion,time,dt=0,facing=host.P?.head){
     const next=actor.getObjectByName('trial-bow')
     if(root!==actor||bow!==next){
       root=actor;bow=next;hand=null
@@ -37,26 +55,34 @@ export function archery(host){
       if(motion.nock.length===3)a.rotateY((i-1)*.035)
     })
     cord?.(drawn?bow.worldToLocal(group.localToWorld(string.clone())):null,dt)
-    return {base,string:string.toArray(),tip:string.clone().addScaledVector(dir,ARROW).toArray(),
+    return {base,facing,string:string.toArray(),tip:string.clone().addScaledVector(dir,ARROW).toArray(),
       ends:[1,-1].map(i=>vec(bow,[0,.531*i,-.1945]).toArray())}
   }
   function hide(){arrows.forEach(a=>a.visible=false);cord?.(null,1)}
   function dispose(){
+    for(const old of tails)old.dispose()
+    tails.length=0
     hide();fx.dispose();group.removeFromParent?.();scene.remove(group)
     // 遠端可能從第二箭才入鏡。只釋放實際搭過的箭，跳過空索引。
     arrows.forEach(a=>a.traverse(o=>{o.geometry?.dispose();o.material?.dispose()}))
   }
-  return {fx,pose,hide,dispose,get live(){return fx.mesh.visible||arrows.some(a=>a.visible)}}
+  return {get fx(){return fx},prepare,drain,pose,hide,dispose,get live(){return tails.length>0||fx.mesh.visible||arrows.some(a=>a.visible)}}
 }
 
-export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
+export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old,sound){
   const {T}=host,S=NEW[id],time=timing(id,{atkSpeed:1/k}),origin=[r.x,r.y,Math.PI-r.f]
   const rig=old?.rig||archery(host)
   old?.dispose(!!old.rig)
+  rig.prepare()
   const act=r.mix.clipAction(clip)
   let stopAt=0,elapsed=-1,pose,cut=false,begun=false,rows,mark,readOnce=false,held=S.hold?.max||0
   const expiry=S.cast*k+(S.hold?.max||0)+(S.delay||0)+(S.n-1)*time.gap+(S.shape.range||0)/(S.shape.speed||1)+2.5
-  const shot=layers.remoteBow(rig.fx,{id,serial,k,origin,pose:()=>pose,held})
+  let lastRelease=-Infinity
+  const fx=id==='bowTriple'&&sound?{...rig.fx,
+    hit(n,p,info){rig.fx.hit(n,p,info);sound('hit'+info.shot)},
+    shot(n,q,pos){rig.fx.shot(n,q,pos);lastRelease=elapsed;sound('arrow'+q.hit.i)}
+  }:rig.fx
+  const shot=layers.remoteBow(fx,{id,serial,k,origin,pose:()=>pose,held})
   const near=m=>m?.g&&Math.hypot(m.X-r.x,m.Y-r.y)<(S.shape.range||S.shape.dist)+8
   return {
     rig,id,serial,fx:rig,posing:false,released:false,
@@ -87,7 +113,7 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
       rows=v
       rows.forEach(([n,g,grade,ms,i],j)=>{
         const m=mobs[n]
-        if(near(m)&&m.net?.gen===g)shot.receipt(j,[m.X,m.g.position.y+.75,m.Y],{shot:i,elite:!!m.cb.elite})
+        if(near(m)&&m.net?.gen===g)shot.receipt(j,[m.X,m.g.position.y+(id==='bowRain'?.75:(m.cb.h||.6)),m.Y],{shot:i,elite:!!m.cb.elite,...(id==='bowBind'?{target:m}:{})})
       })
     },
     pose(now){
@@ -99,6 +125,19 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
         stopAt=shot.fired;shot.limit(stopAt)
       }
       if(elapsed<0)return true
+      // 旁聽頁卡格後不可一次追播三箭，否則 60 ms 的同音間隔會吞掉下一箭。
+      // 只移動旁聽端弓姿勢和離弦的共同時鐘，施放端與傷害照舊。
+      if(id==='bowTriple'&&sound&&shot.fired<(stopAt||S.n)&&elapsed<time.cast){
+        const next=time.at+shot.fired*time.gap
+        if(elapsed>=next){
+          if(elapsed-lastRelease<.06)elapsed=next-1e-5
+          else if(elapsed-next>Math.max(0,time.gap-.065)){
+            const excess=elapsed-next
+            at+=excess*1000
+            elapsed=next
+          }
+        }
+      }
       if(!begun){
         begun=this.posing=true;r.cur?.fadeOut(.05)
         act.reset().setLoop(T.LoopOnce,1).fadeIn(.05).play();act.timeScale=0;r.cur=act
@@ -112,8 +151,9 @@ export function remoteArchery(host,r,clip,motion,serial,id,at,k,mobs,old){
     draw(dt){
       if(!begun||cut)return
       const base=S.move&&mark?mark:[r.x,r.g.position.y,r.y]
-      pose=this.posing?rig.pose(r.root,base,motion,act.time,dt):null
+      pose=this.posing?rig.pose(r.root,base,motion,act.time,dt,origin[2]):null
       shot.update(elapsed)
+      rig.drain(dt)
     },
     dispose(keep=false){
       if(r.cur===act){act.stop();r.cur=null}

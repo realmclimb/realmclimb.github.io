@@ -127,7 +127,7 @@ export function createMobView(game) {
       q.y += ds * q.vy
       const h = gridH(q.x, q.y),
         magic = game.skillFX?.magic
-      q.h = Math.max(q.h, h + 0.4)
+      q.h = q.kind === 'blade' ? Math.max(q.h, h + 0.4) : game.spellHeight?.(q,h) ?? h+q.lift
       if (magic) magic.fly(q, dt)
       else if (((q.d * 4) | 0) !== (((q.d - ds) * 4) | 0)) burst(_hp.set(q.x - 600, q.h, 550 - q.y), 2, S.col, 1, 0.2)
       let end = q.d >= S.range
@@ -144,7 +144,7 @@ export function createMobView(game) {
           if (magic) magic.cast('fire', q.x - 600, h, 550 - q.y, S.r)
           else ringFx(_hp.set(q.x - 600, h + 0.1, 550 - q.y), 3, S.col, true)
         }
-        q.S = q.tgt = null
+        q.S = q.tgt = q.aim = null
       }
     }
   }
@@ -188,13 +188,25 @@ export function createMobView(game) {
             best = d
           }
         }
+      // 火球封包只有方向。射線上的第一個身體只提供高度，不參與轉向。
+      let aim=tgt
+      if(id==='fire')for(const m of MOBS){
+        if(!m.net||m.cb.st==='dead')continue
+        const dx=m.X-x,dy=m.Y-y,dist=dx*Math.sin(a)+dy*Math.cos(a)
+        if(dist>0&&dist<=best&&Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<bodyR(m)+.35){
+          aim=m
+          best=dist
+        }
+      }
       for (let i = 0; i < count; i++) {
         const f = a + (i - (count - 1) * 0.5) * 0.35,
           q = peerShots[peerNext++ % peerShots.length]
         q.kind = id
         q.x = x
         q.y = y
-        q.h = h + 1.1
+        q.aim=aim
+        q.lift=1.1
+        q.startH=q.h=h+q.lift
         q.S = S
         q.t = -i * (S.gap || 0)
         q.d = q.fxDist = 0

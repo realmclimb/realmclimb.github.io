@@ -2,11 +2,11 @@
 export const layers = {}, spells = {}
 const groups = {
   bo:()=>[import('../render/fx_bow.mjs')],
-  tw:()=>[import('../render/fx_tw_flurry.mjs'),import('../render/fx_tw_back.mjs'),
+  tw:()=>[import('../render/fx_tw_flurry.mjs'),import('../render/fx_tw_sunder.mjs'),import('../render/fx_tw_whirl.mjs'),import('../render/fx_tw_back.mjs'),
           import('../render/fx_tw_back_ink.mjs')],
   gs:()=>[import('../render/fx_gs_wave.mjs'),import('../render/fx_gs_lunge.mjs'),
           import('../render/fx_gs_cleave.mjs'),import('../render/fx_gs_sky.mjs'),
-          import('../render/fx_gs_guard.mjs'),import('../render/fx_gs_cleave_ink.mjs'),
+          import('../render/fx_gs_guard.mjs'),import('../render/fx_gs_ward020.mjs'),import('../render/fx_gs_cleave_ink.mjs'),
           import('../render/fx_gs_sky020.mjs')],
   st:()=>[import('../render/fx_st_ice.mjs'),import('../render/fx_st_chain.mjs'),
           import('../render/fx_st_meteor.mjs'),import('../render/fx_st_bloom.mjs'),

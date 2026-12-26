@@ -63,6 +63,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
     }
     const log = []
     const ctx = {
+      __cast20:globalThis.__cast20,
       Math: Object.assign(Object.create(Math), { random: () => .99 }),
       AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
       impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, hopCheck: nop, noteWhiff: nop, outOfBush: nop, goodMove: (m, k) => k, bodyFix: nop, CAPS: {},
@@ -110,6 +111,12 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
       lockOk: () => true,
       dmgNum: (_, d) => log.push(+d),
       ringFx: nop,
+      // 同步測試用無障礙平地，推力衰減走 cbMobBody。
+      mobSweep(m,x,y){
+        const d=Math.hypot(x-m.X,y-m.Y)
+        m.X=x;m.Y=y
+        return d
+      },
       gridH: nop,
       E: nop,
     }
@@ -124,6 +131,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync, sende
           cb(on)
         }
       },
+      onPeers(cb){p.deliver=()=>cb(room.peers())},
       peers: () => clients.filter((o) => o !== p && o.online).map((o) => ({ peer: o.id, presence: structuredClone(o.presence) })),
       presence: (patch) => Object.assign(p.presence, structuredClone(patch)),
     }
@@ -941,4 +949,218 @@ test('冰槍經正式 skillHit 入帳，原主控立即離開仍帶減速，舊�
   const m=b.MOBS[0], row=staffSlow.pack(m)
   m.net.respawn();staffSlow.adopt(m,row)
   assert.equal(staffSlow.speed(m),1)
+})
+
+function enableStatus(t){
+  globalThis.RC_SK020=true
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.RC_SK020;delete globalThis.__cast20})
+}
+test('裂甲：兩端正式命中共用減防，後續物理段逐次重算，交接不重開五秒',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  for(const p of [a,b])p.MOBS[0].cb.armor=25
+  const m=a.MOBS[0],other=b.MOBS[0]
+  function hit(p,spell){
+    const hp=m.cb.hp
+    p.game.skillHit(p.MOBS[0],100,{kind:'blade',slow:spell&&{id:spell,cast:1}})
+    tick(3)
+    return hp-m.cb.hp
+  }
+  const before=hit(b)
+  assert.equal(hit(b,'twSunder'),before)
+  const after=hit(b)
+  assert.ok(after>before)
+  assert.equal(hit(a),after)
+  assert.equal(hit(a,'twSunder'),after)
+  assert.equal(staffSlow.armor(other.cb),12.5)
+  const row=staffSlow.pack(m)
+  assert.ok(row[3].length>=2)
+  const left=staffSlow.left(other.cb)
+  a.hide(true);tick(6)
+  assert.equal(b.sync.host,'b')
+  staffSlow.adopt(other,row)
+  assert.ok(staffSlow.left(other.cb)<left-.6)
+  tick(42)
+  assert.equal(staffSlow.armor(other.cb),25)
+  assert.equal(staffSlow.left(other.cb),0)
+})
+test('縛影箭：主控確認、傳遞、同代清除不復活，冰系舊格式可單獨讀',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[1000]])
+  const m=a.MOBS[0],q=b.MOBS[0]
+  b.game.skillHit(q,10,{kind:'blade',slow:{id:'bowBind',cast:1}})
+  assert.equal(staffSlow.speed(q),1)
+  tick(3)
+  for(const o of [m,q])assert.equal(staffSlow.speed(o),0)
+  staffSlow.hit(m,'iceSpear','a',7)
+  const row=staffSlow.pack(m),old=staffSlow.legacy(row)
+  assert.deepEqual(old[2].map(r=>r[0]),['iceSpear'])
+  const other={net:{gen:m.net.gen},cb:{}}
+  staffSlow.adopt(other,old)
+  assert.equal(staffSlow.speed(other),.7)
+  staffSlow.adopt(q,row)
+  const saved=q.cb.skillFx
+  for(const bad of [[null],[[3,1,1]],[[{},2,2]]])staffSlow.adopt(q,[row[0],99,row[2],bad,row[4]])
+  assert.equal(q.cb.skillFx,saved)
+  staffSlow.clear(q.cb);staffSlow.adopt(q,row)
+  staffSlow.hit(q,'iceSpear','a',7)
+  assert.equal(staffSlow.speed(q),1)
+  tick(20)
+  assert.equal(staffSlow.speed(m),.7)
+})
+test('定身不鎖轉向、攻擊與冷卻，移動及攻擊位移都停，結束接續原減速',t=>{
+  enableStatus(t)
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const step=Function('cbMob','mobFree',block('function mobPaceStep(', '// 12-14 Codex #4')+';return mobPaceStep')(
+    m=>{m.cb.slowX=m.X;m.cb.slowY=m.Y;m.X+=1;m.Y-=2;m.head++;m.cb.cd--;if(m.cb.st==='strike')m.hits++;return true},()=>true)
+  for(const [sp,boss,dur] of [['boar',false,2],['lynx',false,1],['marsh',true,1],['other',true,2]]){
+    const m={sp,boss,X:0,Y:0,head:0,hits:0,cb:{cd:8}}
+    now=0
+    staffSlow.hit(m,'bowBind','a',1)
+    staffSlow.hit(m,'frostBloom','b',1)
+    for(const st of ['roam','chase','wind','strike']){
+      m.cb.st=st;step(m,.1)
+    }
+    assert.deepEqual([m.X,m.Y,m.head,m.hits,m.cb.cd],[0,0,4,1,4])
+    now=dur*1000-1
+    staffSlow.hit(m,'bowBind','a',1)
+    assert.equal(staffSlow.speed(m),0)
+    now++
+    assert.equal(staffSlow.speed(m),boss&&sp==='other'?1:.5)
+  }
+})
+
+test('b03cff96 舊端能收混合快照，忽略破甲定身，照常顯示冰槍減速與血量',async t=>{
+  enableStatus(t)
+  const opts={cwd:new URL('.',import.meta.url),encoding:'utf8'}
+  const src='b03cff96469527fc4008176682c56312ad55be99:map/'
+  if(spawnSync('git',['--no-lazy-fetch','cat-file','-e',src+'mp/mobsync.mjs'],opts).status!==0)return t.skip('缺 b03cff96')
+  const load=file=>execFileSync('git',['show',src+file],opts)
+  const url=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64')
+  const ice=url(load('dev/game/staff_slow.mjs').replace('./skill_rules.mjs',new URL('../dev/game/skill_rules.mjs',import.meta.url).href))
+  const code=load('mp/mobsync.mjs').replaceAll(/from '(\.\/[^']+)'/g,(_,path)=>"from '"+new URL(path,import.meta.url).href+"'")
+    .replace('globalThis.__cast20?.slow','staffSlow')
+  const {createMobSync:old}=await import(url("import {staffSlow} from '"+ice+"'\n"+code))
+  const {a,b,tick,hp}=pair(t,[[500]],[true,true],old)
+  for(const id of ['twSunder','bowBind','iceSpear'])a.MOBS[0].net.hit(10,1,0,0,1,0,false,0,1,0,0,15,id)
+  a.MOBS[0].cb.hp-=30
+  tick(4)
+  assert.deepEqual(hp(),[[470],[470]])
+  assert.equal(staffSlow.speed(a.MOBS[0]),0)
+  assert.equal(staffSlow.speed(b.MOBS[0]),.7)
+  assert.equal(staffSlow.left(b.MOBS[0].cb),0)
+})
+
+test('隊友裂甲：兩端冰系與千羽單鶴均受益，固定爆裂不變，到期還原',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  for(const p of [a,b])p.MOBS[0].cb.armor=60
+  const crane=()=>[a,b].map(p=>p.game.sw.damage(p.MOBS[0]))
+  const ice=()=>{
+    const hp=a.MOBS[0].cb.hp
+    b.game.skillHit(b.MOBS[0],100,{kind:'missile'})
+    tick(4)
+    return hp-a.MOBS[0].cb.hp
+  }
+  const plain=crane(),base=ice()
+  a.game.skillHit(a.MOBS[0],10,{kind:'cleave',slow:{id:'twSunder',cast:1}})
+  tick(4)
+  const after=crane()
+  assert.ok(after[0]>plain[0]&&after[0]===after[1])
+  assert.ok(ice()>base)
+  assert.equal(V.burstDamage(),80)
+  tick(46)
+  assert.deepEqual(crane(),plain)
+  assert.equal(ice(),base)
+})
+
+test('非主控推力只結算一次，落點同步，主控已定身時拒絕衝量',t=>{
+  enableStatus(t)
+  const {a,b,tick}=pair(t,[[900]])
+  const m=a.MOBS[0],q=b.MOBS[0]
+  const strike=()=>b.game.skillHit(q,10,{kind:'missile',strong:true,push:9})
+  strike()
+  tick(4)
+  assert.equal(m.cb.vx,9)
+  const start=m.X
+  Object.assign(m.cb,{st:'stag',stagD:3,t:0})
+  for(let i=0;i<60;i++)a.game.cbMobBody(m,1/60)
+  assert.ok(Math.abs(m.X-start-1.195)<.001)
+  tick(4)
+  q.net.view(q,1)
+  assert.ok(Math.abs(m.X-q.X)<.01)
+  staffSlow.hit(m,'bowBind','a',123)
+  strike()
+  tick(4)
+  assert.equal(m.cb.vx,0)
+})
+test('舊招與普攻的擊退優先順序不變',t=>{
+  enableStatus(t)
+  const {a}=pair(t,[[900]])
+  const m=a.MOBS[0]
+  a.game.hitMob(m,{code:0,A:{push:2},k:1,dmg:10},1,0)
+  assert.equal(m.cb.vx,1.2)
+  for(const [o,v] of [[{kick:true},5.5],[{up:true},3],[{push:.6},.6],[{},0]]){
+    m.cb.vx=0
+    a.game.skillHit(m,10,{kind:'blade',...o})
+    assert.equal(m.cb.vx,v)
+  }
+})
+
+test('084d6721 旁聽舊端略過音效欄位，照收命中，施放者不回音',async t=>{
+  enableStatus(t)
+  const {skillMix}=await import('../dev/game/skill_sound020.mjs')
+  const log=[]
+  globalThis.__cast20.mix=skillMix(k=>log.push(k))
+  const src='084d6721:map/mp/mobsync.mjs'
+  const opts={cwd:new URL('.',import.meta.url),encoding:'utf8'}
+  if(spawnSync('git',['--no-lazy-fetch','cat-file','-e',src],opts).status!==0)return t.skip('缺 084d6721')
+  const code=execFileSync('git',['show',src],opts)
+    .replaceAll(/from '(\.\/[^']+)'/g,(_,path)=>"from '"+new URL(path,import.meta.url).href+"'")
+  const {createMobSync:old}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+  const {a,b,tick,hp}=pair(t,[[500]],[true,true],old)
+  const start=structuredClone(a.presence.e72)
+  for(let n=0;n<20;n++){a.sync.sound(n+1,'bow/shot',.58,1);tick()}
+  assert.equal(a.presence.sound20.length,16)
+  assert.deepEqual(a.presence.e72,start)
+  a.MOBS[0].net.hit(10,1,0,0,1,0,false,0,1,0,0,15)
+  a.MOBS[0].cb.hp-=10
+  tick(5)
+  assert.deepEqual(hp(),[[490],[490]])
+  assert.equal(b.presence.sound20,undefined)
+  assert.deepEqual(log,[])
+})
+
+test('聲音獨立於畫面事件，單格只送一份，自己的快照不回放',async t=>{
+  enableStatus(t)
+  const {skillMix}=await import('../dev/game/skill_sound020.mjs')
+  const heard=[]
+  // pair 在同一個 JS 環境輪流推兩頁，只推進接收頁 a 的播放佇列。
+  const mix=skillMix(k=>heard.push(k))
+  globalThis.__cast20.mix={...mix,pump(players,...args){
+    if(players[0]?.id==='a')mix.pump(players,...args)
+  }}
+  t.mock.method(Date,'now',()=>Math.round(performance.now()))
+  const {a,b,tick}=pair(t,[[900]])
+  b.sync.sound(1,'bow/shot',.58,1)
+  b.sync.sound(1,'bow/shot',.58,1)
+  assert.equal(b.presence.sound20.length,1)
+  const read=t.mock.method(globalThis.__cast20.mix,'read')
+  a.deliver()
+  assert.equal(read.mock.callCount(),1,'不等下一輪野獸同步才讀')
+  a.deliver()
+  tick(4)
+  assert.deepEqual(heard,['bow/shot'])
+  b.sync.sound(2,'bow/shot',.58,1)
+  tick()
+  b.sync.sound(2,null)
+  tick(4)
+  assert.deepEqual(heard,['bow/shot'])
+  b.presence.s=[81,0]
+  a.presence.s=[81,0]
+  tick()
+  b.sync.sound(3,'bow/shot',.58,1)
+  assert.equal(b.presence.sound20.at(-1)[1],2)
 })
