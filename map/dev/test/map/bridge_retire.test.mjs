@@ -15,7 +15,7 @@ for(const merged of [true,false])for(const fail of [true,false]){
  const scene={remove:o=>live.delete(o),getObjectByName:()=>merged?batch:null}
  const api={async createBridgeBases(){if(fail)throw Error('offline');return []},setBridgeQuality(){}}
  const run=new Function('api','bridgeOld','scene','boxG','batch','merged',`
- const bounded=p=>p,asset=()=>{},QN='high',THREE={},renderer={},BRPLAN=[],gridH=()=>0,mPhong=()=>{},console={warn(a,b){if(b!=="offline")throw Error(b)}}
+ const entryWest=()=>false,afterReveal=null,bounded=p=>p,asset=()=>{},QN='high',THREE={},renderer={},BRPLAN=[],gridH=()=>0,mPhong=()=>{},console={warn(a,b){if(b!=="offline")throw Error(b)}}
  `+code+`
  if(merged&&typeof bridgeBatch!=='undefined')bridgeBatch={mesh:batch,geometry:batch.geometry,material:batch.material}
  return buildBridgeBases()

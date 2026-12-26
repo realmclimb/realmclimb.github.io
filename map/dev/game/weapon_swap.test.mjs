@@ -304,7 +304,7 @@ test('自己的另一把：檔案到了、手形還沒解完也算還沒好，�
   t.preload('tw', 'm'); assert.equal(t.waits('tw'), true); await done('tw'); assert.equal(t.waits('tw'), true)
   let n = 0; while (t.waits('tw')) { assert.equal(frame(), 'gs'); await gap(); assert.ok(++n < 60) } assert.ok(n >= 2, '一格就解完 ' + n); t.use('tw'); assert.equal(frame(), 'tw')
   const far = person('乙'), look = (k) => { far.trialWeapon = k; t.restore(far); far.log.length = 0; t.remote(far, 1, 1 / 60); return far.sword.visible ? '單手劍' : far.log.join('+') }
-  assert.equal(look('tw'), '單手劍'); let m = 0; while (look('tw') === '單手劍') { await gap(); assert.ok(++m < 60) } assert.ok(m >= 2); assert.equal(look('tw'), 'tw')
+  assert.equal(look('tw'), ''); let m = 0; while (look('tw') === '') { await gap(); assert.ok(++m < 60) } assert.ok(m >= 2); assert.equal(look('tw'), 'tw')
   assert.equal(t.hot(far), false); far.armIn = 'gs'; assert.equal(t.hot(far), true); m = 0; while (t.hot(far)) { assert.equal(look('tw'), 'tw'); await gap(); assert.ok(++m < 60) }      // 收到了還沒換到畫面：先解手形
   assert.ok(m >= 2); assert.equal(look('gs'), 'gs'); far.armIn = 'tw'; look('gs'); assert.equal(look('tw'), 'tw')      // 換到畫面那一格就是新的；來不及解完的當格補完
   function gap() { return new Promise((r) => setTimeout(r, 9)) }

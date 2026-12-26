@@ -40,8 +40,9 @@ export function choose(points, noise, place, max = 2600, room = () => true) {
 export const createReeds = (T, scene, camera, points) => createClumps(T, scene, camera, points, { bin: new URL('./reed.bin?v=5c3e37c5dc', import.meta.url).href, image: new URL('./reed.webp?v=52411c80c2', import.meta.url).href, parts: PARTS, verts: VERTS, range: RANGE, name: 'reed', color: 0xa8a399, emissive: 0x141413, tall: 2.35 })
 
 // 三種叢型、三級的植物叢：蘆葦、花叢共用（檔案格式同 dev/tools/reeds）
+import { quickImage } from './quick_image.mjs'
 export async function createClumps(T, scene, camera, points, { bin, image, parts: PARTS, verts: VERTS, range: RANGE, name, color, emissive, tall }) {
-  const [res, map] = await Promise.all([fetch(bin), new T.TextureLoader().loadAsync(image)])
+  const [res, map] = await Promise.all([fetch(bin), quickImage(T, image)])
   if (!res.ok) throw Error(name + '.bin ' + res.status)
   const raw = await res.arrayBuffer()
   const pos = new Float32Array(raw, 0, VERTS * 3), nor = new Int8Array(raw, VERTS * 12, VERTS * 4), uv = new Uint16Array(raw, VERTS * 16, VERTS * 2), idx = new Uint16Array(raw, VERTS * 20)

@@ -382,7 +382,7 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     const key = id(kind, sex, grade)
     asked.add(key)
     const late = setTimeout(() => bad.add(key), wait) // 一直沒回應也算載不到，不能讓人永遠換不了手
-    return kit.assets(T, kind, sex, grade).then(primed).then(
+    return Promise.all([kit.assets(T, kind, sex, grade), globalThis.__rcSkillPack?.(kind)?.catch(e=>console.warn('技能動作載入失敗',e))]).then(([data])=>primed(data)).then(
       (data) => {
         ready.set(key, data)
         bad.delete(key)
@@ -444,7 +444,12 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     }
   }
   // 只換武器：手形留著，換回來不用重解
+  function unmask(actor) {
+    const s=slots.get(actor)
+    if(s?.masked){s.masked.visible=true;s.masked=null}
+  }
   function stow(actor) {
+    unmask(actor)
     const s = slots.get(actor)
     slots.delete(actor)
     s?.rig?.dispose()
@@ -459,6 +464,7 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     grips.delete(actor)
   }
   function restore(actor) {
+    unmask(actor)
     calmArms(actor)
     slots.get(actor)?.rig?.restore()
   }
@@ -499,7 +505,7 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
             (e) => fail(s, actor, e, true),
           )
     }
-    // 剛進畫面的人（和自己剛進遊戲）先畫單手劍，手形分格解。畫面上換武器時一定當格換上，不能閃出別把：
+    // 剛進畫面的人（和自己剛進遊戲）手形分格解，未就緒時隱藏佔位劍。畫面上換武器時一定當格換上，不能閃出別把：
     // 手形在 waits()／remote() 就先解了，沒解完的這一格補完
     if (s.data && !s.failed && !s.rig && (!s.calm || shaped(actor, root, sex, kind)))
       try {
@@ -512,7 +518,13 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
   }
   function update(actor, root, sex, kind, grade, dt, p, n, act, charging, hide = false) {
     const s = seat(actor, root, sex, kind, grade)
-    if (!s?.rig) return
+    if (!s?.rig) {
+      if (s && !s.failed && actor.sword?.visible && !actor.sword.userData?.pick) {
+        s.masked=actor.sword
+        s.masked.visible=false
+      }
+      return
+    }
     try {
       s.rig.step(dt, p, n || '', act, charging, hide)
       s.n = n || ''
@@ -661,6 +673,9 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       return true
     },
     // 裝上時就先載，戰鬥中換手不用等
+    prepare(k, sex) {
+      if (valid(k) && !asked.has(id(k,sex,mine(k)))) return load(k,sex,mine(k))
+    },
     preload(k, sex) {
       spare = valid(k)
       if (spare) load(k, sex, mine(k)).then(() => (next = k)).catch(() => {})

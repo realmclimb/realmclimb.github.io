@@ -101,7 +101,7 @@ test('石基三級沿用 WL1 標準材質，保留獨立色圖、頂點色與原
  const THREE={TextureLoader:class{async loadAsync(){return tex}}}
  const renderer={capabilities:{getMaxAnisotropy:()=>8}}
  const code=html.slice(html.indexOf('async function dryModels('),html.indexOf(' await Promise.all(Object.entries(dryRuns)'))
- const mat=await Function('THREE','renderer',code+'return mat};return dryModels')(THREE,renderer)(null,wall)
+ const mat=await Function('THREE','renderer','entryWest','asset',code+'return mat};return dryModels')(THREE,renderer,()=>false,async()=>new Response('x'))(null,wall)
  assert.match(html,/dryModels\(dry,lv\[2\]\.mat\)/)
  assert.ok(mat.isMeshStandardMaterial&&mat.vertexColors)
  assert.equal(surfaceKind(mat),surfaceKind(wall))

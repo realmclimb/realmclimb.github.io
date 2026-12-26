@@ -122,14 +122,14 @@ test('郵路前方小物超出鏡頭半徑也在首批，共用遠近級，非�
 })
 
 test('創角先等橋與近景。進場前仍須等郵局人物、沿路建物，缺預取時回到完整等待',async()=>{
-  const load=new Function('firstTrip','ENTRY_NEAR','MREG','buildings','previewBridge','mail','shown',
-    'return (async()=>{'+section(' const early=firstTrip',' await Promise.all([towerReady,bridgeReady]);')+
+  const load=new Function('firstTrip','ENTRY_NEAR','MREG','buildings','previewBridge','mail','shown','entryWest',
+    'return (async()=>{'+section(' const early=',' await Promise.all([towerReady,bridgeReady]);')+
     'shown();'+section(' let mailDone=!mail',' const prepared=')+
     'return {scenery,routeReady,done:()=>mailDone}})()')
-  for(const preloaded of [true,false]){
+  for(const preloaded of [true,false])for(const fresh of [true,false]){
     let bridge,finish,shown=false,later=0
     const near=new Promise(ok=>bridge=ok),all=new Promise(ok=>finish=ok)
-    const result=load(true,['A'],preloaded?{A:Promise.resolve()}: {},all,near,Promise.resolve(),()=>{shown=true})
+    const result=load(fresh,['A'],preloaded?{A:Promise.resolve()}: {},all,near,fresh?Promise.resolve():null,()=>{shown=true},()=>true)
     const tick=()=>new Promise(ok=>setImmediate(ok))
     await tick()
     assert.equal(shown,false)

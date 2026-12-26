@@ -9,6 +9,32 @@ export function deliveryURL(base, path, hash) {
   return url.href
 }
 
+// 在背景執行緒裡執行，不能用到外面的名字。
+function primer() {
+  onmessage = async ({ data: { name, list } }) => {
+    const store = await caches.open(name)
+    let i = 0
+    const run = async () => {
+      while (i < list.length) {
+        const [path, key, url, hash] = list[i++]
+        let size = 0
+        try {
+          if (!(await store.match(key))) {
+            const r = await fetch(url), bytes = r.ok && (await r.arrayBuffer())
+            const sum = bytes && Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes), 0, 8), (x) => x.toString(16).padStart(2, '0')).join('')
+            if (sum === hash) {
+              await store.put(key, new Response(bytes, { headers: { 'content-type': r.headers.get('content-type') || '' } }))
+              size = bytes.byteLength
+            }
+          }
+        } catch {}
+        postMessage([path, size])
+      }
+    }
+    for (let n = 0; n < 6; n++) run()
+  }
+}
+
 export async function modelCache(versions, progress, background) {
   const base = new URL('../../', import.meta.url)
   const name = 'rc-models:' + base.pathname
@@ -127,6 +153,39 @@ export async function modelCache(versions, progress, background) {
       )
     return new Response(await pending.get(path))
   }
+  // 計算地形時主執行緒會停好幾秒，下載讀不動、頻寬閒著。確定要用的檔交給背景執行緒先抓進同一個快取，
+  // 正式請求等它抓完再從快取讀。背景執行緒開不了、逾時或版本不符都退回原本的下載。
+  function prime(paths) {
+    if (!cache || quotaExceeded || typeof Worker === 'undefined') return
+    const list = [...new Set(paths)].filter((p) => versions[p] && !pending.has(p))
+    if (!list.length) return
+    const waits = new Map()
+    let worker, timer
+    const done = (path, size) => {
+      if (size) progress?.record(path, size)
+      waits.get(path)?.()
+      waits.delete(path)
+      if (!waits.size) { clearTimeout(timer); worker?.terminate() }
+    }
+    const giveUp = () => { for (const p of [...waits.keys()]) done(p) }
+    for (const path of list) {
+      progress?.reserve(path)
+      const job = new Promise((ok) => waits.set(path, ok)).then(() => read(path)).finally(() => pending.delete(path))
+      job.catch(() => {}) // 沒有人來拿時不算未處理的錯誤；要用的人會自己收到
+      pending.set(path, job)
+    }
+    try {
+      const code = URL.createObjectURL(new Blob(['(' + primer + ')()'], { type: 'text/javascript' }))
+      worker = new Worker(code)
+      URL.revokeObjectURL(code)
+      worker.onmessage = ({ data }) => done(...data)
+      worker.onerror = giveUp
+      timer = setTimeout(giveUp, 20000)
+      worker.postMessage({ name, list: list.map((p) => [p, key(p), delivery(p), versions[p]]) })
+    } catch {
+      giveUp()
+    }
+  }
   // 轉成短命 blob URL 給 r128 的 FileLoader 和 ImageBitmapLoader。
   // 帶 rc83 的圖由專用 handler 讀 KTX2，不預先下載對應的原圖。
   async function parse(loader, text, path) {
@@ -154,5 +213,5 @@ export async function modelCache(versions, progress, background) {
     const text = entries?.[versions[path]]
     return typeof text === 'string' ? text : null
   }
-  return { request, parse, entryText, get canPrime() { return !!cache && !quotaExceeded } }
+  return { request, parse, prime, entryText, get canPrime() { return !!cache && !quotaExceeded } }
 }
