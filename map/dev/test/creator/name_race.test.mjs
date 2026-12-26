@@ -33,3 +33,16 @@ test('按下進入後立刻改名，取消前一次查詢仍可再按進入', as
   assert.equal(p.count(), 1)
   assert.equal(p.el.sureN.textContent, '晴星')
 })
+
+test('拍確認照途中改名，不能拿舊名字的確認框送出新名字', async () => {
+  let release, started
+  const taking = new Promise(ok => { started = ok })
+  const p = panel(async () => ({ state: 'free' }), () => new Promise(ok => { release = ok; started() }))
+  const first = p.enter()
+  await taking
+  p.el.name.value = '晴星'
+  await p.check(true)
+  release('照片')
+  await first
+  assert.equal(p.count(), 0)
+})
