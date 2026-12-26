@@ -70,15 +70,15 @@ export function bindInk(T,scene,height,tier){
   scene.add(mesh)
   let n=0
   const zero=[0,0,0]
-  function quad(a,b,c,d,id,col,k,axis=zero,w=0,h=w,u=0,v=1){
+  function quad(a,b,c,d,id,col,k,axis=zero,w=0,h=w,u=0,v=1,tip=axis){
     if(k<=0||n+56>buf.length)return
-    function vertex(p,x,y,width){
+    function vertex(p,x,y,width,axis){
       buf[n++]=p[0];buf[n++]=p[1];buf[n++]=p[2]
       buf[n++]=axis[0];buf[n++]=axis[1];buf[n++]=axis[2]
       buf[n++]=x;buf[n++]=y;buf[n++]=id;buf[n++]=width
       buf[n++]=(col>>16)/255;buf[n++]=(col>>8&255)/255;buf[n++]=(col&255)/255;buf[n++]=k
     }
-    vertex(a,u,0,w);vertex(b,u,1,-w);vertex(c,v,0,h);vertex(d,v,1,-h)
+    vertex(a,u,0,w,axis);vertex(b,u,1,-w,axis);vertex(c,v,0,h,tip);vertex(d,v,1,-h,tip)
   }
   function streak(p,q,w,k,id=1,end=w,col=white){
     quad(p,p,q,q,id,col,k,[q[0]-p[0],q[1]-p[1],q[2]-p[2]],w,end)
@@ -87,18 +87,19 @@ export function bindInk(T,scene,height,tier){
     if(flat)quad(add(p,-r,0,-r),add(p,-r,0,r),add(p,r,0,-r),add(p,r,0,r),0,col,k)
     else streak(add(p,0,-r,0),add(p,0,r,0),r,k,0,r,col)
   }
-  function curve(at,w,k,id=1,col=white,ground=false,steps=18){
+  function curve(at,w,k,id=1,col=white,ground=false,steps=18,smooth=false){
     if(k<=0)return
-    let p=at(0),last=p,a,b
+    let p=at(0),last=p,a,b,prev
     for(let i=0;i<=steps;i++){
       const u=i/steps,q=i===steps?p:at((i+1)/steps)
       const dx=q[0]-last[0],dz=q[2]-last[2]
       const width=w*(id===1?Math.sin(Math.PI*u)**.48:1)
       const s=width/Math.max(.0001,Math.hypot(dx,dz))
       const c=ground?add(p,-s*dz,0,s*dx):p,d=ground?add(p,s*dz,0,-s*dx):p
-      if(i){
+      if(i||smooth){
         const axis=ground?zero:[q[0]-last[0],q[1]-last[1],q[2]-last[2]]
-        quad(a,b,c,d,id,col,k,axis,ground?0:w,ground?0:width,(i-1)/steps,u)
+        if(i)quad(a,b,c,d,id,col,k,smooth?prev:axis,ground?0:w,ground?0:width,(i-1)/steps,u,axis)
+        prev=axis
       }
       a=c;b=d;last=p;p=q
     }
@@ -147,14 +148,91 @@ export function bindInk(T,scene,height,tier){
       streak(p,polar(p,a,l,l*.72*Math.sin(j*5)),.067,k,4,0,blue)
     }
   }
+  // 骨點在場景座標，弓技批次使用地圖座標。只在命中時取一次骨骼參照。
+  function harness(e,m,base,dir,t){
+    const g=m?.g
+    const bones=e.bones??={}
+    function joint(name,fallback){
+      if(!g?.getObjectByName)return fallback
+      if(!(name in bones))bones[name]=g.getObjectByName(name)
+      const v=bones[name]?.matrixWorld.elements
+      return v?[v[12]+600,v[13],550-v[14]]:fallback
+    }
+    const yaw=g?Math.PI-g.rotation.y:dir+Math.PI
+    const at=(p,x,y,z)=>polar(polar(p,yaw,z,y),yaw-Math.PI/2,x)
+    const chest=joint('spine_03',at(base,0,.85,.45))
+    const spine=joint('spine2',at(base,0,.92,.14))
+    const back=mix(chest,spine,.47)
+    const pull=sat((t-.015)/.22),loose=(1-pull)**2
+    const release=sat((t-e.life)/.26),alpha=1-sat(release*3)
+    const knot=sat((t-.115)/.09)*alpha
+    const band=(path,w=.087)=>{
+      curve(path,w,alpha,3,0x814ade,false,26,true)
+      curve(path,w*.84,alpha,1,0xc5aaff,false,26,true)
+    }
+    const light=(path,k)=>{
+      curve(path,.066,k,3,0x0d5eac,false,24,true)
+      curve(path,.036,k,7,0x24faff,false,24,true)
+    }
+    function shed(p,j){
+      if(!release)return
+      for(let i=0;i<4;i++){
+        const a=(j*4+i)*2.4,r=release*(.36+.28*Math.sin(a*5))
+        const feather=u=>polar(p,a+.6*u,r+u*.24,release*(.65+.36*Math.cos(a))-release**2*.38+.15*u*u)
+        curve(feather,.058,1-release,1,0xb8bfff,false,8)
+        curve(feather,.012,1-release,7,blue,false,8)
+      }
+    }
+    // 從箭向兩側分流，走體外，沿兩肩交叉扣上背脊。
+    const pin=e.pin,side=.574+.22*loose
+    for(const sign of [-1,1]){
+      const end=at(back,side*sign,.012,0)
+      const forward=(pin[0]-base[0])*Math.sin(yaw)+(pin[2]-base[2])*Math.cos(yaw)
+      const elbow=at(base,sign*(.97+.35*loose),.30,forward>=0?1.52:-1.35)
+      band(u=>{
+        const v=u*pull
+        return mix(mix(pin,elbow,v),mix(elbow,end,v),v)
+      })
+      const wrap=u=>{
+        const a=(Math.PI/2)*u*sat((pull-.35)/.65)
+        return at(back,side*sign*Math.cos(a),.012+(.526+.15*loose)*Math.sin(a),.105*sign*Math.sin(2*a))
+      }
+      band(wrap,.099)
+      // 斜紮的雙環與發亮結心，位在肩外，不遮臉。
+      const rune=u=>{
+        const a=tau*u
+        return at(end,.035*sign,.15*Math.sin(2*a)+.09*Math.cos(a),.19*Math.cos(a))
+      }
+      shed(end,sign)
+      for(const front of [true,false]){
+        const key=(front?'front':'rear'),suffix=sign>0?'L':'R'
+        const foot=joint(key+'Foot'+suffix,at(base,.32*sign,.064,front ? .51:-.57))
+        const ankle=joint(key+'Horselink'+suffix,add(foot,0,.22,0))
+        const cuff=mix(foot,ankle,.54)
+        const edge=at(cuff,.16*sign,0,0)
+        const via=at(back,sign*(.73+.21*loose),-.36,front ? .21:-.69)
+        band(u=>{
+          const v=u*sat(pull*1.5)
+          return mix(mix(end,via,v),mix(via,edge,v),v)
+        },.061)
+        light(u=>polar(cuff,tau*u,.17+.08*loose,.034*Math.sin(tau*u+.8)),knot)
+        glow(edge,.21,knot*.46)
+        shed(cuff,sign*(front?2:3))
+      }
+      light(rune,knot)
+      glow(end,.33,knot*.53);spark(end,.22,knot)
+    }
+  }
   function impact(e){
-    const pos=e.extra.anchor?.()??e.p
-    if(!pos?.every(Number.isFinite)||e.extra.ended?.()||e.t>=e.life)return false
+    const m=e.extra.target
+    const pos=m?.g?[m.X,m.g.position.y,m.Y]:e.extra.anchor?.()??e.p
+    if(!pos?.every(Number.isFinite)||e.extra.ended?.()||e.t>=e.life+.26)return false
+    if(m && (m.g?.visible===false||m.cb?.hp<=0||m.g!==(e.model??=m.g)||(e.gen??=m.net?.gen)!==m.net?.gen))return false
     const t=e.t,dir=e.dir??0,k=sat((e.life-t)/.22)
     const base=[pos[0],height(pos[0],pos[2])+.064,pos[2]]
     const pin=e.pin??=polar(base,dir,-1.38)
     pin[1]=height(pin[0],pin[2])+.068
-    const burst=sat(1-t/.34),lock=sat((t-.09)/.21),hold=lock*k
+    const burst=sat(1-t/.34),lock=sat((t-.09)/.21)
     const snap=lock*sat((.56-t)/.25)
     if(snap>0)quad(pin,pin,pin,pin,8,0x13112e,.63*snap)
     const center=mix(base,pin,.43)
@@ -170,28 +248,15 @@ export function bindInk(T,scene,height,tier){
       curve(u=>polar(pin,u*tau,r),.054,burst,7,blue,true,56)
       glow(pin,1.65,.73*burst,0x472681,true)
     }
-    // 暗影由釘點濺開，回捲後收成固定在足踝和背脊的三束。
+    // 釘點的飛墨低貼地面，短暫襯托束帶。
     for(let j=0;j<(tier===4?11:8);j++){
       const a=j*2.4+dir,h=.42+.37*Math.sin(j*7)
       const f=sat(t/.12)*(1-sat((t-.16)/.39))
       const arm=u=>polar(pin,a+u*.87,tau*.31*u*(.81+.18*Math.sin(j*13)),
-        f*(h*u*u+.29*Math.sin(u*Math.PI))+.04)
-      curve(arm,.25,f)
+        f*(h*.42*u*u+.29*Math.sin(u*Math.PI))+.04)
+      curve(arm,.21,.34*f)
     }
-    for(let j=0;j<3;j++){
-      const a=dir+j*2.1+t*2
-      curve(u=>polar(center,a+u*1.91,2.02-.52*u,2.85*(1-u)**2+.11),.28,snap)
-    }
-    for(let i=-1;i<=1;i++){
-      const ankle=polar(base,dir,i===0?-.04:.27,i===0 ? .79:.211)
-      const target=polar(ankle,dir+Math.PI/2,i===0 ? .43:.37*i)
-      const rope=u=>add(mix(pin,target,u),0,.12*u*(1-u),0)
-      curve(u=>rope(u*lock),.066,hold,3,0x8476d2,false,9)
-      const cuff=u=>polar(target,u*tau,i===0 ? .205:.16,.055*Math.sin(u*tau+.61))
-      curve(cuff,.059,hold,3,blue,false,20)
-      curve(cuff,.022,hold,7,blue,false,20)
-      spark(target,.34,hold*(.56+.36*snap))
-    }
+    harness(e,m,base,dir,t)
     for(let i=0;i<(tier===4?18:12);i++){
       const a=i*2.4+t*.59,b=(t*.63+i*.618)%1
       const bit=u=>polar(center,a+u*.21,1.44+.57*b+.22*Math.sin(i),.12+b*(.68+.71*snap)+.21*u*u)

@@ -954,7 +954,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         }
       }
       row.done = true
-      fx.hit(serial,row.p,{elite:row.elite})
+      fx.hit(serial,row.p,row.extra)
     }
   }
   let elapsed = 0,
@@ -1010,7 +1010,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
       const used = pending.filter(row => row.i === i).length
       if (used > pierce) return
       last = index
-      pending.push({i,p:p.slice(),stop:used===pierce,elite:extra?.elite===true})
+      pending.push({i,p:p.slice(),stop:used===pierce,extra:{elite:extra?.elite===true,...(c.S.root?{target:extra?.target}:{})}})
       reconcile()
     },
     interrupt() {
