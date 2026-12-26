@@ -4988,6 +4988,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    if(r.failed)return toast('存檔失敗，請稍後再試（天賦球沒有扣）');if(!r.ok)return;rca('talent');toast(r.tier>1?'「'+(R.NEW[id]||SK[id]).name+'」升到第 '+r.tier+' 階':'學會「'+(R.NEW[id]||SK[id]).name+'」'+(SK[id]?'：'+put(id):''));hbRender()},
   state(){const L=swap(),on=L?.on||0;return{g:grow(),stats:growStats(),d:D,gear:GEAR,hand:L?L.kind():'sw',old,slot,live,on:EN.on?ENCH[EN.on].id:'',extra:extra(),readOnly:skillReadOnly()||!GROW.core,
    cooldown,bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});
+ // 進場後閒下來才載技能圖集，不跟進場搶下載
+ {const w=setInterval(()=>{if(!entered)return;clearInterval(w);setTimeout(()=>W.warmArt(skw),2500)},1000)}
  {const base=skwToggle;skwToggle=function(open){const shut=skw.hidden;base(open);if(shut&&!skw.hidden)SW.open()}}
  skwRender=function(){if(!skw.hidden)SW.render()};
  {const base=growApply;growApply=function(){base();sync();tuneGrow()}}
@@ -4999,7 +5001,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
-  const urls={gs:'c/cast_gs.json?v=bdad8d27d4',tw:'c/cast_tw.json?v=23c5a5c3a7',bo:'c/cast_bo.json?v=8c918eda8d',st:'c/cast_st.json?v=4254c0aad7'}
+  const urls={gs:'c/cast_gs.json?v=bdad8d27d4',tw:'c/cast_tw.json?v=23c5a5c3a7',bo:'c/cast_bo.json?v=8c918eda8d',st:'c/cast_st.json?v=0a5d4e78b5'}
   window.__rcPackMode=true
   // 背包要到進場尾聲才就緒。先照本機記的兩把武器把動作包與特效程式抓好，揭幕不必再等；記錄不符只是白抓一包。
   const ahead={},pack=u=>ahead[u]?.catch(()=>loadJSON(u))||loadJSON(u);
@@ -5061,7 +5063,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{contactSound:(res,crit)=>{
+    // 弓招＝物理攻擊 × 遠程加成（skill_rules 的 attackMul）；skillHit 對 blade 只乘遠程加成，物理那份在這裡補上，和技能說明一致
+    try{skillHit(m,S.kind==='ranged'?dmg*(D.dmgMul||1):dmg,{contactSound:(res,crit)=>{
      if(!ST.audio)return false;
      if(ST.audio("contact",h))return true;
      const play=()=>ST.audio("impact",h,[res,crit,!!S.brk]);

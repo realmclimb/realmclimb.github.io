@@ -1,7 +1,7 @@
 // 舊的單手劍片段，左手肘的方位和人相反：前臂折回上臂、往身後翻上去。
 // 左手空著，載入時整條重排一次：上臂揮的方向不變，手肘改往自然那側彎，彎度、扭轉和手腕各有上限。
-// 只動三段片段的左臂；右手、軀幹、腳與時間都不碰。
-const CLIPS = new Set(['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Stab'])
+// 只動這幾段片段的左臂；右手、軀幹、腳與時間都不碰。
+const CLIPS = new Set(['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Stab', '1H_Melee_Attack_Chop'])
 const DEG = Math.PI / 180
 const HINGE = 32 * DEG, // 兩套身體手肘平常彎的方位
   SWAY = 45 * DEG,

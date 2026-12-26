@@ -338,6 +338,7 @@ export function living(T, root, seed) {
       ).y
       const adjust = clamp(total, -55 * rad, 55 * rad) - total
       if (adjust) neck.quaternion.premultiply(q.setFromAxisAngle(up, adjust))
+      chest.userData.reseat?.() // 背上的雙刀跟骨盆走，不跟胸口歪
     },
   }
   return api

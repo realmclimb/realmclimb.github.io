@@ -3,6 +3,8 @@
 const DEG = Math.PI / 180
 const GRIP = [-0.046, 0.084, -0.017] // 掌心，握柄穿過的地方
 const FREE = [70, 40, 70, 34, 26].map((a) => a * DEG)
+// 軀幹的橫切面（胸口座標，公尺）：半寬、半深；量自兩套身體的外皮，領口以上收窄。手肘與前臂的取樣點 [離肘的比例, 粗細]
+export const TRUNK = { x: 0.125, z: 0.115, low: -0.36, top: 0.03 }, LIMB = [[-0.3, 0.05], [0, 0.045], [0.35, 0.042], [0.7, 0.036]]
 const over = (x, a, w) => (x > a ? ((x - a) / w) ** 2 : 0)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -11,7 +13,7 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), Y = V().set(0, 1, 0)
   const S = V(), E0 = V(), G = V(), grip = V(), cq = Q(), ci = Q(), hq = Q(), n = V(), n0 = V(), side = V(), side0 = V(), a = V(), b = V(), c = V(), E = V(), H = V(), q = Q(), t = Q(), sw = Q(), h0 = Q(), hs = Q()
   const raw = [Q(), Q(), Q()], put = [Q(), Q(), Q()], out = [Q(), Q(), Q()], last = [Q(), Q(), Q()], bones = [arm, fore, hand]
-  const world = new T.Matrix4(), inv = new T.Matrix4(), base = { p: V(), q: Q(), s: V() }, mine = { p: V(), q: Q() }
+  const world = new T.Matrix4(), inv = new T.Matrix4(), trunk = new T.Matrix4(), sunk0 = [0, 0, 0, 0], at = V(), base = { p: V(), q: Q(), s: V() }, mine = { p: V(), q: Q() }
   let x = [0, 0, 0, 0, 0], total = 0, known = false, busy = false, shownBy = null, L1 = 0, L2 = 0, az0 = 0, fr0 = 0, sum0 = 0
   const rollOf = (g) => 2 * Math.atan2(g.y, g.w)
   const cut = (g, s) => { s.setFromUnitVectors(Y, a.copy(Y).applyQuaternion(g)); return wrap(rollOf(t.copy(s).invert().multiply(g))) }
@@ -24,9 +26,20 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
     L1 = S.distanceTo(E0); L2 = E0.distanceTo(H)
     fr0 = cut(raw[1], sw); az0 = Math.atan2(a.x, a.z)
     const all = fr0 + cut(raw[2], hs)
-    total = known ? total + wrap(all - total) : wrap(all) // 接著上一格算，過了半圈也不跳號
+    total = known && busy ? total + wrap(all - total) : wrap(all) // 接著上一格算，過了半圈也不跳號
+    if (Math.abs(total) > 240 * DEG) total = wrap(total) // 繞太遠就認最近的那一圈，不然會一直覺得擰過頭、越轉越遠
     sum0 = all
+    trunk.copy(collar.parent.matrixWorld).invert(); LIMB.forEach((_, i) => { sunk0[i] = sunk(i, E0, H) })
     n0.subVectors(H, S).normalize(); side0.subVectors(E0, S); side0.addScaledVector(n0, -side0.dot(n0)).normalize()
+  }
+  // 手肘、前臂埋進軀幹多深（1＝在正中心）
+  function sunk(i, elbow, wrist) {
+    const [f, r] = LIMB[i]
+    if (f < 0) at.lerpVectors(elbow, S, -f); else at.lerpVectors(elbow, wrist, f)
+    at.applyMatrix4(trunk)
+    if (at.y < TRUNK.low || at.y > TRUNK.top) return 0
+    const w = at.y > -0.06 ? 1 - 4 * (at.y + 0.06) : 1
+    return Math.max(0, 1 - Math.hypot(at.x / (TRUNK.x * w + r), at.z / (TRUNK.z + r)))
   }
   function solve(v) {
     // 手：先繞柄轉，再在掌面裡斜
@@ -51,23 +64,40 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
     const tw = total + wrap(part + hr - sum0)
     return { dev: Math.abs(dev) / DEG, flex: Math.abs(flex) / DEG, tw: Math.abs(tw) / DEG, hr: Math.abs(hr) / DEG, part: Math.abs(part) / DEG }
   }
+  const limits = (r, v) => over(r.dev, 34, 8) + over(r.flex, 30, 8) + over(r.tw, 70, 9) + over(Math.abs(v[1]) / DEG, 48, 8) + over(r.hr, 62, 16) + over(r.part, 80, 16)
+  let loose = false // 只看角度合不合理，不管離上一格多遠
   function cost(v, step) {
     const r = solve(v)
-    let k = over(r.dev, 34, 8) + over(r.flex, 30, 8) + over(r.tw, 70, 9) + over(Math.abs(v[1]) / DEG, 48, 8) + over(r.hr, 62, 16) + over(r.part, 80, 16)
+    let k = limits(r, v)
+    if (busy && !loose && k > 60) k = 60 + 0.05 * (k - 60) // 超很多時也不准一格硬拗回來，照單格上限慢慢收
+    if (busy && !loose) k += 25 * (over(r.dev, 40, 3) + over(r.flex, 40, 3)) // 手腕看得出折斷的角度，寧可多用一點單格轉角
+    if (busy) for (let i = 0; i < 4; i++) { const d = sunk(i, E, H) - Math.min(sunk0[i], 0.12); if (d > 0) k += 30 * (d / 0.05) ** 2 } // 不比原動作更埋進身體；原動作就埋太深的也往外推
+    if (loose) { for (let j = 0; j < 5; j++) k += (v[j] / FREE[j]) ** 2; return k }
     if (k === 0 && !busy) return 0
     for (let j = 0; j < 5; j++) k += (v[j] / FREE[j]) ** 2 + 0.5 * ((v[j] - x[j]) / (22 * DEG * step)) ** 2
-    if (busy) for (let j = 0; j < 3; j++) k += over(out[j].angleTo(last[j]) / DEG, 27 * step, 4)
+    if (busy) for (let j = 0; j < 3; j++) { const d = out[j].angleTo(last[j]) / DEG; k += 5 * over(d, 27 * step, 4) + 40 * over(d, 32 * step, 1.5) }
     return k
   }
   const TRY = [0.35, 0.2, 0.35, 0.18, 0.16]
-  function descend(step) {
-    let v = x.slice(), k = cost(v, step)
+  const NUDGE = [[0.5, 0, 0], [-0.5, 0, 0], [0, 0.4, 0], [0, -0.4, 0], [0, 0, 0.5], [0, 0, -0.5], [0.4, -0.3, 0.3], [-0.4, 0.3, -0.3]]
+  function descend(step, from = x) {
+    let v = from.slice(), k = cost(v, step)
     for (let h = 1; h > 0.03; h /= 2) for (let g = 0; g < 5; g++) {
       let hit = false
       for (let j = 0; j < (tight ? 3 : 5); j++) for (const u of [1, -1]) { const z = v.slice(); z[j] += u * h * TRY[j]; const e = cost(z, step); if (e < k - 1e-6) { k = e; v = z; hit = true; break } }
       if (!hit) break
     }
     return v
+  }
+  // 手肘位置與兩段骨頭的擰轉都盡量和上一格一樣的那組值：原動作的手肘忽然翻面時，從這裡找才不會跟著翻
+  function alike() {
+    solve([0, 0, 0, x[3], x[4]])
+    const z = [0, 0, 0], roll = (j) => wrap(rollOf(t.copy(out[j]).invert().multiply(last[j])))
+    b.copy(Y).applyQuaternion(last[0]).applyQuaternion(cq); b.addScaledVector(n, -b.dot(n)).normalize()
+    z[0] = Math.atan2(c.crossVectors(side, b).dot(n), side.dot(b))
+    solve([z[0], 0, 0, x[3], x[4]]); z[1] = -roll(0)
+    solve([z[0], z[1], 0, x[3], x[4]]); z[2] = roll(1)
+    return z
   }
   // 每格動畫更新之前先還原：姿勢停住時動畫系統不會重寫骨頭，前面的接招與命中停頓也要看到原本的手臂
   function restore() {
@@ -88,11 +118,27 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
   // 找出這一格的手臂並寫到骨頭上。moved：手要去的地方已經改過，就算沒超過範圍也要重解
   function settle(dt, moved) {
     const step = T.MathUtils.clamp(dt * 60, 0.05, 3)
+    const quick = known && !busy && raw.some((r, j) => r.angleTo(last[j]) > 33 * DEG * step) // 角度都合理，但一格轉太快（手肘忽然翻面）
     known = true
-    if (!moved && x.every((v) => v === 0) && cost(x, step) === 0) { busy = false; raw.forEach((r, j) => last[j].copy(r)); return false }
-    if (!busy) raw.forEach((r, j) => last[j].copy(r))
+    if (!moved && !quick && x.every((v) => v === 0) && cost(x, step) === 0) { busy = false; raw.forEach((r, j) => last[j].copy(r)); return false }
+    if (!busy && !quick) raw.forEach((r, j) => last[j].copy(r))
     busy = true
-    x = descend(step); if (x.every((v) => Math.abs(v) < 0.4 * DEG)) x.fill(0)
+    let y = descend(step), k = cost(y, step)
+    // 單格仍轉太快（剛換動作的那幾格）：多從幾個起點找，把轉動分給三個關節
+    const fast = () => out.some((q, j) => q.angleTo(last[j]) > 33 * DEG * step)
+    if (fast()) for (const [a, b, c] of [null, ...NUDGE].map((z) => z || alike().map((v, j) => v - x[j]))) { const z = x.slice(); z[0] += a; z[1] += b; z[2] += c; const w = descend(step, z), e = cost(w, step); if (e < k) { k = e; y = w } }
+    x = y
+    // 走進死角（附近每個方向都更差，但角度明顯不合理）：從原姿勢重新找，照單格上限走過去
+    if (limits(solve(x), x) > 3) {
+      loose = true; y = descend(step, [0, 0, 0, 0, 0]); loose = false
+      if (limits(solve(y), y) < 0.6 * limits(solve(x), x)) {
+        const from = x, mix = (f) => from.map((v, j) => v + wrap(y[j] - v) * f), fits = (f, most = 29) => { solve(mix(f)); return out.every((q, j) => q.angleTo(last[j]) <= most * DEG * step) }
+        let lo = 0, hi = 1
+        if (fits(1)) lo = 1; else for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m }
+        x = mix(lo > 0.06 || !fits(0.06, 33) ? lo : 0.06)
+      }
+    }
+    x[0] = wrap(x[0]); if (x.every((v) => Math.abs(v) < 0.4 * DEG)) x.fill(0)
     solve(x)
     bones.forEach((o, j) => { put[j].copy(o.quaternion.copy(out[j].normalize())); last[j].copy(out[j]) })
     arm.updateWorldMatrix(false, true)

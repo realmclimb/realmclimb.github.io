@@ -303,6 +303,7 @@ function attach(T, owner, root, sex, kind, clip, grips) {
   const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head) : null
   function dispose() {
     clearance?.rest()
+    rack?.dispose?.()
     for (const material of shine) material.dispose()
     restore()
     for (const o of parts) o.parent?.remove(o)
