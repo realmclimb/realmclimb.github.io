@@ -37,7 +37,7 @@ const grade = `
   vec3 viewPos=vec3((coord*2.-1.)*lens*z,-z);
   vec3 wp=nightView*viewPos+eyeWorld;
   vec3 ray=normalize(viewPos),wr=nightView*ray;
-  float farK=smoothstep(12.,62.,z);
+  float farK=smoothstep(320.,1250.,z);
   // 只降低主角附近的染色，補光在實際人物材質上完成。
   float protect=1.-smoothstep(.68,1.13,length(viewPos-avatarEye));
   vec3 result=scene;
@@ -52,7 +52,7 @@ const grade = `
    vec3 skyBlue=vec3(.116,.257,.436);
    result=mix(scene+skyBlue*(.09+.45*exp(-6.*abs(wr.y))),base,geometry)+bloom*.57;
    #ifdef PLAZA_FULL
-    result=mix(result,skyBlue,(farK*.48+.12*smoothstep(14.,32.,z))*geometry*(1.-flame));
+    result*=mix(vec3(1.),vec3(.89,.96,1.05),farK*(1.-flame));
     result+=vec3(.016,.028,.042)*geometry*(1.-flame)*shelter+bloom*.5;
     for(int j=0;j<6;j++){
      vec3 l=wicks[j];
@@ -119,9 +119,9 @@ const grade = `
     sunlit=mix(sunlit*mix(vec3(.77,.91,1.17),vec3(1.065,1.02,.92),warm),sunlit,climate.x);
     sunlit*=mix(vec3(1.),vec3(.72,.79,.92),foliage*(1.-gap)*.63*(1.-climate.x));
     sunlit+=foliage*gap*vec3(.145,.098,.042)*(.52+.48*soft);
-    sunlit+=green*vec3(.045,.042,.008)*warm*(1.-farK);
+    sunlit+=green*vec3(.045,.042,.008)*warm*(1.-smoothstep(12.,62.,z));
     sunlit+=cloth*vec3(.053,.022,.012)*warm;
-    sunlit=mix(sunlit,vec3(.27,.57,.74),.175*farK);
+    sunlit*=mix(vec3(1.),vec3(.91,.98,1.045),farK);
     sunlit=mix(vec3(dot(sunlit,vec3(.26,.62,.12))),sunlit,1.075);
    #endif
    // 淺石面保留材質本色。亮草只收高光，林蔭仍有透光落差。
@@ -135,24 +135,37 @@ const grade = `
    result=mix(daylight,result,dark);
   }
   // 時間沿用演出中的日照權重。地平線偏桃金，高處靛藍，陰面保冷色。
-  float cloud=climate.x, wet=climate.y, mist=climate.z, snow=climate.w;
-  float evening=hours.x, morning=hours.y, solar=hours.z;
+  float cloud=climate.x,wet=climate.y,mist=climate.z;
+  float evening=hours.x,morning=hours.y,solar=hours.z;
   vec3 normal=normalize(cross(dFdx(viewPos),dFdy(viewPos))+vec3(0.,0.,1e-7));
-  float horizontal=smoothstep(.68,.96,abs((nightView*normal).y))*geometry;
-  float horizon=exp(-6.5*abs(wr.y-.055));
-  float front=pow(max(.0,dot(wr,sunWay)),4.);
-  vec3 skyWarm=vec3(1.,.55,.28)*evening+vec3(.94,.64,.71)*morning;
+  vec3 worldN=nightView*normal;
+  float horizontal=smoothstep(.68,.96,abs(worldN.y))*geometry;
   float twi=evening+morning;
+  float front=max(0.,dot(wr,sunWay));
   float openSky=1.-smoothstep(110.,280.,z);
-  float distanceTint=smoothstep(8.,95.,z);
-  vec3 cold=vec3(.28,.37,.64);
-  result=mix(result,cold,twi*distanceTint*(.19+.14*(1.-horizon)));
-  result+=skyWarm*horizon*(.14+.36*front)*distanceTint;
-  result+=skyWarm*front*.12*smoothstep(.07,.54,y)*openSky;
+  // 天空用清空的深度辨認。保留原雲紋和太陽，不讓地平線的餘光越過樹冠。
+  if(texture2D(depth,coord).r>=1. && climate.w>.001){
+   float h=max(.0,wr.y);
+   float band=smoothstep(.055,.355,h);
+   float light=smoothstep(-.32,-.06,sunWay.y);
+   float dawn=1.-smoothstep(-.02,.02,solar);
+   vec3 horizon=mix(vec3(.38,.205,.335),vec3(1.,.55,.33),light);
+   vec3 high=mix(vec3(.056,.083,.235),vec3(.27,.30,.67),light);
+   vec3 rose=mix(vec3(.14,.15,.35),vec3(.91,.445,.51),light);
+   vec3 air=mix(mix(horizon,rose,smoothstep(.06,.182,h)),high,smoothstep(.13,.35,h));
+   air+=vec3(.045,.085,.14)*dawn*band*light;
+   air+=vec3(.11,.082,.015)*pow(front,6.)*light;
+   float edge=clamp(length(vec2(dFdx(y),dFdy(y)))*9.,0.,1.);
+   air+=vec3(.3,.19,.085)*edge*light+max(scene-.84,0.)*.55;
+   result=mix(result,air,climate.w*.9);
+  }
+  // 暖光只落在朝陽立面，地面沿用原本的石色。
+  float wall=twi*geometry*(1.-horizontal)*(1.-protect);
+  float exposed=smoothstep(-.08,.74,dot(worldN,sunWay))*smoothstep(.1,.55,y);
+  result*=1.+mix(vec3(-.075,.006,.09),vec3(.15,.042,-.045),exposed)*wall;
   result*=1.+vec3(.034,.008,-.027)*solar*openSky;
   result=mix(result,result*vec3(.93,1.,1.06),cloud*.5);
-  result=mix(result,vec3(.5,.615,.695)*mix(1.,.29,dark),mist*distanceTint*.48);
-  result=mix(result,vec3(.74,.82,.90)*mix(1.,.32,dark),snow*(.17+.22*horizontal));
+  result=mix(result,vec3(.5,.615,.695)*mix(1.,.29,dark),smoothstep(.45,.78,mist)*smoothstep(8.,95.,z)*.42);
   // 濕石板按像素法線與觀察角度混入上方景物的短倒影。
   if(wet>.001 && horizontal>.01 && wr.y<-.02){
    float pool=gardenNoise(wp.xz*.83);
@@ -174,7 +187,12 @@ const grade = `
     if(j>=pulseCount)break;
     vec3 to=pulses[j].xyz-wp;
     float w=max(0.,1.-dot(to,to)/13.);
-    spill+=pulseColors[j]*w*w*pulses[j].w;
+    // 腳邊用漫反射，身上只調制已有顏色。光源偏到刀與目標的接觸側。
+    float ground=1.-smoothstep(.08,.42,wp.y-pulseFloor[j]);
+    float facing=max(0.,dot(worldN,to)*inversesqrt(max(.008,dot(to,to))));
+    vec3 flux=pulseColors[j]*w*w*pulses[j].w*facing;
+    spill+=flux*ground;
+    result*=1.+flux*(1.-ground)*.38*(1.-smoothstep(.24,.68,y));
    }
   #endif
   // 保護高飽和提示圈，按剩餘亮度限制疊光。
@@ -235,11 +253,10 @@ export function previewNight(T,d,source={}){
  Object.assign(u,{
   climate:{value:new T.Vector4()},hours:{value:new T.Vector3()},sunWay:{value:new T.Vector3()},
   beacons:vecs(4,()=>new T.Vector4()),beaconCount:{value:0},
-  pulses:vecs(3,()=>new T.Vector4()),pulseColors:vecs(3,()=>new T.Vector3()),pulseCount:{value:0}
+  pulseFloor:{value:new Float32Array(3)},pulses:vecs(3,()=>new T.Vector4()),pulseColors:vecs(3,()=>new T.Vector3()),pulseCount:{value:0}
  })
  const smooth=T.MathUtils.smoothstep
  const hemi=d.scene.children.find(o=>o.isHemisphereLight)
- const snowPreview=new URLSearchParams(location.search).get('wx')==='snow'
  const sites=source.PH?[...source.PH.sig,...source.PH.lamp,...source.PH.ped]:[]
  // 以實際提交的實例為準，不能只依模型的登記位置點燈。
  const batches=[]
@@ -267,12 +284,14 @@ export function previewNight(T,d,source={}){
  const nearby=[]
  function weather(){
   const w=window.RC_WEATHER||{},day=source.clock,L=day?.L
-  const snow=snowPreview?1:w.snow??0
-  const cloud=Math.max(smooth(w.cloud||0,.24,.68),snow,smooth(w.fog||0,.16,.62))
-  u.climate.value.set(cloud,Math.min(1,Math.max(w.wet||0,(w.rain||0)*2)),w.fog||0,snow)
+  const cloud=Math.max(smooth(w.cloud||0,.24,.68),smooth(w.fog||0,.16,.62))
+  u.climate.value.set(cloud,Math.min(1,Math.max(w.wet||0,(w.rain||0)*2)),w.fog||0,0)
   const twilight=(L?.warm||0)*(day?.weight||0)*(1.-.87*cloud)
   const dir=L?.sunDir
-  if(dir)u.sunWay.value.fromArray(dir).normalize()
+  if(dir){
+   u.sunWay.value.fromArray(dir).normalize()
+   u.climate.value.w=smooth(dir[1],-.59,-.36)*(1-smooth(dir[1],.056,.29))*(1-cloud)*(day.weight||0)
+  }
   u.hours.value.set(L?.dawn?0:twilight,L?.dawn?twilight:0,(dir?.[0]||0)*(1-cloud)*(1-(L?.night||0)))
   lightBatches()
   nearby.length=0
@@ -293,7 +312,7 @@ export function previewNight(T,d,source={}){
  }
  // 只採用既有施放與受擊表演。每幀最近的三處，命中優先，不產生額外光源或陰影圖。
  const starts=new WeakMap(),rank=new Float32Array(3)
- function pulse(p,k,id,hit){
+ function pulse(p,k,id,hit,dir){
   if(!p||!(k>.001))return
   const dist=p.distanceToSquared(camera.position)
   if(dist>625)return
@@ -303,10 +322,20 @@ export function previewNight(T,d,source={}){
   if(i===3)return
   const points=u.pulses.value,colors=u.pulseColors.value
   for(let j=2;j>i;j--){
+   u.pulseFloor.value[j]=u.pulseFloor.value[j-1]
    points[j].copy(points[j-1]);colors[j].copy(colors[j-1]);rank[j]=rank[j-1]
   }
   rank[i]=score
-  points[i].set(p.x,p.y+(hit ? .66 : 1.05),p.z,k)
+  u.pulseFloor.value[i]=p.y
+  points[i].set(p.x,p.y+(hit ? .78 : 1.05),p.z,k)
+  if(hit&&dir){
+   points[i].x+=dir.x*.92
+   points[i].z+=dir.z*.92
+  }else{
+   const a=dir??0
+   points[i].x+=Math.sin(a)*.75
+   points[i].z-=Math.cos(a)*.75
+  }
   if(/ice|frost|chain|thunder|missile/i.test(id))colors[i].set(.21,.72,1.)
   else if(/^tw/.test(id))colors[i].set(.85,.26,1.)
   else if(/^gs(Sever|Wave|Lunge)/.test(id))colors[i].set(.20,.96,.76)
@@ -318,17 +347,17 @@ export function previewNight(T,d,source={}){
   if(d.quality!=='extreme')return
   rank.fill(0)
   const c=d.CB.cast
-  if(c)pulse(d.hero?.position,.34*(1-smooth(c.t,0,.24)),c.id,false)
+  if(c)pulse(d.hero?.position,.34*(1-smooth(c.t,0,.24)),c.id,false,d.P.head)
   const now=performance.now()
   const others=window.RCMP?.remotes
   if(others)for(const r of others.values()){
    const cast=r.show20
    if(!cast||!r.root?.visible||!r.g?.visible)continue
    if(!starts.has(cast))starts.set(cast,now)
-   pulse(r.g.position,.27*(1-smooth(now-starts.get(cast),0,240)),cast.id,false)
+   pulse(r.g.position,.27*(1-smooth(now-starts.get(cast),0,240)),cast.id,false,r.head)
   }
   for(const m of d.MOBS)if(m.cb?.flash>0&&m.g?.visible&&!m.hide)
-   pulse(m.g.position,.52*smooth(m.cb.flash,0,.65),c?.id||'',true)
+   pulse(m.g.position,.52*smooth(m.cb.flash,0,.65),c?.id||'',true,m.cb.rimSide)
  }
  const near=[],muted=[],tmp=new T.Vector3()
  function update(obj){
@@ -436,12 +465,18 @@ export function previewNight(T,d,source={}){
     for(const v of u.wicks.value)v.set(0,0,1000)
     u.phase.value=performance.now()*.001
     const cover=u.climate.value.x
-    if(cover>0||d.sun.intensity<.85){
+    // 晨光和晴夜不額外套引擎的近距離晨霧。下雨、起霧時交還原天氣。
+    const fog=d.scene.fog,density=fog?.density
+    const clear=Math.max(u.hours.value.y,source.clock?.L.night||0,cover)
+      *(1-smooth(u.climate.value.z,.15,.45))*(1-smooth(u.climate.value.y,0,.2))
+    if(cover>0||d.sun.intensity<.85||clear>0){
+     if(density)fog.density*=1-.78*clear
      if(d.sun.intensity<.85)d.heroRoot?.traverseVisible(character)
      const sun=d.sun.intensity,sky=hemi?.intensity
      d.sun.intensity*=1-cover
      if(hemi)hemi.intensity+=sun*.57*cover
      try{return original.apply(this,arguments)}finally{
+      if(density)fog.density=density
       d.sun.intensity=sun
       if(hemi)hemi.intensity=sky
       for(const [mat,c] of colors)mat.color.copy(c)
@@ -486,7 +521,7 @@ export function previewNight(T,d,source={}){
     .replace('rgb=warm*(a*(1.-occ))*bounce;',bounce)
     .replace('rgb*strength','rgb*strength*(S.x>0.?1.76:2.12)')
     .replace('smoothstep(.08,.15,abs(h))','smoothstep(.14,.31,abs(h))')
-    :noise+'uniform vec4 climate,beacons[4],pulses[3];uniform vec3 sunWay,hours,pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
+    :noise+'uniform float pulseFloor[3];uniform vec4 climate,beacons[4],pulses[3];uniform vec3 sunWay,hours,pulseColors[3];uniform int beaconCount,pulseCount,hutCount;uniform float phase,waterY;uniform mat3 nightView;uniform vec3 eyeWorld,avatarEye,wicks[6];\n'+b.fragmentShader.replace('gl_FragColor=vec4(clamp(scene',grade+'gl_FragColor=vec4(clamp(scene')
    cache.set(key,out={base:b,sample})
   }
   const count=m.geometry.instanceCount
