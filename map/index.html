@@ -13844,6 +13844,9 @@ function hasSavedReward(prefix,field,id){
  }catch{return false}
 }
 let localWear=null,wearCode=0;
+// 自己和別的玩家共用同一份模型；有人穿上才下載，失敗的下次重新請求
+const wearOnce=(load,kept={})=>key=>kept[key]??=load(key).catch(e=>{delete kept[key];throw e});
+window.__wearModels={loadHat:wearOnce(()=>loadGLB('m/ferry_hat.json')),loadLamp:wearOnce(()=>loadGLB('m/tide_lamp.json')),loadBag:wearOnce(()=>loadGLB('m/mail_bag.json')),loadStrap:wearOnce(sex=>loadJSON(sex==='f'?'m/mail_strap_f.json':'m/mail_strap_m.json')),grade:()=>['low','mid','high','ultra','extreme'].indexOf(QN)};
 let limitedWear=null,limitedTitle=null;
 function rewardCharacter(){
  return window.RCMP?.writable===false?null:localStorage.getItem('rc_cid')
@@ -13855,7 +13858,7 @@ function syncWear(){
 }
 async function invInit(){let cid=localStorage.getItem('rc_cid');if(!cid){cid=Math.random().toString(36).slice(2,10);try{localStorage.setItem('rc_cid',cid)}catch(e){}}try{   /* 依角色 id 分開存（同任務進度），重新創角＝新背包 */
  const[{createInventory},{mountLoot},{mountShopUI},WPM,{createWear},{appearance,bonuses,pieces},WSM]=await Promise.all([import('./dev/game/inventory.mjs'),import('./dev/game/loot.mjs'),import('./dev/game/shop_ui.mjs'),import('./dev/game/waypoints.mjs'),import('./dev/game/cosmetic_wear.mjs'),import('./dev/game/cosmetics.mjs'),import('./dev/game/weapon_swap.mjs')]);
- localWear=createWear(THREE);
+ localWear=createWear(THREE,location.search,{...window.__wearModels,changed:syncWear,acting:()=>!!(CB.atk||CB.cast||CB.charge)});
  WPT=WPM.createWaypoints({store:progressStore,cid:()=>{try{return localStorage.getItem('rc_cid')||''}catch(e){return''}},onUnlock:w=>toast('已記下：'+w.name)});TPM=WPM;
  const {rewardReceiver}=await import('./dev/game/hidden_grants.mjs');
  const permit=Symbol();
