@@ -438,13 +438,13 @@ export function createWard(T,scene,opt){
         pivot.position.y=Math.max(pivot.position.y,lift>0?lift+.01:-.04,.98*(1-fit)-.04)
       }
       // 近身時把盾下緣收近、上緣向外傾。先沿用整片盾的牆面掃掠，縮小時照舊。
-      brace=Math.max(0,Math.min(1,brace+(contact.near?1:-1)*dt*9))
+      brace=now<.05?1:Math.max(0,Math.min(1,brace+(contact.near?1:-1)*dt*9))
       const k=(fit??1)===1?brace:0
-      pivot.rotation.x=k*.24
-      pivot.scale.z=pivot.scale.x*(1-.85*k)
+      pivot.rotation.x=k*.12
+      pivot.scale.z=pivot.scale.x*(1-.92*k)
       if(k>0){
-        const lip=q=>forward(q)+.105-.62*.15-(q.y-s.p.y-pivot.position.y)*Math.tan(.24)
-        const z=Math.max(.46,lip(s.tip),s.root?lip(s.root):0)
+        const lip=q=>forward(q)+.105-.62*.08-(q.y-s.p.y-pivot.position.y)*Math.tan(.12)
+        const z=Math.max(.35,lip(s.tip),s.root?lip(s.root):0)
         pivot.position.z+=(z-pivot.position.z)*k
       }
     }else if(broken){
@@ -467,7 +467,8 @@ export function createWard(T,scene,opt){
         }
       }
     }else if(fade>0)sample(wall,close?kit.close:kit.open,close?close*.1:now)
-    contact.set(!broken&&fade>0&&pivot.visible,last?1:sat(now/.14)*(1-close))
+    const travel=fit===1&&brace===1?Math.max(0,1.55-pivot.position.z-.45):0
+    contact.set(!broken&&fade>0&&pivot.visible,c.time.at-now,travel,rings)
     u.phase.value=now*1.17;u.hit.value=Math.min(4,last);u.broken.value=+broken
     u.opacity.value=fade;u.day.value=1-sat(opt.night?.()??0)
     layer(floor,now,fade*(t<0?1:1-.76*sat(t/.46)),t/.38)

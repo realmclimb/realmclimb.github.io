@@ -2,14 +2,14 @@
 export function wardContact(T,scene,panels,pivot,group){
   const front=new Float32Array(81),v=new T.Vector3(),mat=new T.Matrix4(),bones=[]
   const tracked=new Set(),offsets=new Map(),local=new T.Matrix4()
-  let active=false,weight=0,near=false,settle=0
-  const parts=new WeakMap(),dir=new T.Vector3(),inverse=new T.Matrix4()
+  let active=false,near=false,settle=0,remaining=Infinity,travel=0,rings=[]
+  const points=new WeakMap(),parts=new WeakMap(),dir=new T.Vector3(),inverse=new T.Matrix4()
   // 每個骨架只找一次受力關節。根節點、髖、著地腳不參與格擋退讓。
   function anchors(sk){
     if(parts.has(sk))return parts.get(sk)
     const map=sk.bones.map(b=>{
       for(let o=b;o?.isBone;o=o.parent){
-        if(/^(neck1|tail[12]|frontLwr[LR]|frontLegR_03)$/.test(o.name))return o
+        if(/^(neck1|tail1)$/.test(o.name))return o
       }
       return null
     })
@@ -37,7 +37,9 @@ export function wardContact(T,scene,panels,pivot,group){
     }
   }
   // r128 的 boneTransform 直接讀整數權重。依 GPU 的 normalized 規則還原，再投影到盾的座標。
-  function contact(m,sin,cos){
+  function contact(m,sin,cos,saved){
+    let needed=0,limit=.035,rigid=-Infinity
+    const joints=new Set(),buffers=[]
     const g=m.g,slope=Math.tan(pivot.rotation.x)
     const o=group.position
     local.makeRotationY(-group.rotation.y)
@@ -48,45 +50,85 @@ export function wardContact(T,scene,panels,pivot,group){
       if(!mesh.isSkinnedMesh)return
       const {position:a,skinIndex:id,skinWeight:w}=mesh.geometry.attributes
       const sk=mesh.skeleton,anchor=anchors(sk)
+      let buf=points.get(mesh)
+      if(!buf||buf.length!==5*a.count)points.set(mesh,buf=new Float64Array(5*a.count))
+      buffers.push(buf)
       const unit=w.normalized?1/(2**(8*w.array.BYTES_PER_ELEMENT)-1):1
       for(let i=0;i<sk.bones.length;i++){
         const b=bones[i]??=new T.Matrix4()
         b.multiplyMatrices(local,sk.bones[i].matrixWorld).multiply(sk.boneInverses[i]).multiply(mesh.bindMatrix)
       }
       for(let i=0;i<a.count;i++){
-        const joint=anchor[id.array[4*i]]
-        if(!joint)continue
         const x=a.getX(i),y=a.getY(i),z=a.getZ(i)
-        let side=0,d=0,h=0
+        let side=0,d=0,h=0,influence=0
         for(let k=0;k<4;k++){
           const j=4*i+k,q=w.array[j]*unit
           if(!q)continue
+          const joint=anchor[id.array[j]]
+          if(joint){influence+=q;joints.add(joint)}
           const e=bones[id.array[j]].elements
           side+=q*(x*e[0]+y*e[4]+z*e[8]+e[12])
           h+=q*(x*e[1]+y*e[5]+z*e[9]+e[13])
           d+=q*(x*e[2]+y*e[6]+z*e[10]+e[14])
         }
-        if(h<0||h>2.35||Math.abs(side)>1.55)continue
-        const need=front[40+Math.round(side*25)]+slope*h+.025-d
-        if(!(need>0))continue
-        const limb=joint.name.startsWith('front')
-        if(limb&&(m.cb.mv!=='tiger_swipe'||!['strike','recover'].includes(m.cb.st)||h<.32))continue
-        let r=offsets.get(joint)
-        if(!r){r={value:0,target:0,g,limb};offsets.set(joint,r)}
-        r.target=Math.max(r.target,need*weight)
+        const p=5*i
+        buf[p]=side;buf[p+1]=h;buf[p+2]=d;buf[p+3]=influence
+        const need=h>=0&&h<=2.35&&Math.abs(side)<=1.6?front[40+Math.round(side*25)]+slope*h+.025-d:-Infinity
+        buf[p+4]=need
+        if(influence>0)needed=Math.max(needed,need)
+      }
+      // 相鄰頂點的位移差至多為當格原邊長的 24%，由三角不等式保證不超過 1.24 倍。
+      const ix=mesh.geometry.index?.array,n=ix?ix.length:a.count
+      for(let i=0;i+2<n&&limit>0;i+=3){
+        for(let k=0;k<3;k++){
+          const a=i+k,b=i+(k+1)%3,x=5*(ix?ix[a]:a),y=5*(ix?ix[b]:b)
+          const delta=Math.abs(buf[x+3]-buf[y+3])
+          if(delta>0)limit=Math.min(limit,.24*Math.hypot(buf[x]-buf[y],buf[x+1]-buf[y+1],buf[x+2]-buf[y+2])/delta)
+        }
       }
     })
+    const shift=Math.min(needed,limit)
+    if(shift>0)for(const j of joints){
+      if(saved.has(j))continue
+      saved.set(j,j.position.clone())
+      inverse.copy(j.parent.matrixWorld).invert()
+      dir.set(sin,0,cos).multiplyScalar(shift).applyMatrix4(inverse)
+      v.set(0,0,0).applyMatrix4(inverse)
+      j.position.add(dir.sub(v))
+      j.updateMatrixWorld(true)
+    }
+    // 所有頂點都要檢查，包含爪、背甲和混合權重的頸部。剩餘深度由整個模型退讓。
+    for(const buf of buffers)for(let i=0;i<buf.length;i+=5)
+      rigid=Math.max(rigid,buf[i+4]-shift*buf[i+3])
+    return rigid
+  }
+  // 提前分攤揮爪、突進與出劍前的讓位。用攻擊動作時間與碰撞膠囊預估，
+  // 真正接觸以當格蒙皮為準。一般站立的怪不預退。
+  function anticipate(c,d,side){
+    const move=c.moves?.[c.mv]
+    if(!move||!c.capF||Math.abs(side)>1.2||!['wind','strike','recover'].includes(c.st))return 0
+    const rush=move.shape==='line'||move.shape==='leap'
+    const reach=(move.behind?Math.max(c.capB,c.capF):c.capF)+c.capW
+    const distance=rush?Math.min(d,reach+.15):d
+    const wind=c.st==='wind'?Math.max(0,c.wind-c.t):0
+    const until=wind+(move.at||0)-(c.st==='strike'?c.t:0)
+    const counter=reach+(move.behind?1.90:1.86)-distance-2.46*Math.max(0,remaining-.04)
+    const length=move.behind?1.54:move.shape==='circle'?1.43:move.shape==='leap'?1.32:c.h+.36
+    const lead=move.shape==='leap' ? .4 : (move.behind||move.shape==='circle') ? .26 : .12
+    const swing=reach+length-distance-2.5*Math.max(0,until-lead)
+    return Math.max(0,counter,c.st==='recover'?0:swing)
   }
   function show(mobs,dt,saved,tier){
     if(tier&&tier!=='ultra'&&tier!=='extreme'){clear();return}
     const o=group.position,sin=Math.sin(group.rotation.y),cos=Math.cos(group.rotation.y)
+    let margin=Infinity
     near=false
     if(active||settle>0)for(const m of mobs){
       const g=m.g
       if(!g?.visible||!m.cb||m.cb.st==='dead')continue
       const dx=g.position.x-o.x,dz=g.position.z-o.z
       const d=dx*sin+dz*cos,side=dx*cos-dz*sin
-      if(d<.1||d>5.8||Math.abs(side)>Math.min(3,d*3.1)||Math.abs(g.position.y-o.y)>2.6)continue
+      if(d<.1||d>7.6||Math.abs(side)>Math.min(3,d*3.1)||Math.abs(g.position.y-o.y)>2.6)continue
       if(active)tracked.add(m)
       else if(!tracked.has(m))continue
       if(active&&!near)profile()
@@ -96,30 +138,45 @@ export function wardContact(T,scene,panels,pivot,group){
       if(!saved.has(g)&&Number.isFinite(m.X)&&Number.isFinite(m.Y)){
         const lagX=g.position.x-(m.X-600),lagZ=g.position.z-(550-m.Y)
         const lag=Math.hypot(lagX,lagZ)
-        if(lag>.02){
-          const blend=Math.min(1,settle/.22)*(1-.02/lag)
+        if(lag>0){
+          const blend=Math.min(1,settle/.22)
           saved.set(g,g.position.clone())
           g.position.x-=lagX*blend;g.position.z-=lagZ*blend
           g.updateMatrixWorld(true)
         }
       }
-      if(active)contact(m,sin,cos)
+      if(active){
+        const actual=contact(m,sin,cos,saved)
+        const ahead=anticipate(m.cb,d,side)
+        const pace=m.cb.moves?.[m.cb.mv]?.shape==='leap' ? .0498 : .049
+        const need=Math.max(actual,Math.min(ahead,(offsets.get(g)?.value||0)+pace*Math.min(1,dt*60)))
+        margin=Math.min(margin,Math.max(0,need)-actual)
+        if(need>0){
+          let offset=offsets.get(g)
+          if(!offset)offsets.set(g,offset={value:0})
+          offset.target=need
+        }
+      }
+    }
+    // 在已驗過的空間內用空隙把盾迎向對手，最靠近的一隻決定上限。
+    if(active&&Number.isFinite(margin)&&margin>0&&travel>0){
+      for(const p of [pivot,...rings])if(p.visible&&!saved.has(p)){
+        saved.set(p,p.position.clone())
+        p.position.z+=Math.min(margin,travel)
+        p.updateMatrixWorld(true)
+      }
     }
     if(!active)settle=Math.max(0,settle-dt)
-    for(const [joint,r] of offsets){
-      if(!r.g.visible||!joint.parent){offsets.delete(joint);continue}
-      // 揮出的爪子頂在盾上；放下時使用原本的落腳點。碎盾後頸部不瞬間彈回。
-      const step=Math.min(.048,Math.max(0,dt)*2.88)
-      r.value=r.limb&&r.target?r.target:Math.max(r.target,r.value-step)
+    for(const [g,r] of offsets){
+      const step=r.contact&&!active ? .008 : .042
+      r.contact=active
+      r.value=Math.max(r.target||0,r.value-Math.min(step,Math.max(0,dt)*2.52))
       r.target=0
-      if(r.value<.001){offsets.delete(joint);continue}
-      if(saved.has(joint))continue
-      saved.set(joint,joint.position.clone())
-      inverse.copy(joint.parent.matrixWorld).invert()
-      dir.set(sin,0,cos).multiplyScalar(r.value).applyMatrix4(inverse)
-      v.set(0,0,0).applyMatrix4(inverse)
-      joint.position.add(dir.sub(v))
-      joint.updateMatrixWorld(true)
+      if(!g.visible||!r.value){offsets.delete(g);continue}
+      if(!saved.has(g))saved.set(g,g.position.clone())
+      g.position.x+=sin*r.value
+      g.position.z+=cos*r.value
+      g.updateMatrixWorld(true)
     }
     if(!active&&!settle&&!offsets.size)clear()
   }
@@ -128,8 +185,10 @@ export function wardContact(T,scene,panels,pivot,group){
   }
   return {
     get near(){return near},
-    set(on,fade){
-      active=on;weight=fade
+    set(on,time=Infinity,room=0,marks=[]){
+      travel=room;rings=marks
+      remaining=time
+      active=on
       if(on)settle=1.2
       if(on)(scene.userData.wardViews??=new Set()).add(show)
     },
