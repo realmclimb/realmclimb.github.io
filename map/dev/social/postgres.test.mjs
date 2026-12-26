@@ -4,7 +4,7 @@ import {mkdtempSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const PG=createRequire(import.meta.url)('embedded-postgres').default
-const db=new PG({databaseDir:mkdtempSync('/tmp/rc-social-'),user:'postgres',password:crypto.randomUUID(),port:process.env.RC_SIZE?56674:56673,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{}})
+const db=new PG({databaseDir:mkdtempSync('/tmp/rc-social-'),user:'postgres',password:crypto.randomUUID(),port:process.env.RC_TRAFFIC?56675:process.env.RC_SIZE?56674:56673,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{}})
 const sql=f=>readFile(new URL(f+'.sql',import.meta.url),'utf8')
 await db.initialise()
 await db.start()
@@ -27,8 +27,8 @@ insert into public.social_profiles(uid) select id from auth.users;
 insert into public.friendships(sender,recipient,status)
 select lpad(i::text,32,'0')::uuid,lpad((1+(i+j-1)%1000)::text,32,'0')::uuid,'accepted'
 from generate_series(1,1000)i,generate_series(1,25)j;
-insert into public.social_limits(actor,nonce,kind)
-select uid, gen_random_uuid(),case when n<=20 then 'add' else 'send' end from public.social_profiles cross join generate_series(1,120)n;
+insert into public.social_limits(actor,nonce,kind,notice_peer,notify_peer,delivered)
+select uid, gen_random_uuid(),case when n<=20 then 'add' else 'send' end,uid,true,true from public.social_profiles cross join generate_series(1,120)n;
 select pg_total_relation_size('public.social_profiles') profiles,pg_total_relation_size('public.friendships') edges,pg_total_relation_size('public.social_limits') quota;`)
   console.log('1000/25000',sample.at(-1).rows)
   for(const message of ['界'.repeat(30),'界'.repeat(120),'🌍'.repeat(120)]){
@@ -50,7 +50,8 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
    return (await conn.query('select public.social($1) as r',[p])).rows[0].r
   }finally{await conn.query('reset role')}
  }
- await (await import('./loopback.mjs')).loopback({q,run,client,a,b,d})
+ await (await import('./loopback.mjs')).loopback({q,run,client,a,b,d,g})
+ if(process.env.RC_TRAFFIC)return
  await q('truncate public.social_profiles cascade')
  const act=(id,op,data)=>run(id,payload(op,data))
  const state=id=>act(id,'state')
@@ -69,6 +70,7 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
    await assert.rejects(q('delete from public.'+t),/permission denied/)
   }
   await assert.rejects(q("select public.social_route(null,'{}')"),/permission denied/)
+  await assert.rejects(q('select public.social_notice(null,null)'),/permission denied/)
   if(role==='anon')await assert.rejects(q("select public.social('{}')"),/permission denied/)
   await q('reset role')
  }
@@ -79,6 +81,12 @@ select pg_total_relation_size('public.social_profiles') profiles,pg_total_relati
  await no(act(a,'add',{code:(await q('select code from public.social_profiles where uid=$1',[g]))[0].code}))
  const add=payload('add',{code:(await state(b)).code,uid:d})
  await ok(run(a,add));await no(run(a,add))
+ const notice=async(uid,n)=>(await q('select public.social_notice($1,$2) r',[uid,n]))[0].r
+ assert.equal(await notice(d,add.nonce),null)
+ const event=await notice(a,add.nonce)
+ assert.equal(event.target,b)
+ assert.equal(event.pair[1].contact.status,'incoming')
+ assert.equal(await notice(a,add.nonce),null)
  const pair=(await state(b)).contacts[0]
  assert.equal(pair.handle,A)
  await no(act(d,'accept',{...pair,uid:b}))
