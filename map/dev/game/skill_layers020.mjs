@@ -6,7 +6,7 @@ const groups = {
           import('../render/fx_tw_back_ink.mjs')],
   gs:()=>[import('../render/fx_gs_wave.mjs'),import('../render/fx_gs_lunge.mjs'),
           import('../render/fx_gs_cleave.mjs'),import('../render/fx_gs_sky.mjs'),
-          import('../render/fx_gs_guard.mjs'),import('../render/fx_gs_cleave_ink.mjs'),
+          import('../render/fx_gs_guard.mjs'),import('../render/fx_gs_ward020.mjs'),import('../render/fx_gs_cleave_ink.mjs'),
           import('../render/fx_gs_sky020.mjs')],
   st:()=>[import('../render/fx_st_ice.mjs'),import('../render/fx_st_chain.mjs'),
           import('../render/fx_st_meteor.mjs'),import('../render/fx_st_bloom.mjs'),
