@@ -1,3 +1,4 @@
+import {tripleInk} from './fx_bow_triple.mjs'
 import {bindInk} from './fx_bow_bind.mjs'
 import {rainInk} from './fx_bow_rain.mjs'
 import { eagleInk } from './fx_bow_eagle.mjs'
@@ -230,7 +231,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
   const pen = brush(T, scene),
     { line, glow, mesh } = pen
   const level = Math.min(4, Math.max(0, tier | 0))
-  let shade = null
+  let triple = null, shade = null
   let storm = null
   let gold = null
   let chains = null,
@@ -253,6 +254,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     ;({serial, style, S, age, effects, rain, shots, count, launch} = state)
   }
   function clear() {
+    triple?.begin()
     shade?.begin()
     storm?.begin()
     gold?.begin()
@@ -283,6 +285,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     id = name
     S = NEW[id]
     style = styles[id]
+    if (style.fan && level >= 3 && typeof document !== "undefined") triple ??= tripleInk(T,scene,height,level)
     if (style.rain && level >= 3 && typeof document !== "undefined") storm ??= rainInk(T,scene,height,level,night)
     if (style.eagle && level >= 3 && typeof document !== "undefined") gold ??= eagleInk(T,scene,height)
     if (style.bind && level >= 3 && typeof document !== 'undefined') shade ??= bindInk(T,scene,height,level)
@@ -308,6 +311,12 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
   function hit(key, p, extra = {}) {
     const owner = key === serial ? (active && {effects, S, shots}) : areas.find(a => a.serial === key)
     if (!owner || !point(p) || owner.effects.length >= 16) return
+    if (owner.S===NEW.bowTriple && triple) {
+      const i=extra.shot??owner.effects.length
+      const q=owner.shots.find(a=>a.i===i)?.q
+      owner.effects.push({p,t:0,i,dir:q?.dir??extra.dir??0})
+      return
+    }
     const root = owner.S.root
     owner.effects.push({ p, t: 0, extra, dir:root && shade ? owner.shots[0]?.q.dir : undefined, life: root ? (extra.elite ? root.elite : root.dur) : 0.28 })
   }
@@ -683,7 +692,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
       if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
       const y = style.bind ? pose.tip[1] + (height(q.x, q.y) + 0.145 - pose.tip[1]) * sat(q.d / 3.65) : pose.tip[1]
       const p = mix(pose.tip, [q.x, y, q.y], sat(q.d / 1.35))
-      if (style.fan && !q.over) {
+      if (style.fan && !triple && !q.over) {
         const spread = (a.i - 1) * 0.24 * Math.sin(pi * sat(q.d / 3.44))
         p[0] += spread * Math.cos(q.dir)
         p[2] -= spread * Math.sin(q.dir)
@@ -696,6 +705,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     }
     const fade = a.done ? 1 - (age - a.done) / (style.fade || 0.105) : 1
     if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
+    if (style.fan && triple) { triple.fly(a,trail.at(-1),fade); return true }
     if (style.bind && shade) { shade.fly(a,trail.at(-1),fade,effects.length>0); return true }
     if (style.eagle && gold) { gold.fly(a,trail.at(-1),fade,effects.at(-1)); return true }
     const front = trail.at(-1),
@@ -788,6 +798,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     if (key !== serial) return
     if ((!active && !areas.length) || !Number.isFinite(dt) || dt < 0) return
     if (chains) chains.mesh.count = 0
+    triple?.begin()
     shade?.begin()
     storm?.begin()
     gold?.begin()
@@ -802,6 +813,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
       load(current)
     }
     if (active) draw(dt,pose)
+    triple?.finish()
     shade?.finish()
     storm?.finish()
     gold?.finish()
@@ -813,6 +825,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
       if (!launch && point(pose?.base)) launch = pose.base.slice()
       if (launch) wind(launch)
     }
+    if (style.fan && triple && !count && !effects.length) triple.draw(pose,age,S.at)
     if (style.bind && shade && !count && !effects.length && age<S.at) shade.draw(pose,age,S.at)
     if (rain) shower()
     else if (style.rain && storm && age < S.at) storm.draw(pose,sat(age/S.at),age)
@@ -836,6 +849,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
+      if (style.fan && triple) return triple.impact(e)
       if (style.bind && shade) return shade.impact(e)
       if (style.rain && storm) return storm.impact(e)
       if (style.eagle && gold) return gold.impact(e,e === effects[0])
@@ -893,6 +907,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0, night } = {}
     dispose() {
       areas.length = 0
       clear()
+      triple?.dispose()
       shade?.dispose()
       storm?.dispose()
       gold?.dispose()
@@ -954,7 +969,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall, spo
         }
       }
       row.done = true
-      fx.hit(serial,row.p,row.extra)
+      fx.hit(serial,row.p,id==='bowTriple'?{...row.extra,shot:row.i,dir:q.dir}:row.extra)
     }
   }
   let elapsed = 0,
