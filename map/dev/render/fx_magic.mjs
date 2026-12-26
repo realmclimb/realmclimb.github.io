@@ -1,5 +1,5 @@
 // B 組共用主播放器的粒子池和曲面，不佔用劍身取樣的時間軸。
-export function createMagic(T, emit, rand, vertex, height) {
+export function createMagic(T, emit, rand, vertex, height, finishTier) {
   const tau = Math.PI * 2, white = new T.Color(0xfff8ec)
   const palette = {
     wall: new T.Color(0xffc449), blade: new T.Color(0x80caff), fire: new T.Color(0xff6316),
@@ -29,8 +29,8 @@ export function createMagic(T, emit, rand, vertex, height) {
     pending = true
     if (id==='fire') {
       sparks(id,x,y+0.56,z,38,6.5)
-      emit(1,x,y+0.6,z,0,0.23,2.7,palette.fire,0,0,1.2)
-      for (let i=0; i<(low?7:15); i++) emit(4,x,y+0.15,z,rand()*3,0.42,0.75,palette.fire,i*2.4,rand()*2,1)
+      emit(1,x,y+0.6,z,0,0.23,2.7,palette.fire,0,0,1.2,'burst')
+      for (let i=0; i<(low?7:15); i++) emit(4,x,y+0.15,z,rand()*3,0.42,0.75,palette.fire,i*2.4,rand()*2,1,true)
     } else if (id==='warcry') {
       emit(1,x,y+0.86,z,0,0.32,2.35,palette.warcry,0,0.35,1.35)
       sparks(id,x,y+0.32,z,32,4.2)
@@ -62,24 +62,24 @@ export function createMagic(T, emit, rand, vertex, height) {
     for (let i=0; q.fxDist>=gap && i<10; i++) {
       q.fxDist-=gap
       const d=q.fxDist
-      emit(fire?4:1,x-q.vx*d,y,z+q.vy*d,0.12,fire?0.24:0.14,size*0.58,col,rand()*tau,fire?0.72:0,0.86)
+      emit(fire?4:1,x-q.vx*d,y,z+q.vy*d,0.12,fire?0.24:0.14,size*0.58,col,rand()*tau,fire?0.72:0,0.86,fire)
       if (!low || fire) emit(0,x,y,z,1.1,0.24,0.15,col,rand()*tau,rand(),1)
     }
   }
   function impact(id,p,grade,blocked) {
-    emit(1,p.x,p.y,p.z,0,0.13,blocked?0.55:1.04,palette[id],0,0,1.15)
+    emit(1,p.x,p.y,p.z,0,0.13,blocked?0.55:1.04,palette[id],0,0,1.15,id==='fire')
     sparks(id,p.x,p.y,p.z,blocked?5:9+4*grade,4.2)
   }
   // 畫有漸層的圓環、護盾片、螺旋或雙刃。每段六點。
-  function band(x,y,z,r,width,col,opacity,start,span,rise=0,drop=0,ground=false) {
+  function band(x,y,z,r,width,col,opacity,start,span,rise=0,drop=0,ground=false,clearance=.06) {
     const count=Math.max(4,Math.ceil(Math.abs(span)*(low?4:7)))
     let ax=0,ay=0,az=0,bx=0,by=0,bz=0
     for(let i=0;i<=count;i++){
       const f=i/count,a=start+span*f,c=Math.cos(a),s=Math.sin(a)
       const inner=r-width*(span<tau?Math.sin(Math.PI*f):1)
       const cx=x+inner*c,cz=z+inner*s,dx=x+r*c,dz=z+r*s
-      const cy=(ground&&height?height(cx,cz)+0.06:y)+rise*f-drop
-      const dy=(ground&&height?height(dx,dz)+0.06:y)+rise*f
+      const cy=(ground&&height?height(cx,cz)+clearance:y)+rise*f-drop
+      const dy=(ground&&height?height(dx,dz)+clearance:y)+rise*f
       if(i){
         vertex(ax,ay,az,col,0); vertex(bx,by,bz,col,opacity); vertex(dx,dy,dz,col,opacity)
         vertex(ax,ay,az,col,0); vertex(dx,dy,dz,col,opacity); vertex(cx,cy,cz,col,0)
@@ -116,8 +116,8 @@ export function createMagic(T, emit, rand, vertex, height) {
           blade?0.32:0.15,col,1,a,blade?2.5:4,blade?0.16:0.32)
       }
       // 核心只亮一格，拖尾按距離發射。
-      emit(1,f.x,f.y,f.z,0,dt*2,fire?1.6:blade?0.65:0.98,col,0,0,2)
-      emit(1,f.x,f.y,f.z,0,dt*2,fire?0.74:0.46,white,0,0,2)
+      emit(1,f.x,f.y,f.z,0,dt*2,fire?1.6:blade?0.65:0.98,col,0,0,2,fire)
+      emit(1,f.x,f.y,f.z,0,dt*2,fire?0.74:0.46,white,0,0,2,fire)
     }
     // 最後一枚離場後還需一幀清空曲面。
     pending=flying>0
@@ -143,8 +143,9 @@ export function createMagic(T, emit, rand, vertex, height) {
           for(let j=0;j<16;j++)band(p.x,p.y,p.z,p.r,0.22,col,0.42*k,j*tau/16,0.19,0,0,true)
         }
         const r=(p.id==='fire'?p.r:p.id==='wall'?1.48:2.85)*(1-k*k*k)
-        band(p.x,p.y+0.06,p.z,r,Math.min(r,0.48),col,k,0,tau,0,0,true)
-        band(p.x,p.y+0.06,p.z,r*0.87,Math.min(r*0.5,0.09),col,k,0,tau,0,0,true)
+        const clearance=p.id==='fire' && finishTier?.value ? .15 : .06
+        band(p.x,p.y+0.06,p.z,r,Math.min(r,0.48),col,k,0,tau,0,0,true,clearance)
+        band(p.x,p.y+0.06,p.z,r*0.87,Math.min(r*0.5,0.09),col,k,0,tau,0,0,true,clearance)
         if(p.id==='warcry'){
           for(let j=0;j<3;j++)
             band(p.x,p.y+0.37+u*1.15,p.z,0.82+0.25*u,0.19,col,k,2.094*j+5*u,1.88,0.72,0.53)
