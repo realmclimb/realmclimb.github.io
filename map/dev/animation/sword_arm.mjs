@@ -70,7 +70,7 @@ export function swordArm(T, [collar, arm, fore, hand], { tight = false, left = f
     const r = solve(v)
     let k = limits(r, v)
     if (busy && !loose && k > 60) k = 60 + 0.05 * (k - 60) // 超很多時也不准一格硬拗回來，照單格上限慢慢收
-    if (busy && !loose) k += 10 * (over(r.dev, 41, 3) + over(r.flex, 41, 3)) // 手腕看得出折斷的角度，寧可多用一點單格轉角
+    if (busy && !loose) k += 25 * (over(r.dev, 40, 3) + over(r.flex, 40, 3)) // 手腕看得出折斷的角度，寧可多用一點單格轉角
     if (busy) for (let i = 0; i < 4; i++) { const d = sunk(i, E, H) - Math.min(sunk0[i], 0.12); if (d > 0) k += 30 * (d / 0.05) ** 2 } // 不比原動作更埋進身體；原動作就埋太深的也往外推
     if (loose) { for (let j = 0; j < 5; j++) k += (v[j] / FREE[j]) ** 2; return k }
     if (k === 0 && !busy) return 0
