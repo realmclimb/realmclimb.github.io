@@ -222,6 +222,7 @@ const limitSky=wristLimit(T,19.3)
   const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const w = Math.sqrt(Math.max(0, 1 - q.w * q.w)), k = w < 1e-6 ? 2 : (2 * Math.acos(Math.min(1, q.w))) / w; return v.set(q.x * k, q.y * k, q.z * k) }
   const turnBy = (v, q) => { const a = v.length(); return a < 1e-7 ? q.set(0, 0, 0, 1) : q.setFromAxisAngle(axis.copy(v).multiplyScalar(1 / a), a) }
   const at = (key, u, o, q) => { const [s, c] = ranges[key], x = c * Math.max(0, Math.min(1, u)), i = Math.min(c - 1, Math.floor(x)); return q.fromArray(data, (s + i) * width + o).normalize().slerp(r.fromArray(data, (s + i + 1) * width + o).normalize(), x - i) }
+  const heave = clip.sex === 'm' ? evenHeave(T, at) : null
   const arc = arms.map(() => 0)
   function aim(key, u, j, q) {
     if (!key) q.copy(arms[j].quaternion)
@@ -455,6 +456,7 @@ const limitSky=wristLimit(T,19.3)
     ready = false
     const span = action?.getClip().duration || 1
     let [key, u, move] = now, id = key || (p ? 'up' : 'dn') + n
+    if (heave && key === 'up:MH_HV') u = heave(u)
     const vel = new T.Vector3()
     // 雙手劍、雙刀：出招時遊戲每格直接指定片段時間，timeScale 是 0；用切入那一格走了多少推回實際快慢，試走時才知道追上時目標在哪
     const pace = action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
@@ -576,8 +578,9 @@ const limitSky=wristLimit(T,19.3)
       if (!fresh && join < 1 && (swing(id) || /Dodge/.test(id)) && spin > most) for (let i = 0; i < 4; i++) { now4[i].slerpQuaternions(out4[i], r.copy(now4[i]), most / spin); shown[i].copy(now4[i]) }
       for (let i = 0; i < 4; i++) out4[i].copy(now4[i])
     }
-    // 進格擋時肘部偶爾換解。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
+    // 男角：換片段時肘部偶爾換解，一格轉過四十度以上。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
     if (clip.sex === 'm') {
+      if (join < 1) wrist(arms[3].quaternion, 1) // 左手伸向劍柄途中，上面限速內插出來的手腕可能折過頭
       if (!fresh && p === 1) {
         const limit = dt * 60 * .603
         const fits = () => arms.every((arm,j) => arm.quaternion.angleTo(recorded[j]) <= limit)
@@ -752,6 +755,27 @@ function pivotArc(T, data, width, [start, count]) {
     let j = 1
     while (j < count && length[j] < d) j++
     return (j - 1 + (d - length[j - 1]) / (length[j] - length[j - 1])) / count
+  }
+}
+
+// 男角重擊原本前半段幾乎不動，最後四格一次甩過一百八十多度。同一條軌跡改成早點起動、逐步加速，命中那格的姿勢不變。
+const HEAVE = [.2, .58] // 片段比例：開始下揮～刀刃接觸
+function evenHeave(T, at) {
+  const [from, to] = HEAVE, N = 76, sum = [0], a = new T.Quaternion(), b = new T.Quaternion()
+  for (let i = 1; i <= N; i++) {
+    let turn = 1e-4
+    for (let j = 0; j < 8; j++) turn = Math.max(turn, at('up:MH_HV', from + (to - from) * (i - 1) / N, 4 * j, a).angleTo(at('up:MH_HV', from + (to - from) * i / N, 4 * j, b)))
+    sum.push(sum[i - 1] + turn)
+  }
+  // 速度在前四成五由四成升到滿速，之後等速到接觸
+  const RISE = .45, SLOW = .4, full = 1 / (1 - RISE * (1 - SLOW) / 2)
+  const share = (x) => full * (x < RISE ? SLOW * x + (1 - SLOW) * x * x / (2 * RISE) : x - RISE * (1 - SLOW) / 2)
+  return (u) => {
+    if (u <= from || u >= to) return u
+    const goal = sum[N] * share((u - from) / (to - from))
+    let i = 1
+    while (i < N && sum[i] < goal) i++
+    return from + (to - from) * (i - 1 + (goal - sum[i - 1]) / (sum[i] - sum[i - 1])) / N
   }
 }
 
