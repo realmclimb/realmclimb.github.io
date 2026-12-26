@@ -86,9 +86,9 @@ export function createSaver(E) {
     return o;
   }
   function bump(h) { const v = Math.max(ver(), base()) + 1; E.ls.set(K.ver, String(v)); E.ls.set(K.hash, h); E.ls.set(K.t, String(now())); }
-  function snap() { const o = cache || commit(); cache = null; return { v: 2, sv: ver(), t: num(K.t) || now(), dev: E.dev, cid: E.cid(), ls: o, pos: E.pos() }; }
+  function snap() { const o = cache || commit(); cache = null; return { generation: 20, v: 2, sv: ver(), t: num(K.t) || now(), dev: E.dev, cid: E.cid(), ls: o, pos: E.pos() }; }
   /* 位置的 t＝實際最後移動的時間（不是送出或落盤時間），跨裝置比新舊才準 */
-  function posRec(p) { seen(p); return { X: p.X, Y: p.Y, y: p.y, f: p.f, t: S.moveT || now(), sv: ver(), dev: E.dev, cid: E.cid() }; }
+  function posRec(p) { seen(p); return { generation: 20, X: p.X, Y: p.Y, y: p.y, f: p.f, t: S.moveT || now(), sv: ver(), dev: E.dev, cid: E.cid() }; }
   function ack(v, snapshot) {
     if (S.paused || v <= base()) return;
     E.ls.set(K.base, String(v));

@@ -199,16 +199,23 @@ function keepPosLocal() {
 const rpcErr = async (r, j) => { let D = null; try { D = await import('../../js/sb/db.js'); } catch (e) {} return D ? D.mapError((j && j.error) || j || { message: 'error' }, r && r.status) : Object.assign(new Error('error'), { code: 'error' }); };
 /* 憑證作廢之後不再往雲端送：沒有登入身分，送了也不會收 */
 const signedIn = () => { if (away === 'gone') throw Object.assign(new Error('登入已失效'), { code: 'signed_out' }); };
+function currentPatch(patch) {
+  if (window.RC_GENERATION !== 20) throw Error('存檔世代不同，請重新整理。');
+  return { ...patch, generation: 20 };
+}
 const remote = {
   async get() { signedIn(); window.RC_ACCOUNT?.cool?.(); const g = await SV.doc.get(); return g && g.exists ? g.data() : null; },
   /* 沒有存檔列（not_found）才建立：建立前再讀一次確認還是沒有（舊版可能剛好建好角色），盡量不整列覆蓋（伺服器裝了 player_save_v 後由它原子建列，不走這裡） */
-  async update(patch) { try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
+  async update(patch) { patch = currentPatch(patch); try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
   /* 伺服器裝了 save_version.sql 的 player_save_v 才會成功；沒有 → schema_missing，save.js 之後改用讀取比對 */
   async saveV(patch, sv, base, dev) {
     signedIn();
     window.RC_ACCOUNT?.cool?.();   /* 憑證過期又換不到新的時，登入元件一分鐘內只回舊答案；這裡每次都真的問 */
-    const res = await withTimeout(SV.client.rpc('player_save_v', { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: dev }), 7500, 'player_save_v');
-    if (res && res.error) throw await rpcErr(res, res);
+    const res = await withTimeout(SV.client.rpc('player_save_v', { p_patch: currentPatch(patch), p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: dev }), 7500, 'player_save_v');
+    if (res && res.error) {
+      if (res.error.message?.includes('請重新整理')) ask('存檔世代不同', '請關閉舊分頁並重新整理。', '重新載入');
+      throw await rpcErr(res, res);
+    }
     const d = res && res.data; if (d && d.ok === false) return { conflict: { sv: +d.sv, dev: d.dev, t: +d.t || 0 } };
     if (d && d.stale && sv) return { stale: +d.sv, pos: d.pos !== false };
     return { ok: true, pos: !(d && d.pos === false) };   /* pos:false＝伺服器判定這次的位置較舊、沒寫入 */
@@ -216,7 +223,7 @@ const remote = {
   /* 離頁 keepalive：還不確定伺服器有沒有 player_save_v 時也先用它（useV）；HTTP 成功但伺服器判定過期（stale）或拒絕，都不算寫入成功 */
   keepalive(patch, sv, base, useV) {
     if (!SV.tok || !SV.base || away === 'gone') return null;
-    const body = JSON.stringify(useV ? { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: DEV } : { p_patch: patch }); if (body.length > 60000) return null;
+    const body = JSON.stringify(useV ? { p_patch: currentPatch(patch), p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: DEV } : { p_patch: currentPatch(patch) }); if (body.length > 60000) return null;
     try { return fetch(SV.base + '/rest/v1/rpc/' + (useV ? 'player_save_v' : 'player_update'), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: SV.key || '', Authorization: 'Bearer ' + SV.tok }, body }).then(async r => { if (!r.ok) return false; if (useV) { const j = await r.json().catch(() => null); return !!(j && j.ok === true && !j.stale && !(patch[PKEY] && j.pos === false)); } return true; }, () => false); } catch (e) { return null; }   /* 位置被伺服器判定較舊（pos:false）也不算送出 */
   },
 };

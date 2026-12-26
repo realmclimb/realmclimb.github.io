@@ -1,4 +1,5 @@
 // 進入點：載入、攝影機、主迴圈
+import '../map/generation20.js';
 import * as THREE from './three.bundle.js';
 import { clamp, lerp, damp, dampAng, angDiff, waterLevel, MST, baseZone } from './core.js';
 import { W, initWorld, updateWorld, render, Hgt, tryMove, blockedAt, sightClear, slopeAt, waterDepth, monBlocked, SLOPE, groundAt, waterDist, resize } from './world.js';
