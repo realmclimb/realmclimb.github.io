@@ -41,19 +41,24 @@ function rayBody(origin,dir,lo,hi){
 
 const rec=[],pivots=[],states=[],tmp=new T.Quaternion(),base=new T.Quaternion(),prev=[],qty=[],vec=V(),round=x=>Math.round(x*1000)/1000
 const world=o=>V().setFromMatrixPosition(o.matrixWorld)
-let test='',step=0,prevGear=[],num=0
+let test='',step=0,prevGear=[],num=0,still=0,stillAt=-1
+const armBones=bones.filter(o=>/Arm$|Hand$|Shoulder$/.test(o.name))
 const swRest=k==='sw'?b('RightHand').worldToLocal(world(C.sword)):null;const anchor=(i)=>{if(swRest)return swRest.clone().applyMatrix4(b('RightHand').matrixWorld);const left=k==='bo'||i===1;return V().set(left?.046:-.046,.084,-.017).applyMatrix4(b(left?'LeftHand':'RightHand').matrixWorld)}
 const spots=['Hips','Spine2','Head','RightUpLeg','RightLeg','RightFoot','LeftUpLeg','LeftLeg','LeftFoot'].map(b)
 const caps=[[0,1,.122],[2,2,.109],[3,4,.079],[4,5,.053],[6,7,.079],[7,8,.053]]
 function sample(){
  d.hero.updateMatrixWorld(true)
- let deg=0,bone='',slip=0,tip=0,pen=0,part='',second=0
+ let deg=0,bone='',slip=0,tip=0,pen=0,part='',second=0,arm=0
  const vs=spots.map(world)
  for(let i=0;i<bones.length;i++){
   const o=bones[i],a=prev[i]?o.quaternion.angleTo(prev[i])*180/Math.PI:0
   if(a>deg){deg=a;bone=o.name.slice(9)}
+  if(armBones.includes(o))arm=Math.max(arm,a)
   ;(prev[i]??=new T.Quaternion()).copy(o.quaternion)
  }
+ // 雙臂連續幾格沒動。片段本身停著（時間沒走）不算
+ const clock=d.heroCur?.time??0
+ still=arm<.02&&clock!==stillAt?still+1:0;stillAt=clock
  let grips=[],crossing=[0,'']
  for(const [i,g] of gear.entries()){
   if(!g||!g.visible)continue
@@ -93,7 +98,7 @@ function sample(){
   }
  }
  if(!pivots.length||num===1||num===20)pivots.push(grips)
- rec.push([test,step++,round(deg),bone,round(tip),Math.round(slip*1000),Math.round(second*1000),Math.round(pen*1000),part,C.atk?.code??C.cast?.id??C.dodge?.kind??(C.guard?'guard':C.charge?'charge':'-'),round(C.blade.p),...crossing])
+ rec.push([test,step++,round(deg),bone,round(tip),Math.round(slip*1000),Math.round(second*1000),Math.round(pen*1000),part,C.atk?.code??C.cast?.id??C.dodge?.kind??(C.guard?'guard':C.charge?'charge':'-'),round(C.blade.p),...crossing,still])
  num++
 }
 function f(n=1){while(n--){d.frame(1,1/60);sample()}}

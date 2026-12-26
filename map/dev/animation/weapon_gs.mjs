@@ -455,6 +455,15 @@ const limitSky=wristLimit(T,19.3)
   }
   const GRIP_SPIN = (31 * Math.PI) / 180
   const recorded = arms.map(Q), goalArm = arms.map(Q)
+  // 敏捷高的人出招較快，單格上限要等比放寬，不然第一刀到了命中格劍還在後面追。0.8545＝攻速 1 時這段的播放速度
+  let paceId = '', paceAt = 0, hurry = 1
+  function quicken(id, time, dt) {
+    if (id !== paceId) { hurry = 1; paceId = id }
+    else if (id === 'up:MH_A1' && dt > 0 && time > paceAt) // 1.17 倍以內原上限追得上；更快時多給一點，補回換招第一格量不到的份
+      hurry = 1 + 3 * T.MathUtils.clamp((time - paceAt) / dt / 0.8545 - 1.17, 0, 0.13)
+    paceAt = time
+    return hurry
+  }
   const out4 = [Q(), Q(), Q(), Q()] // 左臂上一格的樣子
   let was = 1 / 60, way = null, chase = false, done = 0, soft = false
   const play = (p, n, action, dt) => {
@@ -590,8 +599,9 @@ const limitSky=wristLimit(T,19.3)
     // 男角：換片段時肘部偶爾換解，一格轉過四十度以上。沿上格到本格的雙臂姿勢做二分，掌距校正後再檢查角速度。
     if (clip.sex === 'm') {
       if (join < 1) wrist(arms[3].quaternion, 1) // 左手伸向劍柄途中，上面限速內插出來的手腕可能折過頭
+      const brisk = quicken(id, action?.time || 0, dt)
       if (!fresh && p === 1) {
-        const limit = dt * 60 * .603
+        const limit = dt * 60 * .603 * brisk
         const fits = () => arms.every((arm,j) => arm.quaternion.angleTo(recorded[j]) <= limit)
         if (!fits()) {
           let lo=0, hi=1
@@ -601,7 +611,7 @@ const limitSky=wristLimit(T,19.3)
             // 兩個合法腕角中間仍可能越界，內插後照原上限再收一次。
             const cap = /^GS_/.test(told) ? limitSky : wrist
             cap(arms[3].quaternion,1); cap(arms[7].quaternion,-1)
-            if (join === 1) closeGrip(false)
+            if (join === 1 && tied === 1) closeGrip(false) // 左手離柄時不拿握柄當條件
           }
           for (let i=0; i<6; i++) {
             const mid = (lo+hi)/2
@@ -610,7 +620,10 @@ const limitSky=wristLimit(T,19.3)
             else hi=mid
           }
           if (lo) sample(lo)
-          else for (let j=0; j<8; j++) arms[j].quaternion.copy(recorded[j])
+          else { // 上一格的左手還沒貼回柄，貼柄就一定超速，二分沒有解。不等它：照上限往目標走，下一格再貼
+            const worst = Math.max(...goalArm.map((q, j) => q.angleTo(recorded[j])))
+            for (let j=0; j<8; j++) arms[j].quaternion.slerpQuaternions(recorded[j],goalArm[j],limit/worst)
+          }
         }
       }
       for (let j=0; j<8; j++) recorded[j].copy(arms[j].quaternion)

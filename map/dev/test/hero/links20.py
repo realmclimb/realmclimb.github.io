@@ -1,5 +1,6 @@
 """本機 Chromium 跑男女銜接。python links20.py /tmp/links [st gs ...]"""
 import json
+import os
 import sys
 from pathlib import Path
 from shutil import which
@@ -30,10 +31,26 @@ def local(route):
         text = text.replace(prefix, 'vendor/three-0.128.0/')
     text = text.replace('window.__dbg={', 'window.__dbg={skillTry:id=>trySkill(id),')
     text = text.replace('cbUpdate(dt,gdt);', 'cbUpdate(dt,gdt);if(window.lightRun)return;')
+    assert text.count('const D={maxHp:100') == 1
+    text = text.replace('const D={maxHp:100', 'const D=window.__D={maxHp:100')
     route.fulfill(content_type='text/html', body=text)
 
 
+def check_guard(sex, rows):
+    # 鐵壁迎擊會放開左手。收招後不管接什麼，雙臂不能停住、左手要回到柄上、命中格劍尖和平常出招一致。
+    if len(rows) != 3 * 3 * 11:
+        raise AssertionError((sex, 'guard', len(rows)))
+    # 120 毫米約等於這時劍尖 3 毫秒走的距離，不到 144 格的半格
+    bad = [r for r in rows if r[3] >= 6 or r[4] > 120 or r[5] > 10 or r[6] > 10]
+    if bad:
+        raise AssertionError((sex, 'guard', bad))
+
+
 def check_links(sex, kind, rows):
+    # 任何動作雙臂不可連續 6 格以上完全不動
+    frozen = {r[0]: r for r in rows if r[1] >= 0 and r[13] >= 6}
+    if frozen:
+        raise AssertionError((sex, kind, 'frozen', frozen))
     # 跟武器軸穿越長度的表用相同時間窗；不把收招後半段算成切入。
     if sex == 'm':
         # 男角每一組切入後 16 格（無箭頭的基本動作看整段）任一關節單格不超過 35 度。
@@ -102,6 +119,11 @@ def collect(browser, sex, kinds, out):
         failed = [i for i in r['states'] if i[-1]=='failed']
         print(sex,kind,len(r['rec']),failed)
         check_links(sex,kind,r['rec'])
+        if kind == 'gs':
+            g = ev((HERE/'links20_guard.js').read_text(),{'hzs':[30,60,144],'speeds':[1,1.15,1.3]})
+            (out/f'{sex}gs_guard.json').write_text(json.dumps(g))
+            print(sex,'guard',len(g),'停格',max(i[3] for i in g),'劍尖',max(i[4] for i in g),'左掌',max(max(i[5:7]) for i in g))
+            check_guard(sex,g)
         if failed:
             raise RuntimeError(failed)
     page.close()
@@ -112,6 +134,6 @@ if __name__ == '__main__':
     out.mkdir(exist_ok=True,parents=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=which('chromium'),args=['--enable-unsafe-swiftshader','--mute-audio'])
-        for sex in 'mf':
+        for sex in os.environ.get('SEX', 'mf'):
             collect(browser,sex,sys.argv[2:] or ['sw','tw','bo','st','gs'],out)
         browser.close()
