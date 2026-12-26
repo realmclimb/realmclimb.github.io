@@ -56,7 +56,9 @@ export function attachGuard(data,clip){
     }
     clip={...data,clips:{GS_GUARD}}
   }
-  attachClip(data,clip,'GS_GUARD')
+  // 正式片段自己帶著收尾，長度和手臂資料（weapon_tracks）對好了，不能再補停格
+  if(clip.clips.GS_GUARD.m.dur>R.NEW.gsGuard.cast+.1)data.clips.GS_GUARD=clip.clips.GS_GUARD
+  else attachClip(data,clip,'GS_GUARD')
   READY.gsGuard={clip:'GS_GUARD',gear:['trial-sword'],root:.18,tip:1.4}
 }
 export const READY = { gsSever:{clip:'GS_SEVER',gear:['trial-sword'],root:.18,tip:1.4,fade:.05}, ...bows, iceSpear:staff('ST_ICE'), twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
