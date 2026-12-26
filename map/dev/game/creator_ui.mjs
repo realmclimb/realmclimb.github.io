@@ -8,7 +8,7 @@ import { judgeName } from './name_rules.mjs'
 const sheet = document.createElement('link')
 sheet.rel = 'stylesheet'
 const assetPath = window.rcVersioned || ((s) => s)
-sheet.href = new URL(assetPath('./creator.css?v=c2bb4a72ca'), import.meta.url).href
+sheet.href = new URL(assetPath('./creator.css?v=94e0807ad8'), import.meta.url).href
 export const styled = new Promise((ok) => { sheet.onload = sheet.onerror = () => ok(); setTimeout(ok, 6000) })
 document.head.append(sheet)
 
