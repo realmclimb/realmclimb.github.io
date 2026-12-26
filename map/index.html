@@ -134,8 +134,8 @@ const coverQueued=new Promise(resolve=>{
  setTimeout(send,700)
 })
 </script>
-<meta name="rc-build" content="76c16c4575dd">
-<meta name="rc-published" content="1798299081095">
+<meta name="rc-build" content="55f55b980acd">
+<meta name="rc-published" content="1798299623397">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
@@ -9587,7 +9587,7 @@ const inFall=(X,Y)=>{if(X<535||X>600||Y<868||Y>915)return false;const s=waterAt(
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12||inFall(X,Y)?-1e9:s}
 // 走進瀑布就被水沖下去：貼著水簾外側落到底下的深水，中途不能站在水簾後的岩壁上（12-26 製作人）
 // P.rest：沖落途中存檔記的是潭裡的落點，重進才不會卡在半空或岩壁裡
-const FALLRIDE={on:false,v:0,side:0}
+const FALLRIDE={on:false,v:0,side:0,y:0}
 function fallRide(dt){
  const F=FALLRIDE,a=RIV[0].P[2],b=RIV[0].P[3],pool=waterAt(569,875);
  const l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,dx0=P.X-a[0],dy0=P.Y-a[1],along=dx0*u+dy0*v,side=dy0*u-dx0*v
@@ -9596,18 +9596,19 @@ function fallRide(dt){
   // 崖腰（離潭 12 公尺以上、崖頂 2 公尺以下）：突出水面的岩塊和水簾兩側四公尺內也算，不留站得住的岩架
   const mid=P.y>pool+12&&P.y<a[2]-2&&along>-1&&along<l&&Math.abs(side)<L(a[3],b[3],along/l)/2+5.5
   if(P.climb||CB.dead||!mid&&(!inFall(P.X,P.Y)||P.y<pool+6||waterAt(P.X,P.Y)<pool+6||P.y>waterAt(P.X,P.Y)+1.2&&P.y<a[2]))return false;
-  F.on=true;P.rest={X:569,Y:875,y:pool-SW_D};F.v=Math.max(3,-P.vy);HFREE.go=HFREE.hold=null;cliffJam(0)
+  F.on=true;F.y=P.y;P.rest={X:569,Y:875,y:pool-SW_D};F.v=Math.max(3,-P.vy);HFREE.go=HFREE.hold=null;cliffJam(0)
   F.side=CL(side,-5,5)
  }
  if(CB.dead||P.climb||Math.abs(P.X-565)>45||Math.abs(P.Y-890)>40){P.rest=null;return F.on=false}   // 途中被搬到別處（傳送、換回存檔位置）就放手
- F.v=Math.min(24,F.v+24*dt);P.y-=F.v*dt;P.vy=-F.v;P.onG=P.swim=false
- const t=CL((a[2]+1-P.y)/(a[2]-b[2]),0,1),k=SS(.6,1,t)
+ F.v=Math.min(24,F.v+24*dt);F.y=Math.max(pool-.3,F.y-F.v*dt);P.vy=-F.v;P.onG=P.swim=false
+ const t=CL((a[2]+1-F.y)/(a[2]-b[2]),0,1),k=SS(.6,1,t)
  // 水簾面往外讓 0.6 公尺；最後一段收到水深兩公尺的潭心
  const x=L(a[0]+(b[0]-a[0])*t+u*.6-v*F.side,569,k),y=L(a[1]+(b[1]-a[1])*t+v*.6+u*F.side,875,k)
  const dx=x-P.X,dy=y-P.Y,d=Math.hypot(dx,dy),m=Math.min(d,(14+F.v*.6)*dt)
  if(d>1e-4){P.X+=dx/d*m;P.Y+=dy/d*m}
- // 到水面時還沒到水深處就貼著水面漂過去，不一格跳到潭心
- if(P.y<=pool-.3&&d-m>.3&&(pool-gridH(P.X,P.Y)<2||solidHit(P.X,P.Y,pool-SW_D))){P.y=Math.max(pool-.3,gridH(P.X,P.Y));F.v=3;return true}
+ // 水簾裡有凸出的岩面就貼著往下滑，高度只降不升，也不一格掉太多；到水面時還沒到水深處就貼著水面漂過去
+ P.y=Math.max(F.y,Math.min(P.y,gridH(P.X,P.Y)),P.y-36*dt)
+ if(d-m>.3&&(pool-gridH(P.X,P.Y)<2||solidHit(P.X,P.Y,pool-SW_D))){if(F.y<=pool-.3)F.v=3;return true}
  if(P.y<=pool-.3){F.on=false;P.rest=null;P.y=pool-SW_D;P.vy=0;P.swim=P.onG=true;splash(P.X,P.Y,pool,1)}
  return true
 }
