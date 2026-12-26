@@ -637,7 +637,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     })
     const away = p < before_
     before_ = p
-    if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(touch.raw ? touch.raw[j] : bone.quaternion))
     if (clip.sex === 'm') {
       // 法杖左手是最後才扣上杖身的，扣的那一格也要守住同一個上限，差的下一格補上。
       if (clip.both && !fresh && p === 1) {

@@ -4,6 +4,7 @@ import { TWIN } from './weapon_dimensions.mjs'
 // 手上的武器碰到腿時，整條手臂連武器往外轉開；換動作的混合途中也適用。
 // 弓 nock＝箭在弦上的格數：右手先到弦的原位勾住，再一起往後拉；弦的中點、箭尾、指腹永遠是同一點。
 import { FOLD } from './weapon_strap.mjs'
+import { armEase } from './arm_ease.mjs'
 import { HOOK, STRING, stringer } from './weapon_bow.mjs'
 const REACH = 8, SLIP = 2.5, SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
@@ -18,7 +19,7 @@ export const SHAPE = {
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...LIMB.flatMap(([y, z, r]) => [[0, y, z, r], [0, -y, z, r], [0, y, z, r + 0.03, 2], [0, -y, z, r + 0.03, 2]]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, EDGE = 0.035, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, NAPE = 0.235, CROWN = 0.29, ASIDE = 0.8, HASTE = 12, RELAX = 3, PUSH = 260, GAIN = 24, AHEAD = 0.05, NUDGE = 4 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、讓開與收回每秒最多幾弧度、加速度、追趕快慢
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, EDGE = 0.035, PELVIS = 0.115, CHEST = 0.135, PALM = 0.08, FIST = 0.072, SOFT = 0.03, NAPE = 0.235, CROWN = 0.29, ASIDE = 0.8, HASTE = 12, RELAX = 3, PUSH = 260, GAIN = 24, AHEAD = 0.05, NUDGE = 4 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、讓開與收回每秒最多幾弧度、加速度、追趕快慢
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 // 哪些東西要讓開哪個部位（用半徑認部位）
 const touches = (r, name) => (r === WAIST ? /arrow|staff|sword|shield/ : r === FIST ? /shield|bow/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow|shield/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow|sword/ : r === BOOT ? /sword|bow|staff/ : /./).test(name)
@@ -31,7 +32,8 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const shaft = clip.show && gear[clip.gear.indexOf('arrow')], bow = shaft && gear[0], cord = bow?.o.getObjectByName('bowString'), pull = cord ? stringer(T, cord) : () => {}
   const S = V(), E = V(), H = V(), P = V(), n = V(), e = V(), A = V(), B = V(), W = V(), hit = V(), aim = V(), rod = V(), q = Q(), qh = Q(), turn = Q(), par = Q(), inv = M(), mat = M()
   const fold = gear.map(() => 0), palmL = V().set(0.046, 0.084, -0.017), hook = V().fromArray(HOOK.hand), thumb = V().set(0, 0, 1), ahead = V().set(0, 0, 1)
-  const point = V(), near = V()
+  const point = V(), near = V(), raw = arms.map(Q), ease = shaft && armEase(T, arms.slice(5), true) // 弓的右手
+  let nocking = false, strung = false
   let clipId = '', leap = true, fetch = false, was = false, drawn = false, pinch = 0, tug = 0, seen = false, fresh = true
   const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const l = Math.hypot(q.x, q.y, q.z); return v.set(q.x, q.y, q.z).multiplyScalar(l < 1e-7 ? 2 : (2 * Math.atan2(l, q.w)) / l) } // 四元數 → 轉軸×角度
   // 一條手臂：手上的 grip 點移到 to，手肘留在原本那一側。dir＝順便把拇指方向轉到世界方向
@@ -250,6 +252,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     }
     was = shaft.o.visible
     if (was) point.copy(ahead).applyQuaternion(shaft.o.quaternion)
+    nocking = nock; strung = on
     pull(on ? hit : null, dt)
     seen = show
     return moved
@@ -296,6 +299,36 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     calm = false
     return slung
   }
+  // 手的三個點離腰、胸太近就往外推，回傳要推多少（世界座標）
+  const spots = [V(), V().set(0, 0.06, 0), V().set(-0.02, 0.1, -0.02)], torso = legs.filter((l) => l.r === WAIST || l.r === CHEST), out_ = V()
+  function pushOut() {
+    const size = arms[7].matrixWorld.getMaxScaleOnAxis()
+    let deep = 0
+    out_.set(0, 0, 0)
+    for (const l of torso) {
+      l.A.setFromMatrixPosition(l.a.matrixWorld); l.D.setFromMatrixPosition(l.b.matrixWorld).sub(l.A)
+      for (const p of spots) {
+        P.copy(p).applyMatrix4(arms[7].matrixWorld)
+        W.copy(l.A).addScaledVector(l.D, T.MathUtils.clamp(B.copy(P).sub(l.A).dot(l.D) / Math.max(1e-9, l.D.lengthSq()), 0, 1)); B.copy(P).sub(W)
+        const d = B.length(), over = (l.r + PALM) * size - d
+        if (over > deep && d > 1e-5) { deep = over; out_.copy(B).multiplyScalar(over / d) }
+      }
+    }
+    return out_
+  }
+  // 手被拉去搭弦時掌心朝向不變，手腕會折到一百多度。顯示前收回人做得到的角度，箭尾和弦跟著手；
+  // 交接用的仍是原來的姿勢（raw），所以命中前後的箭完全照舊
+  function relax(dt) {
+    if (fresh) ease.reset()
+    arms.forEach((b, j) => raw[j].copy(b.quaternion))
+    api.raw = null
+    if (!ease.play(dt, hook, fetch ? pushOut : null)) return
+    api.raw = raw
+    if (!nocking) return
+    hit.copy(hook).applyMatrix4(arms[7].matrixWorld)
+    shaft.o.position.copy(P.copy(hit).applyMatrix4(mat.copy(chest.matrixWorld).invert())); shaft.o.updateMatrixWorld(true)
+    if (strung) pull(hit.applyMatrix4(mat.copy(bow.o.matrixWorld).invert()), 0)
+  }
   // 換動作後，搭弦與扶杖的 IK 會再轉一次手。以胸口為基準限制最後的轉量，
   // 超出時繞指腹／掌心轉，再解一次手肘，避免握點跟著飄。
   const previous = Q(), relative = Q(), chestQ = Q(), anchor = V()
@@ -319,6 +352,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
     rack,
+    raw: null, // 這一格收回手腕之前的手臂
     // 隱藏後再出現：釘住的杖尾、讓開量、拉弦進度都重來
     reset() { fresh = true; calm = true; nailed = false; slip.set(0, 0, 0); pinch = lean = tug = 0; place = null; was = seen = drawn = fetch = false; last.length = hurry.length = stride.length = 0; for (const v of [...aside, ...used, ...before]) v.identity(); for (const v of pace) v.set(0, 0, 0); for (const g of movers) g.gone = '' },
     cheap: false, // 遠方的角色：少算幾次就好
@@ -347,8 +381,9 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       if (clip.both) plant(key, u, dt, k >= 1)
       const held = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || held
       const settled = (shaft || clip.both) && settle(dt)
+      if (ease) relax(dt)
       fresh = false
-      return moved || settled
+      return moved || settled || !!api.raw
     },
   }
   return api
