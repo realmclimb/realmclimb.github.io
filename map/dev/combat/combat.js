@@ -5041,6 +5041,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,recording:(key,v,r)=>rca(key,v,r),stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
+   wardSolid:(x,y,z)=>solidAt(x+600,550-z,y),
    height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
    night:()=>DAYN?.L?Math.min(1,DAYN.L.night)*(DAYN.weight??1):0,   // 0 白天～1 深夜。出招那一刻夜間光照還沒套上，light() 讀到的永遠是白天
    light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);
